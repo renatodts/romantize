@@ -70,7 +70,7 @@ Proof: run natal | ok C12 institutional unchanged assets unchanged
 ## Handoff
 
 - **Settled mid-build:** none
-- **Dispatched:** none yet
-- **Boundary:** C1-C12 proved by `node scripts/check-natal-reading.mjs` before the commit
+- **Dispatched:** Verifier at 51cc258 returned
+- **Boundary:** C1-C12 proved by `node scripts/check-natal-reading.mjs` at d2e3734
 - **Abandoned:** none
 - **Walked:** Opened Belém, Grande Alegria, and Tesouros from their page files at 1280px and 390px. Each shows the straw paper, the label as a card, the candle name in Cormorant italic, the house flame between the verse and the meditation, and the scent notes in one column. The proof activates "Ir para o conteúdo" and checks focus lands on `conteudo`. A visitor reaches a page from the QR route in that page's netlify.toml.
