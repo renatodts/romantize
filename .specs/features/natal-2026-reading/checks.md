@@ -10,10 +10,10 @@ Plan: `.specs/features/natal-2026-reading/plan.md`
 
 ### S1 - Bedside card
 
-**C1** - Belém, Grande Alegria, and Tesouros paint the page background `#eae2d6`, the meditation text `#473228`, `color-scheme: light`, and `theme-color` `#eae2d6` (AC 1)
-Proof: run natal | ok C1 #eae2d6 #473228 light theme-color
+**C1** - Belém paints `#962e23` with cream text, Grande Alegria paints `#f1eee7` with `#4a342c` text, and Tesouros paints `#5d6f49` with cream text. Each `theme-color` matches that field (AC 1)
+Proof: run natal | ok C1 fields #962e23 #f1eee7 #5d6f49
 
-**C2** - At 390px and at 1280px the label image keeps at least 20px of `#eae2d6` on each side and the document does not scroll horizontally (AC 2)
+**C2** - At 390px and at 1280px the label image keeps at least 20px of the page field on each side and the document does not scroll horizontally (AC 2)
 Proof: run natal | ok C2 390px 1280px inset 20px no-horizontal-scroll
 
 **C3** - The h1 renders in Cormorant Garamond italic, 40px to 72px at 1280px and 32px to 56px at 390px, and the font request does not include Great Vibes (AC 3)
@@ -25,8 +25,8 @@ Proof: run natal | ok C4 document-order mast label kicker h1 epigraph flame medi
 **C5** - Each page's HTML contains zero copies of the sparkle path `M12 0l1.35 9.15L22.5 12` (AC 5)
 Proof: run natal | ok C5 sparkle-path count 0
 
-**C6** - Each page has exactly one flame between the epigraph and the first meditation paragraph, aria-hidden true, the institutional mark path, filled `#962e23`, `#a8573c`, and `#5d6f49` (AC 6)
-Proof: run natal | ok C6 flame 1 aria-hidden true accents #962e23 #a8573c #5d6f49
+**C6** - Each page has exactly one flame between the epigraph and the first meditation paragraph, aria-hidden true, the institutional mark path, filled `#fffaf3`, `#a8573c`, and `#fffaf3` (AC 6)
+Proof: run natal | ok C6 flame 1 aria-hidden true fills #fffaf3 #a8573c #fffaf3
 
 **C7** - At 1280px the three scent notes stack vertically in the order Notas de saída, Notas de corpo, Notas de fundo (AC 7)
 Proof: run natal | ok C7 notes stacked at 1280px

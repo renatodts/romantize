@@ -1,14 +1,16 @@
-/* Natal 2026 reading. The field is the house paper. The accent is Tesouros' ink. */
+/* Natal 2026 reading. The field is Tesouros's sage. The mark is cream. */
 
 :root {
-  --paper: #eae2d6;
-  --ink: #473228;
-  --muted: #6f5b52;
-  --accent: #5d6f49;
-  --line: rgb(71 50 40 / 22%);
+  --paper: #5d6f49;
+  --ink: #fffaf3;
+  --muted: #fbf6ee;
+  --accent: #fffaf3;
+  --line: rgb(255 250 243 / 34%);
+  --glow: rgb(140 158 112 / 38%);
+  --shadow: rgb(28 38 20 / 30%);
   --title: "Cormorant Garamond", "Iowan Old Style", Palatino, Georgia, serif;
   --text: "Jost", "Avenir Next", "Segoe UI", sans-serif;
-  color-scheme: light;
+  color-scheme: dark;
 }
 
 *,
@@ -25,6 +27,7 @@ body {
   margin: 0;
   min-height: 100vh;
   background-color: var(--paper);
+  background-image: radial-gradient(ellipse 78% 46% at 50% 18%, var(--glow), transparent 72%);
   color: var(--ink);
   font-family: var(--text);
   font-size: 1rem;
@@ -117,7 +120,7 @@ h2,
 .label img {
   width: 100%;
   outline: 1px solid var(--accent);
-  box-shadow: 0 16px 36px rgb(71 50 40 / 12%);
+  box-shadow: 0 16px 36px var(--shadow);
 }
 
 .reading {

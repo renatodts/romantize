@@ -29,7 +29,10 @@ const readings = [
     slug: "belem",
     dir: "pages/natal-2026-belem",
     route: "# route: /natal-2026/belem/",
-    accent: "#962e23",
+    field: "#962e23",
+    ink: "#fffaf3",
+    colorScheme: "dark",
+    accent: "#fffaf3",
     h1: "Belém",
     epigraph: "E tu, Belém, de modo nenhum és a menor.",
     cite: "Mateus 2, 6",
@@ -51,6 +54,9 @@ const readings = [
     slug: "grande-alegria",
     dir: "pages/natal-2026-grande-alegria",
     route: "# route: /natal-2026/grande-alegria/",
+    field: "#f1eee7",
+    ink: "#4a342c",
+    colorScheme: "light",
     accent: "#a8573c",
     h1: "Grande Alegria",
     epigraph: "Eu vos anuncio uma grande alegria.",
@@ -73,7 +79,10 @@ const readings = [
     slug: "tesouros",
     dir: "pages/natal-2026-tesouros",
     route: "# route: /natal-2026/tesouros/",
-    accent: "#5d6f49",
+    field: "#5d6f49",
+    ink: "#fffaf3",
+    colorScheme: "dark",
+    accent: "#fffaf3",
     h1: "Tesouros",
     epigraph: "Abrindo os seus tesouros, ofertaram-lhe dádivas.",
     cite: "Mateus 2, 11",
@@ -386,15 +395,15 @@ function checkStatic(reading) {
 
 function checkMeasure(reading, sample, width) {
   const where = `${reading.slug} at ${width}px`;
-  expect(normColor(sample.bg) === normColor(rgb("#eae2d6")), `${where} background ${sample.bg}`);
-  const ink = normColor(rgb("#473228"));
+  expect(normColor(sample.bg) === normColor(rgb(reading.field)), `${where} background ${sample.bg}`);
+  const ink = normColor(rgb(reading.ink));
   expect(
     sample.meditationColors.length === reading.paragraphs.length &&
       sample.meditationColors.every((color) => normColor(color) === ink),
     `${where} meditation ${(sample.meditationColors || []).join(" ")}`,
   );
-  expect(sample.colorScheme === "light", `${where} color-scheme ${sample.colorScheme}`);
-  expect(sample.themeColor.toLowerCase() === "#eae2d6", `${where} theme-color ${sample.themeColor}`);
+  expect(sample.colorScheme === reading.colorScheme, `${where} color-scheme ${sample.colorScheme}`);
+  expect(sample.themeColor.toLowerCase() === reading.field, `${where} theme-color ${sample.themeColor}`);
   const firstFamily = sample.fontFamily.split(",")[0].trim().replace(/^["']|["']$/g, "");
   expect(firstFamily === "Cormorant Garamond", `${where} font ${sample.fontFamily}`);
   expect(sample.fontLoaded === true, `${where} Cormorant Garamond did not load`);
@@ -553,12 +562,12 @@ async function main() {
     for (const failure of failures) console.error(`not ok ${failure}`);
     process.exit(1);
   }
-  console.log("ok C1 #eae2d6 #473228 light theme-color");
+  console.log("ok C1 fields #962e23 #f1eee7 #5d6f49");
   console.log("ok C2 390px 1280px inset 20px no-horizontal-scroll");
   console.log("ok C3 Cormorant Garamond italic 1280px 40-72 390px 32-56 no-Great-Vibes");
   console.log("ok C4 document-order mast label kicker h1 epigraph flame meditation scent footer");
   console.log("ok C5 sparkle-path count 0");
-  console.log("ok C6 flame 1 aria-hidden true accents #962e23 #a8573c #5d6f49");
+  console.log("ok C6 flame 1 aria-hidden true fills #fffaf3 #a8573c #fffaf3");
   console.log("ok C7 notes stacked at 1280px");
   console.log("ok C8 copy character-for-character");
   console.log("ok C9 skip-link focus conteudo");
