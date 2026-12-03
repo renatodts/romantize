@@ -1,0 +1,153 @@
+{
+  "schema": 1,
+  "promote_threshold": 2,
+  "window_days": 45,
+  "quarantine_threshold": 2,
+  "next_id": 9,
+  "lessons": [
+    {
+      "id": "L-001",
+      "key": "weak_test::assert every element a color criterion names not only the first match",
+      "text": "Assert every element a color criterion names, not only the first match.",
+      "signal": "weak_test",
+      "scope": "scripts/check-natal-reading.mjs",
+      "status": "candidate",
+      "features": [
+        "natal-2026-reading"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "C1 (scripts/check-natal-reading.mjs)"
+      ],
+      "created": "2026-12-03T22:53:14Z",
+      "last_seen": "2026-12-03T22:53:14Z"
+    },
+    {
+      "id": "L-002",
+      "key": "weak_test::a no scroll claim fails on any positive overflow including one pixel",
+      "text": "A no-scroll claim fails on any positive overflow, including one pixel.",
+      "signal": "weak_test",
+      "scope": "scripts/check-natal-reading.mjs",
+      "status": "candidate",
+      "features": [
+        "natal-2026-reading"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "C2 (scripts/check-natal-reading.mjs)"
+      ],
+      "created": "2026-12-03T22:53:14Z",
+      "last_seen": "2026-12-03T22:53:14Z"
+    },
+    {
+      "id": "L-003",
+      "key": "weak_test::assert the typeface that loaded not a family name that is only listed",
+      "text": "Assert the typeface that loaded, not a family name that is only listed.",
+      "signal": "weak_test",
+      "scope": "scripts/check-natal-reading.mjs",
+      "status": "candidate",
+      "features": [
+        "natal-2026-reading"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "C3 (scripts/check-natal-reading.mjs)"
+      ],
+      "created": "2026-12-03T22:53:14Z",
+      "last_seen": "2026-12-03T22:53:14Z"
+    },
+    {
+      "id": "L-004",
+      "key": "weak_test::document order must reject a node contained by the previous one",
+      "text": "Document order must reject a node contained by the previous one.",
+      "signal": "weak_test",
+      "scope": "scripts/check-natal-reading.mjs",
+      "status": "candidate",
+      "features": [
+        "natal-2026-reading"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "C4 (scripts/check-natal-reading.mjs)"
+      ],
+      "created": "2026-12-03T22:53:14Z",
+      "last_seen": "2026-12-03T22:53:14Z"
+    },
+    {
+      "id": "L-005",
+      "key": "weak_test::search for the path prefix the criterion names not a longer string that implies it",
+      "text": "Search for the path prefix the criterion names, not a longer string that implies it.",
+      "signal": "weak_test",
+      "scope": "scripts/check-natal-reading.mjs",
+      "status": "candidate",
+      "features": [
+        "natal-2026-reading"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "C5 (scripts/check-natal-reading.mjs)"
+      ],
+      "created": "2026-12-03T22:53:14Z",
+      "last_seen": "2026-12-03T22:53:14Z"
+    },
+    {
+      "id": "L-006",
+      "key": "weak_test::a count of nodes between two elements must exclude descendants of those elements",
+      "text": "A count of nodes between two elements must exclude descendants of those elements.",
+      "signal": "weak_test",
+      "scope": "scripts/check-natal-reading.mjs",
+      "status": "candidate",
+      "features": [
+        "natal-2026-reading"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "C6 (scripts/check-natal-reading.mjs)"
+      ],
+      "created": "2026-12-03T22:53:14Z",
+      "last_seen": "2026-12-03T22:53:14Z"
+    },
+    {
+      "id": "L-007",
+      "key": "weak_test::read the alt and the box after the image error not the values captured before it",
+      "text": "Read the alt and the box after the image error, not the values captured before it.",
+      "signal": "weak_test",
+      "scope": "scripts/check-natal-reading.mjs",
+      "status": "candidate",
+      "features": [
+        "natal-2026-reading"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "C10 (scripts/check-natal-reading.mjs)"
+      ],
+      "created": "2026-12-03T22:53:14Z",
+      "last_seen": "2026-12-03T22:53:14Z"
+    },
+    {
+      "id": "L-008",
+      "key": "weak_test::a files unchanged claim diffs the feature range not only a clean work tree",
+      "text": "A files-unchanged claim diffs the feature range, not only a clean work tree.",
+      "signal": "weak_test",
+      "scope": "scripts/check-natal-reading.mjs",
+      "status": "candidate",
+      "features": [
+        "natal-2026-reading"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "C12 (scripts/check-natal-reading.mjs)"
+      ],
+      "created": "2026-12-03T22:53:14Z",
+      "last_seen": "2026-12-03T22:53:14Z"
+    }
+  ]
+}
