@@ -7,7 +7,8 @@ import { createServer as createNetServer } from "node:net";
 
 const root = process.cwd();
 const chromeBin = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const sparkle = "M12 0l1.35 9.15L22.5 12l-9.15 1.35L12 24l-1.35-9.15L1.5 12l9.15-1.35z";
+const sparkle = "M12 0l1.35 9.15L22.5 12";
+const featureBase = "299bc6c";
 const markPath = readFileSync("pages/institutional/assets/favicon.svg", "utf8").match(
   /<path d="([^"]+)"/,
 )[1];
@@ -221,6 +222,7 @@ function measure() {
   const firstP = document.querySelector(".meditation p");
   const svgs = [...document.querySelectorAll("svg")];
   const between = svgs.filter((svg) => {
+    if (epi.contains(svg) || svg.contains(epi) || firstP.contains(svg)) return false;
     const after = epi.compareDocumentPosition(svg) & Node.DOCUMENT_POSITION_FOLLOWING;
     const before = firstP.compareDocumentPosition(svg) & Node.DOCUMENT_POSITION_PRECEDING;
     return after && before;
@@ -245,21 +247,26 @@ function measure() {
   let orderOk = nodes.every(Boolean);
   for (let i = 1; orderOk && i < nodes.length; i += 1) {
     const pos = nodes[i - 1].compareDocumentPosition(nodes[i]);
-    orderOk = Boolean(pos & Node.DOCUMENT_POSITION_FOLLOWING);
+    const follows = pos & Node.DOCUMENT_POSITION_FOLLOWING;
+    const inside = pos & (Node.DOCUMENT_POSITION_CONTAINED_BY | Node.DOCUMENT_POSITION_CONTAINS);
+    orderOk = Boolean(follows) && !inside;
   }
   const de = document.documentElement;
   return {
     bg: getComputedStyle(document.body).backgroundColor,
-    meditationColor: getComputedStyle(document.querySelector(".meditation p")).color,
+    meditationColors: [...document.querySelectorAll(".meditation p")].map(
+      (paragraph) => getComputedStyle(paragraph).color,
+    ),
+    fontLoaded: document.fonts.check(
+      `${h1Style.fontStyle} ${h1Style.fontWeight} ${h1Style.fontSize} "Cormorant Garamond"`,
+    ),
     colorScheme: getComputedStyle(document.documentElement).colorScheme,
     themeColor: document.querySelector('meta[name="theme-color"]').content,
     fontFamily: h1Style.fontFamily,
     fontStyle: h1Style.fontStyle,
     fontSize: Number.parseFloat(h1Style.fontSize),
     greatVibes: /great\s*vibes/i.test(document.documentElement.outerHTML),
-    sparkleCount: document.documentElement.innerHTML.split(
-      "M12 0l1.35 9.15L22.5 12l-9.15 1.35L12 24l-1.35-9.15L1.5 12l9.15-1.35z",
-    ).length - 1,
+    sparkleCount: document.documentElement.innerHTML.split("M12 0l1.35 9.15L22.5 12").length - 1,
     orderOk,
     labelSrc: img.getAttribute("src"),
     insetLeft: imgBox.left,
@@ -315,7 +322,6 @@ function activateSkip() {
 
 async function breakImage() {
   const img = document.querySelector("figure.label img");
-  const alt = img.getAttribute("alt");
   await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("image error did not fire")), 3000);
     img.addEventListener(
@@ -330,11 +336,12 @@ async function breakImage() {
   });
   const style = getComputedStyle(img);
   return {
-    alt,
+    alt: img.getAttribute("alt"),
     connected: img.isConnected,
     display: style.display,
     visibility: style.visibility,
-    widthAttr: img.getAttribute("width"),
+    clientWidth: img.clientWidth,
+    clientHeight: img.clientHeight,
   };
 }
 
@@ -380,13 +387,17 @@ function checkStatic(reading) {
 function checkMeasure(reading, sample, width) {
   const where = `${reading.slug} at ${width}px`;
   expect(normColor(sample.bg) === normColor(rgb("#eae2d6")), `${where} background ${sample.bg}`);
+  const ink = normColor(rgb("#473228"));
   expect(
-    normColor(sample.meditationColor) === normColor(rgb("#473228")),
-    `${where} meditation ${sample.meditationColor}`,
+    sample.meditationColors.length === reading.paragraphs.length &&
+      sample.meditationColors.every((color) => normColor(color) === ink),
+    `${where} meditation ${(sample.meditationColors || []).join(" ")}`,
   );
   expect(sample.colorScheme === "light", `${where} color-scheme ${sample.colorScheme}`);
   expect(sample.themeColor.toLowerCase() === "#eae2d6", `${where} theme-color ${sample.themeColor}`);
-  expect(sample.fontFamily.includes("Cormorant Garamond"), `${where} font ${sample.fontFamily}`);
+  const firstFamily = sample.fontFamily.split(",")[0].trim().replace(/^["']|["']$/g, "");
+  expect(firstFamily === "Cormorant Garamond", `${where} font ${sample.fontFamily}`);
+  expect(sample.fontLoaded === true, `${where} Cormorant Garamond did not load`);
   expect(sample.fontStyle === "italic", `${where} font-style ${sample.fontStyle}`);
   expect(sample.greatVibes === false, `${where} still mentions Great Vibes`);
   const [min, max] = width === 1280 ? [40, 72] : [32, 56];
@@ -397,7 +408,7 @@ function checkMeasure(reading, sample, width) {
   expect(sample.insetLeft >= 20, `${where} label left inset ${sample.insetLeft}`);
   expect(sample.insetRight >= 20, `${where} label right inset ${sample.insetRight}`);
   expect(
-    sample.scrollWidth <= sample.clientWidth + 1,
+    sample.scrollWidth <= sample.clientWidth,
     `${where} scrolls horizontally ${sample.scrollWidth}>${sample.clientWidth}`,
   );
   expect(sample.h1Left >= -1 && sample.h1Right <= sample.innerWidth + 1, `${where} h1 leaves the viewport`);
@@ -456,20 +467,25 @@ function checkMeasure(reading, sample, width) {
 
 async function main() {
   for (const reading of readings) checkStatic(reading);
-  const git = spawnSync(
+  const protectedPaths = [
+    "pages/institutional",
+    "pages/natal-2026-belem/assets",
+    "pages/natal-2026-grande-alegria/assets",
+    "pages/natal-2026-tesouros/assets",
+  ];
+  const diff = spawnSync(
     "git",
-    [
-      "status",
-      "--porcelain",
-      "--",
-      "pages/institutional",
-      "pages/natal-2026-belem/assets",
-      "pages/natal-2026-grande-alegria/assets",
-      "pages/natal-2026-tesouros/assets",
-    ],
+    ["diff", "--name-only", featureBase, "HEAD", "--", ...protectedPaths],
     { cwd: root, encoding: "utf8" },
   );
-  expect(git.status === 0 && git.stdout.trim() === "", `protected files changed:\n${git.stdout}`);
+  const dirty = spawnSync("git", ["status", "--porcelain", "--", ...protectedPaths], {
+    cwd: root,
+    encoding: "utf8",
+  });
+  expect(
+    diff.status === 0 && dirty.status === 0 && diff.stdout.trim() === "" && dirty.stdout.trim() === "",
+    `protected files changed:\n${diff.stdout}${dirty.stdout}`,
+  );
 
   const http = await serve(root);
   const { port: httpPort } = http.address();
@@ -518,7 +534,7 @@ async function main() {
       expect(broken.alt === reading.alt, `${reading.slug} broken alt ${broken.alt}`);
       expect(broken.connected, `${reading.slug} removed the label when it failed`);
       expect(broken.display !== "none" && broken.visibility !== "hidden", `${reading.slug} hides a broken label`);
-      expect(broken.widthAttr === "1994", `${reading.slug} dropped the label width`);
+      expect(broken.clientWidth > 0 && broken.clientHeight > 0, `${reading.slug} broken box ${broken.clientWidth}x${broken.clientHeight}`);
     }
     page.close();
     browser.close();
