@@ -1,19 +1,12 @@
-/* Natal 2026 candle page. The three pages share this layout.
-   Colors are sampled from the Grande Alegria label: cream paper,
-   script red, and the orange of the stars. */
+/* Natal 2026 reading. The field is the house paper. The accent is Grande Alegria's ink. */
 
 :root {
-  --field: #f1eee7;
-  --ink: #4a342c;
-  --mark: #7a5648;
-  --gold: #b81818;
-  --bright: #d44818;
-  --muted: #6e4b3e;
-  --line: rgb(122 86 72 / 28%);
-  --glow: rgb(212 72 24 / 12%);
-  --shadow: rgb(74 40 32 / 14%);
+  --paper: #eae2d6;
+  --ink: #473228;
+  --muted: #6f5b52;
+  --accent: #a8573c;
+  --line: rgb(71 50 40 / 22%);
   --title: "Cormorant Garamond", "Iowan Old Style", Palatino, Georgia, serif;
-  --script: "Great Vibes", "Cormorant Garamond", cursive;
   --text: "Jost", "Avenir Next", "Segoe UI", sans-serif;
   color-scheme: light;
 }
@@ -25,16 +18,13 @@
 }
 
 html {
-  background: var(--field);
+  background: var(--paper);
 }
 
 body {
-  position: relative;
   margin: 0;
   min-height: 100vh;
-  overflow-x: clip;
-  background-color: var(--field);
-  background-image: radial-gradient(ellipse 78% 46% at 50% 18%, var(--glow), transparent 72%);
+  background-color: var(--paper);
   color: var(--ink);
   font-family: var(--text);
   font-size: 1rem;
@@ -63,78 +53,35 @@ dd {
   top: -4rem;
   z-index: 5;
   padding: 0.55rem 0.85rem;
-  background: var(--gold);
-  color: var(--field);
+  background: var(--ink);
+  color: var(--paper);
   text-decoration: none;
 }
 
 .skip:focus {
   top: max(0.75rem, env(safe-area-inset-top));
+  outline: 2px solid var(--accent);
 }
 
 #conteudo:focus {
   outline: none;
 }
 
-.sky {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.star {
-  position: absolute;
-  fill: var(--bright);
-}
-
-.star-a {
-  width: 15px;
-  height: 15px;
-  top: 1.35rem;
-  left: max(1.1rem, calc(50% - 21rem));
-  opacity: 0.8;
-}
-
-.star-b {
-  width: 22px;
-  height: 22px;
-  top: 2.6rem;
-  right: max(1.1rem, calc(50% - 22rem));
-  opacity: 0.5;
-}
-
-.star-c {
-  width: 8px;
-  height: 8px;
-  top: 5.2rem;
-  left: max(1.8rem, calc(50% - 24rem));
-  opacity: 0.45;
-}
-
-.star-d {
-  width: 11px;
-  height: 11px;
-  right: max(1.3rem, calc(50% - 21rem));
-  bottom: 4.5rem;
-  opacity: 0.4;
-}
-
 .mast,
 .reading,
 .candle,
 .colophon {
-  width: min(36rem, calc(100% - 2.75rem));
+  width: min(36rem, calc(100% - 3rem));
   margin-inline: auto;
 }
 
 .mast {
-  padding-top: max(3.4rem, calc(env(safe-area-inset-top) + 2.5rem));
+  padding-top: max(2.6rem, calc(env(safe-area-inset-top) + 1.6rem));
   text-align: center;
 }
 
 .brand {
-  color: var(--mark);
+  color: var(--ink);
   font-family: var(--title);
   font-size: 1.9rem;
   font-style: italic;
@@ -163,41 +110,39 @@ h2,
 }
 
 .label {
-  width: min(46rem, calc(100% - 2.75rem));
-  margin: 2.1rem auto 0;
+  width: min(32rem, calc(100% - 3rem));
+  margin: 1.75rem auto 0;
 }
 
 .label img {
   width: 100%;
-  box-shadow: 0 18px 46px var(--shadow);
+  outline: 1px solid var(--accent);
+  box-shadow: 0 16px 36px rgb(71 50 40 / 12%);
 }
 
 .reading {
-  margin-top: 2.75rem;
+  margin-top: 2.4rem;
   text-align: center;
 }
 
 h1,
 .aroma-name {
-  color: var(--gold);
+  color: var(--ink);
   font-family: var(--title);
   font-weight: 500;
+  font-style: italic;
   text-rendering: optimizeLegibility;
   text-wrap: balance;
 }
 
 h1 {
-  margin-top: 0.2rem;
-  padding-top: 0.22em;
-  font-family: var(--script);
-  font-size: clamp(5rem, 12vw, 6.5rem);
-  font-weight: 400;
-  letter-spacing: 0;
-  line-height: 1.08;
+  margin-top: 0.35rem;
+  font-size: clamp(2.25rem, 8vw, 4rem);
+  line-height: 1.05;
 }
 
 .epigraph {
-  margin-top: 1.6rem;
+  margin-top: 1.35rem;
   color: var(--ink);
   font-family: var(--title);
   font-size: 1.35rem;
@@ -211,14 +156,26 @@ h1 {
   margin-top: 0.55rem;
 }
 
+.flame {
+  display: flex;
+  justify-content: center;
+  margin-top: 1.35rem;
+}
+
+.flame svg {
+  width: 1.35rem;
+  height: auto;
+}
+
 .meditation {
   display: grid;
   gap: 1.15rem;
-  margin-top: 2.1rem;
+  margin-top: 1.35rem;
   text-align: left;
 }
 
 .meditation p {
+  color: var(--ink);
   font-family: var(--title);
   font-size: 1.25rem;
   font-weight: 500;
@@ -232,31 +189,8 @@ h1 {
   line-height: 1.5;
 }
 
-.divider {
-  display: flex;
-  align-items: center;
-  gap: 0.8rem;
-  width: min(14rem, 64%);
-  margin: 2.75rem auto 0;
-}
-
-.divider::before,
-.divider::after {
-  content: "";
-  flex: 1;
-  height: 1px;
-  background: var(--line);
-}
-
-.divider svg {
-  width: 12px;
-  height: 12px;
-  flex: none;
-  fill: var(--bright);
-}
-
 .candle {
-  margin-top: 2rem;
+  margin-top: 2.75rem;
   text-align: center;
 }
 
@@ -268,7 +202,6 @@ h1 {
   display: block;
   margin-top: 0.35rem;
   font-size: clamp(1.85rem, 4vw, 2.4rem);
-  font-style: italic;
   line-height: 1.15;
 }
 
@@ -320,24 +253,8 @@ h1 {
 }
 
 ::selection {
-  background: var(--gold);
-  color: var(--field);
-}
-
-@media (max-width: 40rem) {
-  .star-b {
-    top: 0.85rem;
-  }
-
-  .star-c,
-  .star-d {
-    display: none;
-  }
-
-  /* Great Vibes draws swashes outside the measured letters. */
-  h1 {
-    font-size: clamp(2.5rem, 8.5vw, 4.2rem);
-  }
+  background: var(--ink);
+  color: var(--paper);
 }
 
 @media (min-width: 48rem) {
@@ -347,10 +264,5 @@ h1 {
 
   .meditation p:first-child {
     font-size: 1.55rem;
-  }
-
-  .pyramid {
-    grid-template-columns: repeat(3, 1fr);
-    gap: 1.35rem;
   }
 }
