@@ -1,0 +1,6 @@
+# route: /
+# Required for every landing page. The publish script reads the route above.
+# "/" publishes this page at the root of romantize.com.
+
+[build]
+  publish = "."
