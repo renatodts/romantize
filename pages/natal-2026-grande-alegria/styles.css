@@ -1,16 +1,19 @@
 /* Natal 2026 candle page. The three pages share this layout.
-   Only the colors in :root change, so each label keeps its own field. */
+   Colors are sampled from the Grande Alegria label: cream paper,
+   script red, and the orange of the stars. */
 
 :root {
-  --field: #f3eadc;
-  --ink: #5c3208;
-  --gold: #9d5407;
-  --bright: #d07908;
-  --muted: #7a4e28;
-  --line: rgb(157 84 7 / 28%);
-  --glow: rgb(208 121 8 / 16%);
-  --shadow: rgb(92 50 8 / 16%);
+  --field: #f1eee7;
+  --ink: #4a342c;
+  --mark: #7a5648;
+  --gold: #b81818;
+  --bright: #d44818;
+  --muted: #6e4b3e;
+  --line: rgb(122 86 72 / 28%);
+  --glow: rgb(212 72 24 / 12%);
+  --shadow: rgb(74 40 32 / 14%);
   --title: "Cormorant Garamond", "Iowan Old Style", Palatino, Georgia, serif;
+  --script: "Great Vibes", "Cormorant Garamond", cursive;
   --text: "Jost", "Avenir Next", "Segoe UI", sans-serif;
   color-scheme: light;
 }
@@ -131,7 +134,7 @@ dd {
 }
 
 .brand {
-  color: var(--gold);
+  color: var(--mark);
   font-family: var(--title);
   font-size: 1.9rem;
   font-style: italic;
@@ -184,10 +187,13 @@ h1,
 }
 
 h1 {
-  margin-top: 0.7rem;
-  font-size: clamp(2.7rem, 8vw, 4.35rem);
-  letter-spacing: 0.02em;
-  line-height: 0.98;
+  margin-top: 0.2rem;
+  padding-top: 0.22em;
+  font-family: var(--script);
+  font-size: clamp(5rem, 12vw, 6.5rem);
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1.08;
 }
 
 .epigraph {
@@ -326,6 +332,11 @@ h1 {
   .star-c,
   .star-d {
     display: none;
+  }
+
+  /* Great Vibes draws swashes outside the measured letters. */
+  h1 {
+    font-size: clamp(2.5rem, 8.5vw, 4.2rem);
   }
 }
 

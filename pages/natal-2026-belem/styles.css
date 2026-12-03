@@ -1,16 +1,18 @@
 /* Natal 2026 candle page. The three pages share this layout.
-   Only the colors in :root change, so each label keeps its own field. */
+   Colors are sampled from the Belém label: brick field, cream ink. */
 
 :root {
-  --field: #5a0100;
-  --ink: #f8ecd8;
-  --gold: #f0d48a;
-  --bright: #f8e7b8;
-  --muted: #e7c9a8;
-  --line: rgb(240 212 138 / 34%);
-  --glow: transparent;
-  --shadow: transparent;
+  --field: #962e23;
+  --ink: #fffaf3;
+  --mark: #fffaf3;
+  --gold: #fffaf3;
+  --bright: #fffaf3;
+  --muted: #f6ebe0;
+  --line: rgb(255 250 243 / 32%);
+  --glow: rgb(196 86 70 / 32%);
+  --shadow: rgb(62 16 12 / 28%);
   --title: "Cormorant Garamond", "Iowan Old Style", Palatino, Georgia, serif;
+  --script: "Great Vibes", "Cormorant Garamond", cursive;
   --text: "Jost", "Avenir Next", "Segoe UI", sans-serif;
   color-scheme: dark;
 }
@@ -131,7 +133,7 @@ dd {
 }
 
 .brand {
-  color: var(--gold);
+  color: var(--mark);
   font-family: var(--title);
   font-size: 1.9rem;
   font-style: italic;
@@ -184,10 +186,13 @@ h1,
 }
 
 h1 {
-  margin-top: 0.7rem;
-  font-size: clamp(2.7rem, 8vw, 4.35rem);
-  letter-spacing: 0.02em;
-  line-height: 0.98;
+  margin-top: 0.2rem;
+  padding-top: 0.22em;
+  font-family: var(--script);
+  font-size: clamp(5rem, 12vw, 6.5rem);
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1.08;
 }
 
 .epigraph {
@@ -326,6 +331,11 @@ h1 {
   .star-c,
   .star-d {
     display: none;
+  }
+
+  /* Great Vibes draws swashes outside the measured letters. */
+  h1 {
+    font-size: clamp(2.5rem, 8.5vw, 4.2rem);
   }
 }
 
