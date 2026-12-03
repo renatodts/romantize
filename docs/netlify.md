@@ -12,6 +12,8 @@ The repository root `netlify.toml` is the site config Netlify reads. It runs `sc
 
 The script reads every `pages/<slug>/netlify.toml`, takes the route from the first `# route:` line, and copies that page into `site/<route>`. It does not copy the page's `netlify.toml`. The institutional route `/` is copied to `site/`, which is `https://romantize.com/`.
 
+While copying a page, the script inserts `shared/google-tag.html` into every HTML file, after the viewport meta. The Google tag is inline in the published page, so the browser does not request a separate script from this site.
+
 ## Config that belongs to the page
 
 Create `pages/<slug>/netlify.toml` in the same change as the page. Start it like this:
