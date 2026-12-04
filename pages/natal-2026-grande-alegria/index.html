@@ -32,68 +32,36 @@
   <body>
     <a class="skip" href="#conteudo">Ir para o conteúdo</a>
 
+    <div class="field" aria-hidden="true">
+      <img class="motif motif-1" src="assets/bells.svg" alt="" width="68" height="66" />
+      <img class="motif motif-2" src="assets/star.svg" alt="" width="19" height="18" />
+      <img class="motif motif-3" src="assets/sprig.svg" alt="" width="49" height="61" />
+      <img class="motif motif-4" src="assets/leaf.svg" alt="" width="29" height="31" />
+      <img class="motif motif-5" src="assets/holly.svg" alt="" width="20" height="32" />
+      <img class="motif motif-6" src="assets/bell.svg" alt="" width="41" height="52" />
+      <img class="motif motif-7" src="assets/berry.svg" alt="" width="14" height="15" />
+      <img class="motif motif-8" src="assets/star.svg" alt="" width="19" height="18" />
+    </div>
+
     <header class="mast">
-      <p class="brand">Romantize</p>
+      <img class="logo" src="assets/logo.svg" alt="Romantize" width="1131" height="1079" />
       <p class="edition">Coleção de Natal · 2026</p>
     </header>
 
     <main id="conteudo" tabindex="-1">
-      <figure class="scene">
-        <svg class="scene-art" viewBox="0 0 320 220" aria-hidden="true">
-          <g class="spark" transform="translate(42 40) scale(0.7)">
-            <path d="M0-12 1.6-1.6 12 0 1.6 1.6 0 12-1.6 1.6-12 0-1.6-1.6Z" />
-          </g>
-          <g class="spark" transform="translate(276 32) scale(0.48)">
-            <path d="M0-12 1.6-1.6 12 0 1.6 1.6 0 12-1.6 1.6-12 0-1.6-1.6Z" />
-          </g>
-          <g class="spark" transform="translate(248 72) scale(0.32)">
-            <path d="M0-12 1.6-1.6 12 0 1.6 1.6 0 12-1.6 1.6-12 0-1.6-1.6Z" />
-          </g>
-          <path class="spark" d="M142 14c-16 4-20 16-8 18 8-8 12-10 8-18z" />
-          <path class="spark" d="M178 14c16 4 20 16 8 18-8-8-12-10-8-18z" />
-          <circle class="deep" cx="160" cy="24" r="3.5" />
-          <path class="stem" d="M150 30c-10 14-20 22-32 28" />
-          <path class="stem" d="M170 30c12 16 26 24 40 30" />
-          <path
-            class="tone"
-            d="M114 58c-22 8-36 32-38 58-1 8 6 14 18 15h40c12-1 19-7 18-15-2-26-16-50-38-58z"
-          />
-          <path class="deep" opacity=".4" d="M114 74c-12 8-18 24-16 42h32c2-18-4-34-16-42z" />
-          <rect class="deep" x="72" y="128" width="84" height="9" rx="4" />
-          <circle class="spark" cx="114" cy="148" r="4.5" />
-          <path class="glint" d="M100 76c-5 16-6 30-4 46" opacity=".75" />
-          <path
-            class="tone"
-            d="M204 74c-22 8-36 32-38 58-1 8 6 14 18 15h40c12-1 19-7 18-15-2-26-16-50-38-58z"
-          />
-          <path class="deep" opacity=".4" d="M204 90c-12 8-18 24-16 42h32c2-18-4-34-16-42z" />
-          <rect class="deep" x="162" y="144" width="84" height="9" rx="4" />
-          <circle class="spark" cx="204" cy="164" r="4.5" />
-          <path class="glint" d="M190 92c-5 16-6 30-4 46" opacity=".75" />
-          <path class="soft-stem" d="M18 196c48-28 78-4 118-20 36-14 64-8 92 6 22 10 48 8 74-6" />
-          <ellipse class="soft" cx="48" cy="186" rx="11" ry="5" transform="rotate(-24 48 186)" />
-          <ellipse class="soft" cx="78" cy="178" rx="10" ry="4.5" transform="rotate(18 78 178)" />
-          <ellipse class="soft" cx="112" cy="184" rx="11" ry="5" transform="rotate(-16 112 184)" />
-          <ellipse class="soft" cx="146" cy="174" rx="10" ry="4.5" transform="rotate(22 146 174)" />
-          <ellipse class="soft" cx="184" cy="176" rx="11" ry="5" transform="rotate(-18 184 176)" />
-          <ellipse class="soft" cx="220" cy="180" rx="10" ry="4.5" transform="rotate(16 220 180)" />
-          <ellipse class="soft" cx="256" cy="176" rx="11" ry="5" transform="rotate(-12 256 176)" />
-          <ellipse class="soft" cx="288" cy="184" rx="10" ry="4.5" transform="rotate(20 288 184)" />
-          <circle class="spark" cx="92" cy="192" r="3.4" />
-          <circle class="spark" cx="164" cy="188" r="3.2" />
-          <circle class="spark" cx="236" cy="190" r="3.4" />
-          <circle class="spark" cx="276" cy="196" r="2.8" />
-        </svg>
-        <figcaption class="sr-only">Sinos e um ramo.</figcaption>
-      </figure>
-
-      <article class="reading">
-        <p class="kicker">Para ler com a vela acesa</p>
-        <h1>Grande Alegria</h1>
+      <section class="hero" aria-labelledby="leitura-titulo">
+        <div class="hero-copy">
+          <p class="kicker">Devocional</p>
+          <h1 id="leitura-titulo">Grande Alegria</h1>
+          <p class="invite">Para ler com a vela acesa</p>
+        </div>
         <p class="epigraph">
           Eu vos anuncio uma grande alegria.
           <cite>Lucas 2, 10</cite>
         </p>
+      </section>
+
+      <article class="reading">
         <p class="flame">
           <svg viewBox="620.41 220.39 288.03 708.26" aria-hidden="true">
             <g transform="matrix(1.464844,0,0,1.464844,14.975284,20.02527)">
