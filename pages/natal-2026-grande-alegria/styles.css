@@ -324,10 +324,11 @@ h1,
 }
 
 h1 {
-  max-width: 10ch;
+  max-width: 8.6ch;
+  margin-bottom: 0.28em;
   font-size: clamp(4.6rem, 20vw, 8.8rem);
   line-height: 0.88;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.07em;
 }
 
 .epigraph {
