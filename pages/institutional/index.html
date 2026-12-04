@@ -31,7 +31,18 @@
     <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="assets/favicon-32.png" type="image/png" sizes="32x32" />
     <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
-    <link rel="preload" as="image" href="assets/hero.jpg" />
+    <link
+      rel="preload"
+      as="image"
+      href="assets/hero-atmosphere-tall.jpg"
+      media="(max-width: 879px)"
+    />
+    <link
+      rel="preload"
+      as="image"
+      href="assets/hero-atmosphere-wide.jpg"
+      media="(min-width: 880px)"
+    />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -79,42 +90,47 @@
 
     <main id="content" tabindex="-1">
       <section class="hero" aria-labelledby="hero-titulo">
-        <div class="hero-grid">
-          <figure class="hero-figure">
+        <div class="hero-media" aria-hidden="true">
+          <picture>
+            <source media="(max-width: 879px)" srcset="assets/hero-atmosphere-tall.jpg" />
             <img
-              src="assets/hero.jpg"
-              width="1600"
-              height="893"
-              alt="Três velas Romantize — Doce Entardecer, Calma e Clara Manhã — sobre um tecido de tricô claro."
+              src="assets/hero-atmosphere-wide.jpg"
+              width="1280"
+              height="720"
+              alt=""
               fetchpriority="high"
             />
-            <figcaption>Doce Entardecer, Calma e Clara Manhã.</figcaption>
-          </figure>
-          <div class="hero-copy">
-            <p class="eyebrow">Romantize Home · Florianópolis</p>
-            <h1 id="hero-titulo">Não vendemos velas.<br />Criamos pausas.</h1>
-            <p class="lede">
-              Cada vela Romantize é um convite para desacelerar, um ritual para
-              transformar o cotidiano em algo especial. Feitas à mão com cera
-              100% vegetal e essências premium, nossas velas trazem aconchego,
-              intenção e beleza para os pequenos momentos da sua rotina.
-            </p>
-            <p class="where">Enviamos para todo o Brasil.</p>
-            <div class="actions">
-              <a
-                class="cta"
-                href="https://wa.me/5548936182576?text=Ol%C3%A1!%20Gostaria%20de%20saber%20mais%20sobre%20as%20velas%20Romantize."
-                >Falar no WhatsApp</a
-              >
-              <a class="text-link" href="#rituais">Ver os rituais</a>
-            </div>
+          </picture>
+        </div>
+        <div class="hero-copy">
+          <p class="eyebrow">Romantize Home · Florianópolis</p>
+          <h1 id="hero-titulo">Não vendemos velas.<br />Criamos pausas.</h1>
+          <p class="lede">
+            Cada vela Romantize é um convite para desacelerar, um ritual para
+            transformar o cotidiano em algo especial.
+          </p>
+          <div class="actions">
+            <a
+              class="cta"
+              href="https://wa.me/5548936182576?text=Ol%C3%A1!%20Gostaria%20de%20saber%20mais%20sobre%20as%20velas%20Romantize."
+              >Falar no WhatsApp</a
+            >
+            <a class="text-link" href="#rituais">Ver os rituais</a>
           </div>
         </div>
       </section>
 
       <section class="house" aria-labelledby="intencao-titulo">
-        <div class="wrap">
-          <h2 id="intencao-titulo">Feita com intenção</h2>
+        <div class="wrap house-grid">
+          <div class="house-lead">
+            <h2 id="intencao-titulo">Feita com intenção</h2>
+            <p>
+              Feitas à mão com cera 100% vegetal e essências premium, nossas
+              velas trazem aconchego, intenção e beleza para os pequenos
+              momentos da sua rotina.
+            </p>
+            <p class="where">Enviamos para todo o Brasil.</p>
+          </div>
           <ul class="facts">
             <li>
               <strong>100% vegetal</strong>

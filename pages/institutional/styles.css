@@ -110,9 +110,14 @@ p {
   z-index: 20;
   min-height: var(--header);
   padding-top: env(safe-area-inset-top);
-  background: color-mix(in srgb, var(--palha) 94%, white);
-  border-bottom: 1px solid var(--linha);
-  backdrop-filter: blur(12px);
+  background: transparent;
+  border-bottom: 1px solid transparent;
+  transition: background-color 180ms ease, border-color 180ms ease;
+}
+
+.site-header.is-scrolled {
+  background: color-mix(in srgb, var(--palha) 96%, white);
+  border-bottom-color: var(--linha);
 }
 
 .header-inner {
@@ -188,38 +193,74 @@ p {
   padding-inline: 0.9rem;
 }
 
+/* Order in the hero never depends on viewport height. In-app browsers
+   resize the height while scrolling and that swap was the flicker. */
 .hero {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  min-height: 38rem;
+  min-height: 100svh;
+  margin-top: calc(-1 * (var(--header) + env(safe-area-inset-top)));
+  padding-top: calc(var(--header) + env(safe-area-inset-top) + 1.35rem);
+  padding-bottom: 2.75rem;
+  overflow: clip;
   background: var(--palha);
 }
 
-.hero-grid {
-  display: grid;
-  gap: 1.35rem;
-  align-items: center;
+.hero-media,
+.hero-media picture {
+  position: absolute;
+  inset: 0;
+}
+
+.hero-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 42%;
+}
+
+.hero-media::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(244, 239, 232, 0.78) 0%,
+    rgba(244, 239, 232, 0.42) 28%,
+    rgba(244, 239, 232, 0.08) 48%,
+    rgba(244, 239, 232, 0) 62%
+  );
+}
+
+.hero-copy {
+  position: relative;
+  z-index: 1;
   width: min(var(--medida), calc(100% - 2rem));
   margin-inline: auto;
-  padding-top: 1.15rem;
-  padding-bottom: 2.75rem;
-}
-
-.hero-figure img {
-  width: 100%;
-  height: auto;
-}
-
-.hero-figure figcaption {
-  margin-top: 0.7rem;
-  color: var(--suave);
-  font-family: var(--fonte-titulo);
-  font-size: 1.2rem;
-  font-style: italic;
 }
 
 .hero-copy h1,
-.hero-copy .lede,
-.hero-copy .where,
 .hero-copy .actions {
   max-width: 36rem;
+}
+
+.hero-copy::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: -20%;
+  top: -12%;
+  width: 140%;
+  height: 130%;
+  background: radial-gradient(
+    ellipse 70% 62% at 28% 36%,
+    rgba(244, 239, 232, 0.78) 0%,
+    rgba(244, 239, 232, 0.34) 46%,
+    rgba(244, 239, 232, 0) 72%
+  );
+  pointer-events: none;
 }
 
 .eyebrow {
@@ -232,18 +273,23 @@ p {
 }
 
 .hero h1 {
-  font-size: clamp(2.35rem, 8.4vw, 4.35rem);
+  font-size: clamp(2.7rem, 9.2vw, 4.5rem);
   font-weight: 400;
-  line-height: 0.96;
+  line-height: 0.94;
+  letter-spacing: -0.03em;
 }
 
-.lede {
-  max-width: 34rem;
+.hero .eyebrow {
+  margin-bottom: 0.85rem;
+}
+
+.hero .lede {
+  max-width: 26rem;
   margin-top: 1.15rem;
-  color: var(--suave);
+  color: var(--texto);
   font-weight: 300;
-  font-size: 1.12rem;
-  line-height: 1.65;
+  font-size: 1.08rem;
+  line-height: 1.55;
 }
 
 .where {
@@ -275,10 +321,31 @@ p {
   padding: 4.25rem 0;
 }
 
+.house-grid {
+  display: grid;
+  gap: 2.25rem;
+}
+
+.house-lead {
+  max-width: 34rem;
+}
+
 .house h2 {
   font-size: clamp(2.2rem, 4vw, 3.1rem);
   font-weight: 400;
   line-height: 1.05;
+}
+
+.house-lead p {
+  margin-top: 1.05rem;
+  color: var(--fato);
+  font-weight: 300;
+  font-size: 1.08rem;
+}
+
+.house .where {
+  color: var(--creme);
+  font-weight: 400;
 }
 
 .facts {
@@ -516,7 +583,7 @@ p {
 @media (min-width: 720px) {
   .wrap,
   .header-inner,
-  .hero-grid {
+  .hero-copy {
     width: min(var(--medida), calc(100% - 3rem));
   }
 
@@ -545,19 +612,62 @@ p {
 
 @media (min-width: 880px) {
   .hero {
-    display: grid;
-    align-items: center;
-    min-height: calc(100svh - var(--header));
+    align-items: flex-start;
+    min-height: 44rem;
+    min-height: 100svh;
+    padding-top: calc(var(--header) + env(safe-area-inset-top) + clamp(2.25rem, 7vh, 5.5rem));
+    padding-bottom: 3rem;
   }
 
-  .hero-grid {
-    grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
-    gap: 2.5rem 3.25rem;
-    padding-block: 2rem 2.75rem;
+  .hero-media img {
+    object-position: center center;
+  }
+
+  .hero-media::after {
+    background: linear-gradient(
+      100deg,
+      rgba(244, 239, 232, 0.55) 0%,
+      rgba(244, 239, 232, 0.18) 28%,
+      rgba(244, 239, 232, 0) 48%
+    );
+  }
+
+  .hero-copy::before {
+    left: -5rem;
+    top: -4rem;
+    width: 52rem;
+    height: calc(100% + 8rem);
+    background: radial-gradient(
+      ellipse 68% 64% at 32% 44%,
+      rgba(244, 239, 232, 0.9) 0%,
+      rgba(244, 239, 232, 0.55) 42%,
+      rgba(244, 239, 232, 0) 70%
+    );
+  }
+
+  .hero-copy h1 {
+    max-width: none;
   }
 
   .hero h1 {
-    font-size: clamp(3.1rem, 4.4vw, 4.5rem);
+    font-size: clamp(3.8rem, 5.4vw, 5.75rem);
+  }
+
+  .hero .lede {
+    max-width: 34rem;
+    margin-top: 1.35rem;
+    font-size: 1.2rem;
+  }
+
+  .house-grid {
+    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+    gap: 2rem 4rem;
+    align-items: end;
+  }
+
+  .house .facts {
+    grid-template-columns: 1fr 1fr;
+    margin-top: 0;
   }
 }
 
@@ -569,26 +679,13 @@ p {
 }
 
 @media (max-width: 879px) {
-  .hero-copy {
-    padding-bottom: max(0.25rem, env(safe-area-inset-bottom));
-  }
-
-  .hero .eyebrow {
-    margin-bottom: 0.55rem;
-  }
-
   .hero .lede {
-    margin-top: 0.85rem;
+    margin-top: 0.95rem;
     font-size: 1.02rem;
-    line-height: 1.5;
-  }
-
-  .hero .where {
-    margin-top: 0.55rem;
   }
 
   .hero .actions {
-    margin-top: 1.15rem;
+    margin-top: 1.35rem;
   }
 
   .band {
@@ -596,58 +693,23 @@ p {
   }
 }
 
+@media (max-width: 380px) {
+  .hero h1 {
+    font-size: 2.05rem;
+  }
+}
+
 @media (max-width: 520px) {
-  .cta:not(.cta-small) {
+  .close .cta {
     width: 100%;
   }
 
-  .actions {
-    align-items: stretch;
+  .hero .cta {
+    min-width: min(100%, 16.5rem);
   }
 
   .text-link {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 100%;
     min-height: 2.75rem;
-    text-align: center;
-  }
-}
-
-@media (max-width: 879px) and (max-height: 720px) {
-  .hero-grid {
-    gap: 0.8rem;
-    padding-top: 0.7rem;
-    padding-bottom: 1.25rem;
-  }
-
-  .hero-copy {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .hero .where {
-    order: 3;
-    margin-top: 0.55rem;
-  }
-
-  .hero .actions {
-    order: 4;
-    margin-top: 0.85rem;
-  }
-
-  .hero .lede {
-    order: 5;
-    margin-top: 1rem;
-  }
-}
-
-@media (max-width: 360px) and (max-height: 600px) {
-  .hero-figure img {
-    height: 8.25rem;
-    object-fit: cover;
-    object-position: 30% 48%;
   }
 }
 
@@ -656,7 +718,8 @@ p {
     scroll-behavior: auto;
   }
 
-  .cta {
+  .cta,
+  .site-header {
     transition: none;
   }
 }
