@@ -17,6 +17,8 @@
   --glow: rgb(236 156 136 / 40%);
   --glow-edge: rgb(72 16 12 / 32%);
   --card-shadow: none;
+  --ask: #fffaf3;
+  --ask-ink: #641c16;
   --title: "Cormorant Garamond", "Iowan Old Style", Palatino, Georgia, serif;
   --text: "Jost", "Avenir Next", "Segoe UI", sans-serif;
   --logo-filter: brightness(0) invert(1);

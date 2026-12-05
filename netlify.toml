@@ -6,6 +6,12 @@
   command = "bash scripts/publish-site.sh"
   publish = "site"
 
+[[redirects]]
+  from = "/api/natal-contact"
+  to = "/.netlify/functions/natal-contact"
+  status = 200
+  force = true
+
 [[headers]]
   for = "/*"
   [headers.values]

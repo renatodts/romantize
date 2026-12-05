@@ -52,6 +52,10 @@ for config in "$root"/pages/*/netlify.toml; do
   fi
   mkdir -p "$target"
   rsync -a --exclude 'netlify.toml' "$page"/ "$target"/
+  if [ -f "$target/index.html" ] && grep -q 'id="contato"' "$target/index.html"; then
+    cp "$root/shared/natal-contact.css" "$target/contact.css"
+    cp "$root/shared/natal-contact.js" "$target/contact.js"
+  fi
   while IFS= read -r -d '' html; do
     inject_google_tag "$html"
   done < <(find "$target" -name '*.html' -print0)

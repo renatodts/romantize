@@ -1,5 +1,6 @@
 .DS_Store
 site/
+node_modules/
 
 # Local Netlify folder
 .netlify

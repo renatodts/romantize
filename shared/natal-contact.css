@@ -1,0 +1,176 @@
+/* Contact ask shared by the Natal 2026 readings. Colors come from each page. */
+
+.contact {
+  width: min(22.5rem, calc(100vw - 1.5rem));
+  max-height: calc(100svh - 1.5rem);
+  margin: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: auto;
+  color: var(--ink);
+  opacity: 0;
+  transition:
+    opacity 0.55s ease,
+    overlay 0.55s ease allow-discrete,
+    display 0.55s ease allow-discrete;
+}
+
+.contact[open] {
+  opacity: 1;
+}
+
+@starting-style {
+  .contact[open] {
+    opacity: 0;
+  }
+}
+
+.contact::backdrop {
+  background: rgb(28 16 12 / 42%);
+  -webkit-backdrop-filter: blur(32px);
+  backdrop-filter: blur(32px);
+  opacity: 0;
+  transition:
+    opacity 0.55s ease,
+    overlay 0.55s ease allow-discrete,
+    display 0.55s ease allow-discrete;
+}
+
+.contact[open]::backdrop {
+  opacity: 1;
+}
+
+@starting-style {
+  .contact[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .contact,
+  .contact::backdrop {
+    transition: none;
+  }
+}
+
+.contact-card {
+  display: grid;
+  gap: 0.85rem;
+  margin: 0;
+  padding: 1.35rem 1.2rem 1.15rem;
+  background: var(--paper-top);
+  border: 1px solid var(--line);
+  box-shadow: var(--card-shadow);
+}
+
+.contact .logo {
+  height: 3.25rem;
+}
+
+.contact-lead {
+  font-family: var(--title);
+  font-style: italic;
+  font-weight: 500;
+  font-size: 1.7rem;
+  line-height: 1.2;
+  letter-spacing: 0.03em;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.contact-phrase {
+  margin-top: 0.15rem;
+  color: var(--muted);
+  font-size: 0.95rem;
+  line-height: 1.45;
+  text-align: center;
+  text-wrap: pretty;
+}
+
+.contact-consent {
+  margin: 0.2rem 0 -0.15rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.contact-card label {
+  display: grid;
+  gap: 0.28rem;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.contact-card input {
+  width: 100%;
+  margin: 0;
+  padding: 0.4rem 0 0.45rem;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--text);
+  font-size: 1rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1.4;
+  text-transform: none;
+}
+
+.contact-card input:focus {
+  outline: none;
+  border-bottom-color: var(--ink);
+}
+
+.contact-card button[type="submit"] {
+  margin-top: 0.5rem;
+  padding: 0.95rem 1.15rem;
+  border: 0;
+  background: var(--ask, var(--ink));
+  color: var(--ask-ink, var(--paper));
+  font-family: var(--text);
+  font-size: 0.78rem;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.contact-card button[type="submit"]:focus-visible {
+  outline: 2px solid var(--ask-ink, var(--ink));
+  outline-offset: 3px;
+}
+
+.contact-card button[type="submit"]:disabled {
+  cursor: wait;
+  opacity: 0.72;
+}
+
+.contact-card .decline {
+  justify-self: center;
+  margin: 0;
+  padding: 0.15rem 0.2rem 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-family: var(--text);
+  font-size: 0.8rem;
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  line-height: 1.4;
+  text-transform: none;
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+  cursor: pointer;
+}
+
+.contact-card .decline:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
