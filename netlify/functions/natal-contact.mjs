@@ -1,3 +1,5 @@
+import { getDatabase } from "@netlify/database";
+
 const candles = new Set(["belem", "grande-alegria", "tesouros"]);
 
 function clip(value, max) {
@@ -33,11 +35,15 @@ export default async (request) => {
     return Response.json({ ok: true, stored: false });
   }
 
-  if (!process.env.NETLIFY_DB_URL) {
-    console.error("natal contact database is not configured");
+  try {
+    const { sql } = getDatabase();
+    await sql`
+      INSERT INTO natal_contacts (name, email, whatsapp, candle)
+      VALUES (${name || null}, ${email || null}, ${whatsapp || null}, ${candle})
+    `;
+    return Response.json({ ok: true, stored: true });
+  } catch (error) {
+    console.error("natal contact insert failed", error?.name);
     return Response.json({ ok: false }, { status: 500 });
   }
-
-  console.error("natal contact database has no driver in this build");
-  return Response.json({ ok: false }, { status: 500 });
 };

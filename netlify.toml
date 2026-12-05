@@ -6,6 +6,9 @@
   command = "bash scripts/publish-site.sh"
   publish = "site"
 
+[build.environment]
+  NODE_VERSION = "22"
+
 [[redirects]]
   from = "/api/natal-contact"
   to = "/.netlify/functions/natal-contact"
