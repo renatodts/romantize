@@ -6,10 +6,6 @@
   command = "bash scripts/publish-site.sh"
   publish = "site"
 
-[build.environment]
-  # @netlify/database requires Node 22.12 or newer.
-  NODE_VERSION = "22"
-
 [[redirects]]
   from = "/api/natal-contact"
   to = "/.netlify/functions/natal-contact"
