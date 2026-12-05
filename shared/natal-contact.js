@@ -14,6 +14,15 @@ function field(formData, name) {
   return String(formData.get(name) || "").trim();
 }
 
+function returnToTop() {
+  const pin = () => window.scrollTo(0, 0);
+  pin();
+  // The dialog close restores the scroll position from behind the modal
+  // after the close event. Pin again once that restoration has run.
+  requestAnimationFrame(pin);
+  setTimeout(pin, 50);
+}
+
 if (dialog && form) {
   let seen = false;
   try {
@@ -23,7 +32,10 @@ if (dialog && form) {
   }
 
   if (!seen) {
-    dialog.addEventListener("close", remember);
+    dialog.addEventListener("close", () => {
+      remember();
+      returnToTop();
+    });
 
     form.querySelector(".decline").addEventListener("click", () => {
       if (dialog.open) dialog.close();
