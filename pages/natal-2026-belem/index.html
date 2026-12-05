@@ -195,7 +195,7 @@
     </footer>
 
     <dialog class="contact" id="contato" data-candle="belem" aria-labelledby="contato-titulo">
-      <form class="contact-card">
+      <form class="contact-card" novalidate>
         <img class="logo" src="assets/logo.svg" alt="Romantize" width="1131" height="1079" />
         <p class="contact-lead" id="contato-titulo">A sua vela chegou.</p>
         <p class="contact-phrase">Aproveite a sua vela Romantize e tenha um tempo devocional iluminado neste Natal. Queremos te conhecer melhor:</p>
@@ -205,11 +205,11 @@
         </label>
         <label>
           E-mail
-          <input name="email" type="text" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="120" />
+          <input name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="120" />
         </label>
         <label>
           WhatsApp
-          <input name="whatsapp" type="text" inputmode="tel" autocomplete="tel" maxlength="20" />
+          <input name="whatsapp" type="tel" inputmode="tel" autocomplete="tel" maxlength="32" />
         </label>
         <p class="contact-consent">Concordo em receber novidades da Romantize.</p>
         <button type="submit">Continuar</button>
