@@ -2,7 +2,7 @@
 
 **Approved**: 2026-12-21 - user: "Quero que você assuma esse projeto como a minha software factory. Só me chame quando precisar resolver questões que você não pode ser proativo por motivos importantes." (standing mandate, given before this plan was written; he has not read this plan. It does not cover the live site, the domain, credentials or spending)
 **Settled mid-build:** none
-**Review:** pending
+**Review:** sent at 18ef3f0
 **Fix pass:** pending
 **Break the plan:** round 1 - critical: 2, high: 5 - swapped addresses could write to the Netlify database (criterion 11: the target must be a database this API prepared); a contact deleted here came back on the second copy (door 3, criterion 9); Coolify does not wait for a healthy container unless its own check is on (criterion 3); two copies at once duplicated rows (criterion 9); a run on `main` could be cancelled while publishing, or an old one re-run (criteria 2, 12); the deploy token would reach production (limited to the `teste` environment); credentials were not listed as pending (Open questions)
 
