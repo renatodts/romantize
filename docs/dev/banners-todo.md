@@ -10,7 +10,7 @@ None of these places exists in the site yet. The list comes from the discovery d
 - When the final image is in the site, set the row to `done`.
 - A new placeholder without a row here is a mistake.
 
-Status: `planned` (the page does not exist yet), `placeholder` (the page shows a placeholder), `done`.
+Status: `planned` (the place does not exist yet), `placeholder` (the page shows a placeholder), `done`.
 
 ## Banners
 
@@ -22,7 +22,7 @@ Text sits on top of these. Keep the center of the photo calm and dark enough for
 | `/`, section Natal | 2400 × 1350 | 1080 × 1920 | The three Natal candles on a set table | planned |
 | `/`, section Todas as velas | 2400 × 1350 | 1080 × 1920 | The six candles together | planned |
 | `/`, section Nossa história | 2400 × 1350 | 1080 × 1920 | Hands pouring the wax | planned |
-| `/colecoes/pequenos-rituais` | 2400 × 1000 | 1080 × 1350 | The three Pequenos Rituais candles, unlit, in daylight | planned |
+| `/colecoes/pequenos-rituais` | 2400 × 1000 | 1080 × 1350 | The three Pequenos Rituais candles in low light, on dark wood | planned |
 | `/colecoes/natal-2026` | 2400 × 1000 | 1080 × 1350 | The three Natal candles, close, on a wine background | planned |
 
 ## Brand and help pages
@@ -36,7 +36,7 @@ One version for desktop and phone.
 | `/nossa-historia`, Florianópolis | 1600 × 2000 | The studio or the city | planned |
 | `/como-acender`, first burn | 1200 × 1500 | Wax melted up to the edge of the glass | planned |
 | `/como-acender`, wick | 1200 × 1500 | Trimming the wick | planned |
-| `/como-acender`, putting it out | 1200 × 1500 | The lid going over the flame | planned |
+| `/como-acender`, putting it out | 1200 × 1500 | The candle just put out, with a last thread of smoke | planned |
 | `/como-acender`, reusing the glass | 1200 × 1500 | The empty glass with another use | planned |
 
 ## Candle pages
