@@ -2,7 +2,7 @@
 
 **Approved**: 2026-12-21 - user: "Quero que você assuma esse projeto como a minha software factory. Só me chame quando precisar resolver questões que você não pode ser proativo por motivos importantes." (standing mandate, given before this plan was written; he has not read this plan. It does not cover the live site, the domain, credentials or spending)
 **Settled mid-build:** none
-**Review:**
+**Review:** sent at 7c350dd
 **Fix pass:**
 **Break the plan:** round 1 - critical: 2, high: 5 - passwords could cross the network without encryption, on a second address (criterion 31, `SITE_URL` must be https); a missing `API_URL` hid the candles while the deploy passed (criterion 32, publish check); a session from before the second step could lock a member out or allow endless guesses (door 2, criteria 10, 33); no WhatsApp number was defined for a start without the API (criterion 5); a progressive photo could exhaust the API's memory (criterion 19, 512 MB); the test database has no backup (door 3, criterion 34); nothing said how panel data reaches the real store (Assumptions, AD-014)
 
