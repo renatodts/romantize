@@ -18,6 +18,8 @@ ENV NODE_ENV=production
 RUN npm ci --omit=dev -w @romantize/web && npm cache clean --force
 COPY --from=build /repo/apps/web/build apps/web/build
 COPY apps/web/server apps/web/server
+ARG VERSION=dev
+ENV VERSION=$VERSION
 USER node
 EXPOSE 3000
 HEALTHCHECK CMD wget -qO /dev/null http://127.0.0.1:3000/ || exit 1

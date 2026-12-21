@@ -7,7 +7,7 @@ const build = (await import(buildUrl.href)) as ServerBuild;
 const clientDir = new URL("../build/client/", import.meta.url).pathname;
 const port = Number(process.env.PORT ?? 3000);
 
-const server = serve({ fetch: createSite(build, clientDir).fetch, port }, () => {
+const server = serve({ fetch: createSite(build, clientDir, process.env).fetch, port }, () => {
   console.log(`site listening on ${port}`);
 });
 
