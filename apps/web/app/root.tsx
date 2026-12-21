@@ -1,14 +1,16 @@
 import type { ReactNode } from "react";
-import { Links, Meta, Outlet, Scripts, useMatches } from "react-router";
+import { Links, Meta, Outlet, Scripts, useLocation, useMatches } from "react-router";
 import { GoogleTag } from "./components/google-tag";
 
 export function Layout({ children }: { children: ReactNode }) {
+  // The team panel is not a visit, and no outside script may run beside it.
+  const panel = /^\/admin(\/|$)/.test(useLocation().pathname);
   return (
     <html lang="pt-BR">
       <head>
         <meta charSet="UTF-8" />
         <Meta />
-        <GoogleTag />
+        {!panel && <GoogleTag />}
         <Links />
       </head>
       <body id={useBodyId()}>

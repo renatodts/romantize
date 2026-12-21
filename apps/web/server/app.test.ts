@@ -1,8 +1,8 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ServerBuild } from "react-router";
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import { createSite } from "./app.ts";
 
 const clientDir = mkdtempSync(join(tmpdir(), "site-"));
@@ -26,3 +26,33 @@ test.each([undefined, {}, { SITE_ENV: "" }, { SITE_ENV: "production" }])(
     expect(real.get("content-security-policy")).toBeNull();
   },
 );
+
+describe("the team panel", () => {
+  const build = {} as ServerBuild;
+  mkdirSync(join(clientDir, "admin"));
+  writeFileSync(join(clientDir, "admin", "index.html"), "panel");
+  const open = (path: string, headers: Record<string, string>, env = { SITE_URL: "https://beta.romantize.com" }) =>
+    createSite(build, clientDir, env).request(path, { headers });
+
+  test("opens only at its own address, encrypted", async () => {
+    expect((await open("/admin/", { host: "beta.romantize.com", "x-forwarded-proto": "https" })).status).toBe(200);
+    for (const headers of [
+      { host: "other.test" },
+      { host: "beta.romantize.com", "x-forwarded-proto": "http" },
+    ] as Record<string, string>[]) {
+      const response = await open("/admin/convite?x=1", headers);
+      expect(response.status).toBe(307);
+      expect(response.headers.get("location")).toBe("https://beta.romantize.com/admin/convite");
+    }
+    expect((await open("/", { host: "other.test" })).status).toBe(200);
+  });
+
+  test.each([{}, { SITE_ENV: "test" }])("is never cached, indexed or framed: %j", async (env) => {
+    const site = createSite(build, clientDir, env);
+    const { headers } = await site.request("/admin/");
+    expect(headers.get("cache-control")).toBe("no-store");
+    expect(headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    expect(headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+    expect(headers.get("content-security-policy")).toContain("script-src 'self'");
+  });
+});
