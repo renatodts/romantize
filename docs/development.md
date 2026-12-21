@@ -4,7 +4,7 @@ The repository is an npm workspace. It needs Node 22.18 or later.
 
 | Folder | What it is |
 | --- | --- |
-| `apps/web` | The site: React with React Router. The current pages are rendered to HTML at build time, and React takes over in the browser |
+| `apps/web` | The site: React with React Router. The Natal readings are rendered to HTML at build time, the home on each visit, and React takes over in the browser |
 | `apps/api` | The API: Hono. Node runs its TypeScript directly, without a build |
 | `packages/core` | Types and constants that the site and the API share |
 
@@ -31,14 +31,38 @@ Every route is under `/api`. Errors are `{ "error": { "code": "not_found" } }`, 
 
 The store routes are placeholders. They answer 501 and have no logic.
 
-The API reads `DATABASE_URL`. `/api/health` and the site's `X-Version` header name the commit that is running. Without a database, `/api/health` still answers, and saving a contact answers 500. Database changes are the SQL files in `apps/api/migrations`, applied in name order. The API applies the ones a database does not have yet when it starts, before it answers, and stops if one fails. While a new version starts, the old one still runs on the changed database, so a migration only adds: remove a column in a later change, once nothing reads it.
+The API reads `DATABASE_URL`. `/api/health` and the site's `X-Version` header name the commit that is running. Without a database, `/api/health` still answers, and saving a contact answers 500. The home reads `GET /api/catalog` through the site's `API_URL` on each visit. If the API is down, it shows the last products it read for up to ten minutes, and then no products; its `X-Catalog` header says `fresh`, `kept` or `none`. Database changes are the SQL files in `apps/api/migrations`, applied in name order. The API applies the ones a database does not have yet when it starts, before it answers, and stops if one fails. While a new version starts, the old one still runs on the changed database, so a migration only adds: remove a column in a later change, once nothing reads it.
+
+## The team panel
+
+The panel is at `/admin` and uses `/api/admin` and `/api/auth`. Its rules live in `apps/api/src/admin` (what can be saved) and `apps/api/src/staff` (who may enter).
+
+| Variable | Where | What it is |
+| --- | --- | --- |
+| `SITE_URL` | API and site | The one address where the panel opens. It must start with `https`, except on `localhost` |
+| `AUTH_SECRET` | API | At least 32 random characters. Changing it signs everyone out and breaks every second step |
+| `API_URL` | site | The API as the site's server reaches it. The site does not start without it |
+
+Without `SITE_URL` or `AUTH_SECRET`, only the panel is off: it answers 503, and the log says why.
+
+Nobody can sign up. This command, run in the API's container, prints a link that works once, for 48 hours:
+
+```
+node apps/api/src/staff.main.ts invite <email>
+```
+
+The person chooses a password and connects an authenticator app. Run it again for someone who lost the phone or the password: the old access ends when the new link is used. `remove <email>` ends someone's access at once. Whoever has the link can enter, so the person who will use it should be the one to run the command.
+
+Uploaded photos are stored in the database, already reduced and without metadata, so a copy of the database is a copy of everything the team typed.
+
+To open the panel on your computer, start a Postgres, then run the API with `DATABASE_URL`, `SITE_URL=http://localhost:5173` and `AUTH_SECRET`, and `npm run dev`.
 
 ## Publishing
 
 A push to `main` that passes the checks is published to the **test address**, https://beta.romantize.com, by the `publish` job in `.github/workflows/ci.yml`:
 
 1. GitHub builds both images and pushes them to `ghcr.io/renatodts/romantize-web` and `romantize-api`, tagged with the commit and `main`. The server never builds: its disk is shared with another project.
-2. The job asks Coolify to deploy, with the `DEVOPS_TOKEN` repository secret, and passes only when the site and the API both answer with that commit.
+2. The job asks Coolify to deploy, with the `DEVOPS_TOKEN` repository secret, and passes only when the site and the API both answer with that commit and the home shows the products.
 
 On Coolify, the project is `Romantize` and the environment is `teste`: `romantize-web-teste` (port 3000), `romantize-api-teste` (port 3001, on `/api`, with the path prefix kept), and `romantize-db-teste`. Keep the health check of both applications on, set in Coolify itself. Without it, Coolify replaces a working version with one that does not start. The server downloads the private images with its own login to `ghcr.io`.
 
