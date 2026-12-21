@@ -1,7 +1,7 @@
 # React monorepo, stage 1
 
 **Approved**: 2026-12-21 - user: "Aprovar e começar" (option tapped on the decision card that presented this plan)
-**Settled mid-build:** none
+**Settled mid-build:** Renato, 2026-12-21: "Quero que você assuma esse projeto como a minha software factory. Só me chame quando precisar resolver questões que você não pode ser proativo por motivos importantes."
 **Review:**
 **Fix pass:**
 **Break the plan:** round 1 - critical: 2, high: 5 - a script error on an old browser replaced the reading with an error page (criterion 5 widened); the Coolify test address had been left out (now a listed difference); old Safari lost the phone layout to rewritten media queries (criterion 20); image cache in the container (criterion 21); dialog look never compared (criterion 2); Netlify database package not protected (moot: Renato had Netlify disconnected, criterion 16); tests counted as real QR visits (criterion 22)
@@ -35,7 +35,7 @@ When this ships, a visitor sees and does exactly what they see and do today, at 
 | The printed QR codes hold `https://romantize.com/natal-2026/<candle>/?utm_source=...` with a trailing slash and four `utm_` parameters | sandbox | 2026-12-21, the six SVG files in `print/natal-2026/` rendered and decoded |
 | `react-router-serve` fixes a one-year `immutable` cache on `/assets`, so the container needs its own small server | sandbox | 2026-12-21, seen in its source and in the response headers of the throwaway app |
 | Vite 8 rewrites `max-width` queries to range syntax, which older Safari ignores, unless CSS minification is off | sandbox | 2026-12-21, built with the repository's real stylesheets |
-| Unlinking the repository leaves the published Netlify site online | production | checked on 2026-12-21 when it is unlinked: same published deploy, pages answer 200 |
+| Unlinking the repository leaves the published Netlify site online | production | 2026-12-21: unlinked; the same deploy is still published and the four pages answer 200 |
 
 ## Shape
 

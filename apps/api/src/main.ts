@@ -11,6 +11,9 @@ const pool = new Pool({
 pool.on("error", (error) => console.error("database connection lost", error.name));
 
 const port = Number(process.env.PORT ?? 3001);
-serve({ fetch: createApi(pool).fetch, port }, () => {
+const server = serve({ fetch: createApi(pool).fetch, port }, () => {
   console.log(`api listening on ${port}`);
 });
+
+// Finish the requests in progress when the container is stopped.
+process.once("SIGTERM", () => server.close(() => void pool.end()));

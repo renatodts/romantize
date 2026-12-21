@@ -1,45 +1,34 @@
-# Landing pages
+# Pages
 
-Read this file before creating, editing, or analyzing a page. Also read [Netlify](netlify.md). Reading both is mandatory.
+Read this file before creating, editing, or analyzing a page. Also read [Development](development.md). Reading both is mandatory.
 
-## Layout
+## Where a page lives
 
-Each landing page lives in `pages/<slug>/` and keeps its own copy, assets, styles, and behavior.
+- `apps/web/app/routes.ts` lists every address.
+- `apps/web/app/routes/<page>.tsx` connects an address to its page: metadata, stylesheets, and component.
+- `apps/web/app/features/<feature>/` holds the page itself: components, copy, styles, and rules.
+- `apps/web/app/components/` holds what more than one page uses. When you change something there, check every page that uses it.
+- `apps/web/public/` holds images, served at the same path: `public/assets/hero.jpg` is `/assets/hero.jpg`.
 
-A page folder contains:
+Write code, identifiers, comments, and docs in English. Write visitor-facing copy in Portuguese. Keep approved copy unless the task is to change it.
 
-- `index.html` — the page, including its visitor-facing copy
-- the styles and behavior that belong only to this page
-- `assets/` — images, the logo files this page serves, and its favicon artwork
-- `netlify.toml` — the page route and publish settings, created with the page
+## Current pages
 
-Write code, identifiers, comments, and docs in English. Write visitor-facing copy in the language named by that page's brief. For Romantize Home, that language is Portuguese. Keep approved copy unless the task is to change it.
+| Address | Feature | Content |
+| --- | --- | --- |
+| `/` | `features/home` | `products.ts` has the candles, sizes, prices, and photos |
+| `/natal-2026/belem/` | `features/natal` | `candles/belem.tsx`, colors in `candles/belem.css` |
+| `/natal-2026/grande-alegria/` | `features/natal` | `candles/grande-alegria.tsx`, colors in `candles/grande-alegria.css` |
+| `/natal-2026/tesouros/` | `features/natal` | `candles/tesouros.tsx`, colors in `candles/tesouros.css` |
 
-Do not put one page's files in another page's folder. Share code only when more than one page needs the same behavior, and then check every page that uses it.
+The `/natal-2026/` addresses are printed as QR codes on the packaging and on the fair cards (`print/`). They must never change or stop answering.
 
-## Routes
+## Adding a page
 
-The public path is the `# route:` line in the page's `netlify.toml`.
-
-The institutional page is `pages/institutional`. Its route is `/`, so it is the index of `romantize.com`.
-
-A later page uses its own folder and a path such as `/launch/`. Only one page may use `/`.
+1. Create the feature and its route file, and add the address to `routes.ts`.
+2. Add the address to `prerender` in `apps/web/react-router.config.ts` when the page is the same for every visitor. Write it with a trailing slash.
+3. Link the page's own stylesheet from its route. There is no global stylesheet: the home and the readings both style elements such as `h1`, so their styles must not meet on one page.
 
 ## Brand files
 
-The official logo files live at the repository root:
-
-- `assets/logo.svg`
-- `assets/logo.png`
-
-Those files are the source. A page copies or derives what it publishes into its own `assets/`, because a page is published without the rest of the repository.
-
-The institutional page serves:
-
-- `assets/logo.svg` — the official mark and script wordmark, cropped to the artwork
-- `assets/favicon.svg` — the mark alone
-- `assets/favicon-32.png` and `assets/favicon-16.png`
-- `assets/apple-touch-icon.png`
-- `favicon.ico` beside `index.html`
-
-A page that will be served at `/` needs those favicon files, linked from `index.html`.
+The official logo files are `assets/logo.svg` and `assets/logo.png`, at the repository root. Those files are the source. `apps/web/public` holds the versions the pages serve, including the favicons linked from the home.

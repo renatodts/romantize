@@ -11,5 +11,7 @@ export default defineConfig({
     assetsDir: "static",
     // The minifier rewrites max-width queries to a syntax older Safari ignores.
     cssMinify: false,
+    // Phones that open the QR codes today keep working.
+    target: ["es2021", "safari15"],
   },
 });

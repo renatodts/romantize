@@ -1,0 +1,12 @@
+**/node_modules
+**/build
+**/.react-router
+.git
+.agents
+.claude
+.specs
+docs
+e2e
+print
+test-results
+playwright-report

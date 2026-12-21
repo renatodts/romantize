@@ -1,6 +1,6 @@
-# Landing Page Factory
+# Romantize
 
-This repository hosts multiple landing pages. Each page has its own brief, audience, visual identity, and conversion goal.
+This repository holds the Romantize site (`apps/web`), its API (`apps/api`), and what they share (`packages/core`). It serves only romantize.com.
 
 ## Required before any file change
 
@@ -11,9 +11,7 @@ Load the `tlc-spec-lean` skill before creating or editing any file in this repos
 
 ## Required before any page work
 
-Before creating, editing, or analyzing a landing page, read `docs/pages.md` and `docs/netlify.md`. Reading both is mandatory.
-
-Create the page's `netlify.toml` in the same change as the page. The institutional page is served at `/` on `romantize.com`.
+Before creating, editing, or analyzing a page, read `docs/pages.md` and `docs/development.md`. Reading both is mandatory.
 
 ## Language
 
@@ -23,12 +21,13 @@ Create the page's `netlify.toml` in the same change as the page. The institution
 
 ## Page boundaries
 
-- Keep each page's copy, assets, and page-specific styles and behavior together. Keep related steps, such as a signup form and its thank-you page, in the same page scope.
+- Keep each page's copy, page-specific styles, and behavior together in its feature folder. Keep related steps, such as a signup form and its thank-you page, in the same feature.
 - Share components and utilities when multiple pages need the same behavior. When changing shared code, check the pages that use it.
-- Follow the repository's established stack and conventions as they emerge. For the first page, choose the simplest setup that meets its brief.
+- Follow the decisions in `.specs/STATE.md` and the conventions already in the code.
 
 ## Build and verify
 
+- Run `npm run typecheck`, `npm test`, `npm run build`, and `npm run e2e` before calling a change done.
 - Use the brief to identify the primary call to action and its destination, such as checkout, signup and delivery, contact, or booking.
 - Flag missing production details in handoff notes. Use confirmed offers, claims, and destinations in visitor-facing copy.
 - Check the affected page at mobile and desktop widths. Verify that its primary action reaches the intended destination. For forms, check validation, error and success states, and delivery when applicable. Record any checks that require access to the target environment.
