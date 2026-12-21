@@ -3,6 +3,7 @@ import { Pool } from "pg";
 import { createApi } from "./app.ts";
 import { createDatabase } from "./database.ts";
 import { migrate } from "./migrate.ts";
+import { createAuth, readPanelSettings } from "./staff/auth.ts";
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -21,8 +22,12 @@ if (process.env.DATABASE_URL) {
   }
 }
 
+const settings = readPanelSettings(process.env);
+const staff = settings && { auth: createAuth(pool, settings), siteUrl: settings.siteUrl };
+const api = createApi(createDatabase(pool), { version: process.env.VERSION, staff });
+
 const port = Number(process.env.PORT ?? 3001);
-const server = serve({ fetch: createApi(createDatabase(pool), process.env.VERSION).fetch, port }, () => {
+const server = serve({ fetch: api.fetch, port }, () => {
   console.log(`api listening on ${port}`);
 });
 

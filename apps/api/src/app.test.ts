@@ -91,7 +91,7 @@ describe("POST /api/natal-contact", () => {
 });
 
 test("health answers without the database", async () => {
-  const offline = createApi(down("down"), "abc123");
+  const offline = createApi(down("down"), { version: "abc123" });
   const response = await offline.request("/api/health");
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual({ status: "ok", version: "abc123" });
@@ -103,9 +103,7 @@ test.each([
   ["POST", "/api/orders"],
   ["GET", "/api/orders/1"],
   ["POST", "/api/orders/1/payment"],
-  ["POST", "/api/auth/sign-in"],
   ["GET", "/api/account/orders"],
-  ["PUT", "/api/admin/products/1"],
   ["POST", "/api/webhooks/mercado-pago"],
   ["POST", "/api/webhooks/melhor-envio"],
 ])("%s %s is only a placeholder", async (method, path) => {

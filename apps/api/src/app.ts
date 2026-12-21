@@ -1,7 +1,10 @@
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { readCatalog, readPhoto } from "./catalog.ts";
 import { type Database, insertNatalContact } from "./database.ts";
+import { failure } from "./failure.ts";
 import { parseNatalContact } from "./natal-contact.ts";
+import { loginRoutes, onlyAt, onlyStaff, type Staff, type StaffEnv } from "./staff/routes.ts";
 
 /** Store routes that exist only as an address. They read and write nothing. */
 const placeholders: [method: string, path: string][] = [
@@ -12,14 +15,18 @@ const placeholders: [method: string, path: string][] = [
   ["POST", "/orders/:id/payment"],
   ["ALL", "/auth/*"],
   ["ALL", "/account/*"],
-  ["ALL", "/admin/*"],
   ["POST", "/webhooks/mercado-pago"],
   ["POST", "/webhooks/melhor-envio"],
 ];
 
-const failure = (code: string) => ({ error: { code } });
+interface Options {
+  /** The commit that is running. */
+  version?: string;
+  /** Null turns the panel off, and nothing else. */
+  staff?: Staff | null;
+}
 
-export function createApi(database: Database, version = "dev") {
+export function createApi(database: Database, { version = "dev", staff = null }: Options = {}) {
   const api = new Hono().basePath("/api");
 
   api.get("/health", (c) => c.json({ status: "ok", version }));
@@ -61,6 +68,23 @@ export function createApi(database: Database, version = "dev") {
     }
   });
   api.all("/natal-contact", (c) => c.body(null, 405));
+
+  const panelPaths = ["/auth/*", "/staff-invite", "/admin/*"];
+  if (staff) {
+    for (const path of panelPaths) api.use(path, onlyAt(staff.siteUrl));
+    for (const path of ["/auth/*", "/staff-invite"]) api.use(path, bodyLimit({ maxSize: 10_000 }));
+    api.route("/", loginRoutes(staff, database));
+
+    const admin = new Hono<StaffEnv>();
+    admin.use(onlyStaff(staff));
+    admin.get("/me", (c) => {
+      const { name, email } = c.get("staff");
+      return c.json({ name, email });
+    });
+    api.route("/admin", admin);
+  } else {
+    for (const path of panelPaths) api.all(path, (c) => c.json(failure("panel_not_configured"), 503));
+  }
 
   for (const [method, path] of placeholders) {
     api.on(method, path, (c) => c.json(failure("not_implemented"), 501));

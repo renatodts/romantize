@@ -16,9 +16,7 @@ export function Rituals({ products }: { products: CatalogProduct[] }) {
         <header className="section-intro">
           <p className="eyebrow">Coleção</p>
           <h2>Pequenos Rituais</h2>
-          <p>
-            {shelfSummary(products)} {orderHint(products)}
-          </p>
+          <p>{`${shelfSummary(products)} ${orderHint(products)}`}</p>
         </header>
 
         <div className="shelf">
