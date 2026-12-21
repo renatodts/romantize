@@ -13,3 +13,7 @@
 | AD-007 | The API applies `apps/api/migrations` when it starts, recorded in `schema_migrations`. A migration only adds, because the old version still runs beside it | plan `coolify-cd`, door 2 | active | 2026-12-21 |
 | AD-008 | `SITE_ENV=test` marks an address that must not count visits or be indexed. Unset means the real site | plan `coolify-cd`, criteria 6 and 7 | active | 2026-12-21 |
 | AD-009 | The test address is `https://beta.romantize.com`, for now; romantize.com stays on Netlify | Renato: "Vamos por no endereço beta.romantize.com, temporário!" | active | 2026-12-21 |
+| AD-010 | Staff sign in with Better Auth; the panel accepts only a session whose `secondStep` is true, set when a code opened it | a password-only session stays valid after the second step is set up; plan `team-panel`, door 2 | active | 2026-12-21 |
+| AD-011 | Uploaded photos live in the database, at `/api/photos/<id>`, until there is an external storage account. This delays the "external storage" of the architecture document | it needs an account and a card from Renato; the address does not change when the files move | active | 2026-12-21 |
+| AD-012 | What the team types at the test address goes to production when romantize.com moves: products, photos, stock, settings, log and staff accounts | the panel exists only there until then; standing mandate of 2026-12-21 | active | 2026-12-21 |
+| AD-013 | The home reads the catalog from the API on each visit and never holds a price or a WhatsApp number in its code | plan `team-panel`, criteria 3 to 5 | active | 2026-12-21 |
