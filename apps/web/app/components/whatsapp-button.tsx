@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, useContext } from "react";
+import { createContext, type ReactNode, type Ref, useContext } from "react";
 import { whatsappUrl } from "./whatsapp";
 
 /** The store's number, digits only. Null while it is not known: the buttons are left out. */
@@ -6,15 +6,16 @@ export const WhatsappNumber = createContext<string | null>(null);
 
 interface WhatsappButtonProps {
   message: string;
-  small?: boolean;
+  className?: string;
+  ref?: Ref<HTMLAnchorElement>;
   children: ReactNode;
 }
 
-export function WhatsappButton({ message, small, children }: WhatsappButtonProps) {
+export function WhatsappButton({ message, className, ref, children }: WhatsappButtonProps) {
   const digits = useContext(WhatsappNumber);
   if (!digits) return null;
   return (
-    <a className={small ? "cta cta-small" : "cta"} href={whatsappUrl(digits, message)}>
+    <a ref={ref} className={className} href={whatsappUrl(digits, message)}>
       {children}
     </a>
   );

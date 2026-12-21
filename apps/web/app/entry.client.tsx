@@ -7,6 +7,7 @@ import { isPanel } from "../server/panel-path";
 // The server already sent the whole page. If React fails on it, for example in a browser that
 // lacks something it needs, the visitor gets that page back instead of an error screen.
 const page = document.documentElement.cloneNode(true);
+const address = location.pathname + location.search;
 
 startTransition(() => {
   const root = hydrateRoot(
@@ -30,6 +31,11 @@ startTransition(() => {
     if (isPanel(location.pathname)) return;
     if (restored) return;
     restored = true;
+    // A list changes its address without loading again, and that page is of the first one.
+    if (location.pathname + location.search !== address) {
+      location.reload();
+      return;
+    }
     // React is still finishing the render that failed.
     queueMicrotask(() => {
       root.unmount();

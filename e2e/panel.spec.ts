@@ -90,7 +90,7 @@ test("signing in asks for the password and then the code or a recovery code", as
   await expect(heading("Início")).toBeVisible();
 });
 
-test("a price and a photo saved in the panel are on the home at the next visit", async () => {
+test("a price and a photo saved in the panel are on the candle's page at the next visit", async () => {
   await menu("Produtos").click();
   await page.getByRole("link", { name: "Calma", exact: true }).click();
   const size = page.getByRole("group", { name: "170 g", exact: true });
@@ -110,14 +110,13 @@ test("a price and a photo saved in the panel are on the home at the next visit",
   await save();
   await expect(page.getByText("Salvo. O site já mostra a mudança.")).toBeVisible();
 
-  const home = await page.context().newPage();
-  await home.goto("/");
-  const card = home.getByRole("article").filter({ has: home.getByRole("heading", { name: "Calma" }) });
-  await expect(card.getByText("R$ 69,90")).toBeVisible();
-  await expect(card.getByRole("img")).toHaveAttribute("src", /^\/api\/photos\//);
-  await card.getByRole("img").scrollIntoViewIfNeeded();
-  await expect.poll(() => card.getByRole("img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1050);
-  await home.close();
+  const site = await page.context().newPage();
+  await site.goto("/velas/calma");
+  const photo = site.getByRole("article").getByRole("img").first();
+  await expect(site.getByText("R$ 69,90", { exact: true })).toBeVisible();
+  await expect(photo).toHaveAttribute("src", /^\/api\/photos\//);
+  await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1050);
+  await site.close();
 });
 
 test("leaving with something typed asks first, and a change made elsewhere is not overwritten", async () => {
@@ -163,7 +162,7 @@ test("a new product goes to the site when it is complete and published", async (
   await expect(page.getByText("Salvo. O site já mostra a mudança.")).toBeVisible();
   const html = await (await page.request.get("/")).text();
   expect(html).toContain("Pão de Mel");
-  expect(html).toContain("Quatro fragrâncias, em 100 g, 170 g e 200 g.");
+  expect(html).toContain("Quatro fragrâncias para desacelerar");
 });
 
 test("a stock count asks for a reason, and shows who made it", async () => {
@@ -207,7 +206,7 @@ test("company data appears in the footer, and every button uses the new number",
   await page.getByLabel("Cidade").fill("Florianópolis");
   await page.getByLabel("Estado").fill("sc");
   await save();
-  await expect(page.getByText("Salvo. O site já mostra a mudança.")).toBeVisible();
+  await expect(page.getByText("Salvo. O site já mostra a mudança.").first()).toBeVisible();
 
   const home = await page.context().newPage();
   await home.goto("/");
@@ -216,7 +215,7 @@ test("company data appears in the footer, and every button uses the new number",
   await expect(footer).toContainText("Florianópolis/SC");
   await expect(footer).toContainText("+55 48 99999-0000");
   const links = await home.locator('a[href*="wa.me"]').evaluateAll((all) => all.map((a) => (a as HTMLAnchorElement).href));
-  expect(links.length).toBeGreaterThan(8);
+  expect(links).toHaveLength(3); // the menu, the footer and the corner
   for (const link of links) expect(link).toContain("wa.me/5548999990000");
   await home.close();
 });
