@@ -1,5 +1,6 @@
-import { rituals } from "./products";
+import type { CatalogProduct } from "@romantize/core";
 import { RitualCard } from "./ritual-card";
+import { orderHint, shelfSummary } from "./shelf-copy";
 
 const moments = [
   "Com o café da manhã",
@@ -8,19 +9,21 @@ const moments = [
   "Antes de dormir",
 ];
 
-export function Rituals() {
+export function Rituals({ products }: { products: CatalogProduct[] }) {
   return (
     <section className="band" id="rituais">
       <div className="wrap">
         <header className="section-intro">
           <p className="eyebrow">Coleção</p>
           <h2>Pequenos Rituais</h2>
-          <p>Três fragrâncias, em 100 g e 170 g. Escolha o tamanho e peça pelo WhatsApp.</p>
+          <p>
+            {shelfSummary(products)} {orderHint(products)}
+          </p>
         </header>
 
         <div className="shelf">
-          {rituals.map((ritual) => (
-            <RitualCard key={ritual.name} ritual={ritual} />
+          {products.map((product) => (
+            <RitualCard key={product.slug} product={product} />
           ))}
         </div>
 

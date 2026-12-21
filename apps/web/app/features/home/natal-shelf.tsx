@@ -1,13 +1,15 @@
+import { type CatalogProduct, formatPrice } from "@romantize/core";
 import { Fragment } from "react";
 import { candleQuestion } from "../../components/whatsapp";
 import { WhatsappButton } from "../../components/whatsapp-button";
 import { BellDivider, StarDivider } from "./natal-dividers";
-import { type NatalCandle, natalCandles } from "./products";
+import { shelfSummary } from "./shelf-copy";
+import { SizeChoice, useSize } from "./size-choice";
 
-/** Drawn between one candle and the next. */
+/** Drawn between one candle and the next, in turns. */
 const dividers = [StarDivider, BellDivider];
 
-export function NatalShelf() {
+export function NatalShelf({ products }: { products: CatalogProduct[] }) {
   return (
     <section className="natal" id="natal" aria-labelledby="natal-titulo">
       <div className="wrap">
@@ -18,15 +20,15 @@ export function NatalShelf() {
             <br />
             Natal
           </h2>
-          <p>Três fragrâncias, em vidro de 150 g.</p>
+          <p>{shelfSummary(products, "vidro de ")}</p>
         </header>
 
         <div className="natal-shelf">
-          {natalCandles.map((candle, index) => {
-            const Divider = dividers[index];
+          {products.map((product, index) => {
+            const Divider = index < products.length - 1 && dividers[index % dividers.length];
             return (
-              <Fragment key={candle.name}>
-                <NatalCard candle={candle} />
+              <Fragment key={product.slug}>
+                <NatalCard product={product} />
                 {Divider && <Divider />}
               </Fragment>
             );
@@ -37,19 +39,21 @@ export function NatalShelf() {
   );
 }
 
-function NatalCard({ candle }: { candle: NatalCandle }) {
-  const { name, scent, size, price, photo } = candle;
+function NatalCard({ product }: { product: CatalogProduct }) {
+  const { name, scent, sizes } = product;
+  const { size, choose } = useSize(product);
   return (
     <article className="natal-card">
       <figure>
-        <img {...photo} loading="lazy" />
+        <img {...size.photo} loading="lazy" />
       </figure>
       <h3>{name}</h3>
       <p className="scent">{scent}</p>
-      <p className="natal-size">{size}</p>
+      {sizes.length === 1 && <p className="natal-size">{size.label}</p>}
       <div className="buy">
-        <p className="price">{price}</p>
-        <WhatsappButton message={candleQuestion(name, size)}>Pedir no WhatsApp</WhatsappButton>
+        {sizes.length > 1 && <SizeChoice product={product} size={size} onChoose={choose} />}
+        <p className="price">{formatPrice(size.priceCents)}</p>
+        <WhatsappButton message={candleQuestion(name, size.label)}>Pedir no WhatsApp</WhatsappButton>
       </div>
     </article>
   );

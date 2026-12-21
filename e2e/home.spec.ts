@@ -1,7 +1,12 @@
 import { expect, test } from "./test";
 
 test("sends the page, its metadata and the store data in the HTML", async ({ request }) => {
-  const html = await (await request.get("/")).text();
+  const response = await request.get("/");
+  expect(response.headers()["x-catalog"]).toBe("fresh");
+  const html = await response.text();
+  expect(html).toContain("Grande Alegria");
+  expect(html).toContain("Três fragrâncias, em vidro de 150 g.");
+  expect(html).toContain('"telephone":"+5548936182576"');
   expect(html).toContain("<title>Romantize Home · Velas artesanais</title>");
   expect(html).toContain("Não vendemos velas.");
   expect(html).toContain('<link rel="canonical" href="https://romantize.com/"/>');

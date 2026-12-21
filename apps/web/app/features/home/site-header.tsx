@@ -3,7 +3,12 @@ import { Logo } from "../../components/logo";
 import { generalQuestion } from "../../components/whatsapp";
 import { WhatsappButton } from "../../components/whatsapp-button";
 
-export function SiteHeader() {
+interface SiteHeaderProps {
+  natal: boolean;
+  rituals: boolean;
+}
+
+export function SiteHeader({ natal, rituals }: SiteHeaderProps) {
   const scrolled = useScrolled();
   return (
     <header className={scrolled ? "site-header is-scrolled" : "site-header"}>
@@ -12,12 +17,16 @@ export function SiteHeader() {
           <Logo src="/assets/logo.svg" />
         </a>
         <nav className="header-nav" aria-label="Principal">
-          <a className="nav-link" href="#natal">
-            Natal
-          </a>
-          <a className="nav-link" href="#rituais">
-            Rituais
-          </a>
+          {natal && (
+            <a className="nav-link" href="#natal">
+              Natal
+            </a>
+          )}
+          {rituals && (
+            <a className="nav-link" href="#rituais">
+              Rituais
+            </a>
+          )}
           <WhatsappButton small message={generalQuestion}>
             WhatsApp
           </WhatsappButton>

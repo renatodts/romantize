@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { readCatalog, readPhoto } from "./catalog.ts";
 import { type Database, insertNatalContact } from "./database.ts";
 import { parseNatalContact } from "./natal-contact.ts";
 
@@ -22,6 +23,22 @@ export function createApi(database: Database, version = "dev") {
   const api = new Hono().basePath("/api");
 
   api.get("/health", (c) => c.json({ status: "ok", version }));
+
+  api.get("/catalog", async (c) => {
+    c.header("Cache-Control", "no-store");
+    return c.json(await readCatalog(database));
+  });
+
+  api.get("/photos/:id{[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}}", async (c) => {
+    const data = await readPhoto(database, c.req.param("id"));
+    if (!data) return c.json(failure("not_found"), 404);
+    // A new photo gets a new address, so this one never changes.
+    return c.body(new Uint8Array(data), 200, {
+      "Content-Type": "image/webp",
+      "Cache-Control": "public, max-age=31536000, immutable",
+      "X-Content-Type-Options": "nosniff",
+    });
+  });
 
   api.post("/natal-contact", async (c) => {
     let payload: unknown;

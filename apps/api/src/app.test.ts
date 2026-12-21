@@ -1,15 +1,19 @@
-import { PGlite } from "@electric-sql/pglite";
-import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { createApi } from "./app.ts";
-import { migrate } from "./migrate.ts";
-import { connect } from "./pglite.testing.ts";
+import type { Database } from "./database.ts";
+import { createTestDatabase } from "./pglite.testing.ts";
 
-const database = new PGlite();
+const { database } = await createTestDatabase();
 const api = createApi(database);
 
-beforeAll(() => migrate(connect(database)));
+const down = (message: string): Database => ({
+  query: () => Promise.reject(new Error(message)),
+  transaction: () => Promise.reject(new Error(message)),
+});
 
-afterEach(() => database.exec("DELETE FROM natal_contacts"));
+afterEach(async () => {
+  await database.query("DELETE FROM natal_contacts");
+});
 
 const send = (body: string, target = api) =>
   target.request("/api/natal-contact", {
@@ -77,7 +81,7 @@ describe("POST /api/natal-contact", () => {
 
   test("answers 500 when the database is down, without logging the contact", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    const broken = createApi({ query: () => Promise.reject(new Error("failed for ana@example.com")) });
+    const broken = createApi(down("failed for ana@example.com"));
     const response = await send(JSON.stringify({ email: "ana@example.com" }), broken);
     expect(response.status).toBe(500);
     expect(await response.json()).toEqual({ ok: false });
@@ -87,7 +91,7 @@ describe("POST /api/natal-contact", () => {
 });
 
 test("health answers without the database", async () => {
-  const offline = createApi({ query: () => Promise.reject(new Error("down")) }, "abc123");
+  const offline = createApi(down("down"), "abc123");
   const response = await offline.request("/api/health");
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual({ status: "ok", version: "abc123" });

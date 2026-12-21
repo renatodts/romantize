@@ -36,9 +36,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: docker compose up --build --detach --wait --wait-timeout 120
-      - name: The site answers, and a contact reaches the database
+      - name: The site answers, the home shows the products, and a contact reaches the database
         run: |
           curl --fail --silent --show-error --output /dev/null http://localhost:8080/natal-2026/belem/
+          curl --fail --silent --show-error --include http://localhost:8080/ | tr -d "\r" | grep -i '^x-catalog: fresh$'
           curl --fail --silent --show-error http://localhost:8080/api/natal-contact \
             --header 'content-type: application/json' --data '{"name":"CI","candle":"belem"}' | grep '"stored":true'
       - if: failure()
@@ -107,12 +108,15 @@ jobs:
         run: |
           while [ "$SECONDS" -lt 600 ]; do
             api=$(curl --silent --max-time 5 "$SITE/api/health" | jq --raw-output '.version // empty' 2>/dev/null || true)
-            web=$(curl --silent --max-time 5 --head "$SITE/" | tr -d '\r' | sed -n 's/^x-version: //Ip')
-            if [ "$api" = "$GITHUB_SHA" ] && [ "$web" = "$GITHUB_SHA" ]; then
+            home=$(curl --silent --max-time 5 --head "$SITE/" | tr -d '\r')
+            web=$(sed -n 's/^x-version: //Ip' <<< "$home")
+            catalog=$(sed -n 's/^x-catalog: //Ip' <<< "$home")
+            # "fresh" means that the home read its products from the API just now.
+            if [ "$api" = "$GITHUB_SHA" ] && [ "$web" = "$GITHUB_SHA" ] && [ "$catalog" = fresh ]; then
               echo "The test address runs $GITHUB_SHA"
               exit 0
             fi
             sleep 5
           done
-          echo "::error::The test address does not run this commit. site: ${web:-no answer}, API: ${api:-no answer}"
+          echo "::error::The test address does not run this commit. site: ${web:-no answer}, API: ${api:-no answer}, products: ${catalog:-no answer}"
           exit 1

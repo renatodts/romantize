@@ -1,19 +1,16 @@
-import { useState } from "react";
+import { type CatalogProduct, formatPrice } from "@romantize/core";
 import { candleQuestion } from "../../components/whatsapp";
 import { WhatsappButton } from "../../components/whatsapp-button";
-import type { Ritual, RitualSize } from "./products";
+import { SizeChoice, useSize } from "./size-choice";
 
-export function RitualCard({ ritual }: { ritual: Ritual }) {
-  const { name, scent, mood, sizes } = ritual;
-  // Nothing chosen yet: the large candle, with the photo's own description.
-  const [chosen, setChosen] = useState<RitualSize | null>(null);
-  const size = chosen ?? sizes.large;
-  const alt = chosen ? `Vela ${name} de ${size.label}.` : ritual.alt;
+export function RitualCard({ product }: { product: CatalogProduct }) {
+  const { name, scent, mood } = product;
+  const { size, choose } = useSize(product);
 
   return (
     <article className="ritual">
       <figure>
-        <img src={size.photo} alt={alt} width="1050" height="1400" loading="lazy" />
+        <img {...size.photo} loading="lazy" />
       </figure>
       <div className="ritual-copy">
         <h3>{name}</h3>
@@ -21,19 +18,8 @@ export function RitualCard({ ritual }: { ritual: Ritual }) {
         <p className="mood">{mood}</p>
         <div className="buy">
           <div className="choice">
-            <div className="sizes" role="group" aria-label={`Tamanho de ${name}`}>
-              {[sizes.small, sizes.large].map((option) => (
-                <button
-                  key={option.label}
-                  type="button"
-                  aria-pressed={option === size}
-                  onClick={() => setChosen(option)}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
-            <p className="price">{size.price}</p>
+            <SizeChoice product={product} size={size} onChoose={choose} />
+            <p className="price">{formatPrice(size.priceCents)}</p>
           </div>
           <WhatsappButton message={candleQuestion(name, size.label)}>Pedir no WhatsApp</WhatsappButton>
         </div>

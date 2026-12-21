@@ -1,6 +1,7 @@
 import { serve } from "@hono/node-server";
 import { Pool } from "pg";
 import { createApi } from "./app.ts";
+import { createDatabase } from "./database.ts";
 import { migrate } from "./migrate.ts";
 
 const pool = new Pool({
@@ -21,7 +22,7 @@ if (process.env.DATABASE_URL) {
 }
 
 const port = Number(process.env.PORT ?? 3001);
-const server = serve({ fetch: createApi(pool, process.env.VERSION).fetch, port }, () => {
+const server = serve({ fetch: createApi(createDatabase(pool), process.env.VERSION).fetch, port }, () => {
   console.log(`api listening on ${port}`);
 });
 
