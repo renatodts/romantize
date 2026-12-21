@@ -27,7 +27,7 @@ Before creating, editing, or analyzing a page, read `docs/pages.md` and `docs/de
 
 ## Build and verify
 
-- Run `npm run typecheck`, `npm test`, `npm run build`, and `npm run e2e` before calling a change done.
+- Run `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`, and `npm run e2e` before calling a change done.
 - Use the brief to identify the primary call to action and its destination, such as checkout, signup and delivery, contact, or booking.
 - Flag missing production details in handoff notes. Use confirmed offers, claims, and destinations in visitor-facing copy.
 - Check the affected page at mobile and desktop widths. Verify that its primary action reaches the intended destination. For forms, check validation, error and success states, and delivery when applicable. Record any checks that require access to the target environment.

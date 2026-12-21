@@ -1,0 +1,25 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": { "includes": ["**", "!**/*.svg", "!.agents", "!.claude", "!.specs"] },
+  "formatter": { "enabled": false },
+  "assist": { "enabled": false },
+  "linter": {
+    "domains": { "react": "recommended", "test": "recommended", "playwright": "recommended" },
+    "rules": {
+      "a11y": {
+        "noLabelWithoutControl": { "level": "error", "options": { "inputComponents": ["WhatsappField"] } },
+        "noSvgWithoutTitle": "off",
+        "useSemanticElements": "off"
+      },
+      "style": { "noDescendingSpecificity": "off" },
+      "suspicious": { "noDuplicateProperties": "off" }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["**/*.test.ts"],
+      "linter": { "rules": { "style": { "noNonNullAssertion": "off" } } }
+    }
+  ]
+}

@@ -15,6 +15,7 @@ The repository is an npm workspace. It needs Node 22.18 or later.
 | `npm install` | Installs everything |
 | `npm run dev` | Starts the site at `http://localhost:5173` |
 | `npm run dev:api` | Starts the API at `http://localhost:3001`. The site's development server forwards `/api` to it |
+| `npm run lint` | Checks the code and the CSS for mistakes, with Biome. The rules are in `biome.json` |
 | `npm run typecheck` | Checks the types |
 | `npm test` | Runs the unit and API tests |
 | `npm run build` | Builds the site |
@@ -24,6 +25,17 @@ The repository is an npm workspace. It needs Node 22.18 or later.
 The browser tests need Chromium once: `npx playwright install chromium`.
 
 Import `test` from `e2e/test.ts` in every browser test. It blocks the Google tag, so tests do not count as visits.
+
+## Checks on GitHub
+
+`.github/workflows/ci.yml` runs them:
+
+| When | What runs |
+| --- | --- |
+| Every pull request, whatever branch it targets | Lint, types, unit and API tests, and the site's build |
+| A push to `main`, before publishing | The same, then the browser tests and the containers. If any of them fails, nothing is published |
+
+The browser tests do not run on a pull request, because they cost more. Run `npm run e2e` before merging, so that a failure does not reach `main`.
 
 ## API
 

@@ -42,7 +42,7 @@ function NatalCard({ candle }: { candle: NatalCandle }) {
   return (
     <article className="natal-card">
       <figure>
-        <img {...photo} loading="lazy" />
+        <img {...photo} alt={photo.alt} loading="lazy" />
       </figure>
       <h3>{name}</h3>
       <p className="scent">{scent}</p>
