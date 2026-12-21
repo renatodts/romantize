@@ -1,6 +1,6 @@
 # Netlify
 
-Read this file before creating, editing, or analyzing a page. Also read [Pages](pages.md). Then use the `landing-page-factory` skill. Both steps are mandatory.
+Read this file before creating, editing, or analyzing a page. Also read [Pages](pages.md). Reading both is mandatory.
 
 The site will be deployed on Netlify later. Creating a page includes creating its Netlify config. Do not deploy, change DNS, or attach `romantize.com` unless that was requested.
 
