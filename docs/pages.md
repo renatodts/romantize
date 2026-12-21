@@ -1,6 +1,6 @@
 # Landing pages
 
-Read this file before creating, editing, or analyzing a page. Also read [Netlify](netlify.md). Then use the `landing-page-factory` skill. Both steps are mandatory.
+Read this file before creating, editing, or analyzing a page. Also read [Netlify](netlify.md). Reading both is mandatory.
 
 ## Layout
 
