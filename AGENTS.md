@@ -2,6 +2,14 @@
 
 This repository hosts multiple landing pages. Each page has its own brief, audience, visual identity, and conversion goal.
 
+## Required before any file change
+
+Load the `tlc-spec-lean` skill before creating or editing any file in this repository. It is installed at `.agents/skills/tlc-spec-lean/SKILL.md`, and `.claude/skills/tlc-spec-lean` links to it.
+
+- Load it for every task, however small. Let the skill's own rules decide how much of its process applies, including when it does not apply. Do not skip it on your own judgment.
+- When the skill's rules say that it, or part of its process, is not needed, tell the project owner which rule says so, then continue.
+- For page work, use it together with the `landing-page-factory` skill. One does not replace the other.
+
 ## Required before any page work
 
 Before creating, editing, or analyzing a landing page:
