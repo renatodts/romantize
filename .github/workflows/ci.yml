@@ -59,7 +59,7 @@ jobs:
       packages: write
     env:
       REGISTRY: ghcr.io/renatodts
-      SITE: http://romantize-teste.189.12.86.81.sslip.io
+      SITE: https://beta.romantize.com
       COOLIFY: https://devops.criadordetecnologia.com.br
       # romantize-web-teste and romantize-api-teste
       APPLICATIONS: klje0h0c80upagjfy1nc2nor,fawwvww6hbra2dlw2mrqiscw

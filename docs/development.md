@@ -35,7 +35,7 @@ The API reads `DATABASE_URL`. `/api/health` and the site's `X-Version` header na
 
 ## Publishing
 
-A push to `main` that passes the checks is published to the **test address**, http://romantize-teste.189.12.86.81.sslip.io, by the `publish` job in `.github/workflows/ci.yml`:
+A push to `main` that passes the checks is published to the **test address**, https://beta.romantize.com, by the `publish` job in `.github/workflows/ci.yml`:
 
 1. GitHub builds both images and pushes them to `ghcr.io/renatodts/romantize-web` and `romantize-api`, tagged with the commit and `main`. The server never builds: its disk is shared with another project.
 2. The job asks Coolify to deploy, with the `DEVOPS_TOKEN` repository secret, and passes only when the site and the API both answer with that commit.
