@@ -16,11 +16,15 @@ Write code, identifiers, comments, and docs in English. Write visitor-facing cop
 
 | Address | Feature | Content |
 | --- | --- | --- |
-| `/` | `features/home` | The candles, sizes, prices, photos, and company data come from the API, and the team changes them in the panel. Never write a price or the WhatsApp number in the code |
+| `/` | `features/home` | One full-screen photo per collection: `sections.ts` |
+| `/velas`, `/colecoes/<slug>` | `features/listing` | The candles, with views, filters and order, all kept in the address: `listing.ts` |
+| `/velas/<slug>` | `features/candle` | One candle: `candle.ts`, and the side panels' copy in `candle-details.tsx` |
 | `/natal-2026/belem/` | `features/natal` | `candles/belem.tsx`, colors in `candles/belem.css` |
 | `/natal-2026/grande-alegria/` | `features/natal` | `candles/grande-alegria.tsx`, colors in `candles/grande-alegria.css` |
 | `/natal-2026/tesouros/` | `features/natal` | `candles/tesouros.tsx`, colors in `candles/tesouros.css` |
 | `/admin` | `features/admin` | The team panel: see [Development](development.md#the-team-panel). It has its own design system and stylesheet, and no Google tag |
+
+The candles, prices, photos and company data come from the API on every visit, never from the code. `/colecoes/<slug>` takes the slugs in `features/site/collections.ts`. Customers share all of these addresses, so a change needs a redirect.
 
 The `/natal-2026/` addresses are printed as QR codes on the packaging and on the fair cards (`print/`). They must never change or stop answering.
 
@@ -28,7 +32,9 @@ The `/natal-2026/` addresses are printed as QR codes on the packaging and on the
 
 1. Create the feature and its route file, and add the address to `routes.ts`.
 2. Add the address to `prerender` in `apps/web/react-router.config.ts` when the page is the same for every visitor. Write it with a trailing slash.
-3. Link the page's own stylesheet from its route. There is no global stylesheet: the home and the readings both style elements such as `h1`, so their styles must not meet on one page.
+3. Link the page's stylesheets from its route. A page of the site, which is every one except the readings and the panel, goes inside `SitePage` from `features/site`, uses `siteLinks` and `siteMeta` from `head.ts`, and adds its own stylesheet after the shared `site.css`. The readings and the panel have their own styles, and these must never meet on one page.
+4. Read the catalog with `readSite()` from `features/site/catalog.server.ts`. When it cannot be read, answer 503, not 404, except on `/`, which answers 200 because the server's health check opens it.
+5. Link pages of the site with a plain `<a>`, so that each one loads anew. Only the lists change in place.
 
 ## Brand files
 

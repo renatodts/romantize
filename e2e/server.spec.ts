@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, readingUrl, test } from "./test";
 
 const pages = [
-  { url: "/", sources: ["home/home.css"] },
+  { url: "/", sources: ["site/site.css", "home/home.css"] },
   {
     url: readingUrl("grande-alegria"),
     sources: ["natal/reading.css", "natal/candles/grande-alegria.css", "natal/contact-dialog.css"],

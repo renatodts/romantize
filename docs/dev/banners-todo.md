@@ -2,7 +2,7 @@
 
 Images the project owner will provide for the new site. Until each one arrives, its place shows a placeholder.
 
-None of these places exists in the site yet. The list comes from the discovery document, [Novo site Romantize: descoberta](https://claude.ai/artifact/Tcpe8Rpy7kGt8xwY6qhTMZ), which is waiting for the owner's approval. Addresses and sizes may change with it.
+The list comes from the discovery document, [Novo site Romantize: descoberta](https://claude.ai/artifact/Tcpe8Rpy7kGt8xwY6qhTMZ), approved by the owner on 2026-12-21. The placeholders are made from the photos the site already had, darkened, and live in `apps/web/public/assets/placeholders/`.
 
 ## How to keep this list
 
@@ -18,12 +18,12 @@ Text sits on top of these. Keep the center of the photo calm and dark enough for
 
 | Place | Desktop | Phone | Photo idea | Status |
 | --- | --- | --- | --- | --- |
-| `/`, section Pequenos Rituais | 2400 × 1350 | 1080 × 1920 | One lit candle at dusk, fabric and wood around it | planned |
-| `/`, section Natal | 2400 × 1350 | 1080 × 1920 | The three Natal candles on a set table | planned |
-| `/`, section Todas as velas | 2400 × 1350 | 1080 × 1920 | The six candles together | planned |
-| `/`, section Nossa história | 2400 × 1350 | 1080 × 1920 | Hands pouring the wax | planned |
-| `/colecoes/pequenos-rituais` | 2400 × 1000 | 1080 × 1350 | The three Pequenos Rituais candles in low light, on dark wood | planned |
-| `/colecoes/natal-2026` | 2400 × 1000 | 1080 × 1350 | The three Natal candles, close, on a wine background | planned |
+| `/`, section Pequenos Rituais | 2400 × 1350 | 1080 × 1920 | One lit candle at dusk, fabric and wood around it | placeholder: `home-rituais-wide.jpg`, `home-rituais-tall.jpg` |
+| `/`, section Natal | 2400 × 1350 | 1080 × 1920 | The three Natal candles on a set table | placeholder: `home-natal-wide.jpg`, `home-natal-tall.jpg` |
+| `/`, section Todas as velas | 2400 × 1350 | 1080 × 1920 | The six candles together | placeholder: `home-velas-wide.jpg`, `home-velas-tall.jpg` |
+| `/`, section Nossa história | 2400 × 1350 | 1080 × 1920 | Hands pouring the wax | placeholder: `home-historia-wide.jpg`, `home-historia-tall.jpg` |
+| `/colecoes/pequenos-rituais` | 2400 × 1000 | 1080 × 1350 | The three Pequenos Rituais candles in low light, on dark wood | placeholder: `colecao-rituais-wide.jpg`, `colecao-rituais-tall.jpg` |
+| `/colecoes/natal-2026` | 2400 × 1000 | 1080 × 1350 | The three Natal candles, close, on a wine background | placeholder: `colecao-natal-wide.jpg`, `colecao-natal-tall.jpg` |
 
 ## Brand and help pages
 
