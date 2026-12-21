@@ -1,6 +1,6 @@
 # React monorepo, stage 1
 
-**Approved**:
+**Approved**: 2026-12-21 - user: "Aprovar e começar" (option tapped on the decision card that presented this plan)
 **Settled mid-build:** none
 **Review:**
 **Fix pass:**
@@ -167,20 +167,21 @@ The dialog behaves as it does today.
 
 | Assumption | Chosen default | Rationale | Confirmed? |
 | --- | --- | --- | --- |
-| The addresses, contact form, copy and look listed under "O site hoje" are what must not change | the `Must never` table | the plan document lists them; asked with this plan | n |
+| The addresses, contact form, copy and look listed under "O site hoje" are what must not change | the `Must never` table | the plan document lists them; asked with this plan, approved with it | y |
 
-**Open questions:** `open` - anything to add to the `Must never` list?
+**Open questions:** none - the `Must never` list was shown on the card and approved with nothing added
 
 ## Answers
 
 - Q1 May stage 1 start (React in a monorepo, no visual change)?: "pode começar sim" - criteria 1-22
 - Q2 When to publish the React version (he answered with a change of plan): "Remova o CI/CD atual da netlify, vamos deixar ele desplugado. vamos configurar um CD. novo depois no meu servidor" - criteria 16, 19, Out of scope
+- Q3 Approve the plan, now without Netlify, with the `Must never` list shown?: "Aprovar e começar" - criteria 1-22, AD-001
 
 ## Differences from the source
 
 | Source shows | Product shows | Confirmed |
 | --- | --- | --- |
-| Stage 1 delivers the React site at a Coolify test address | the containers are ready and tested; the address comes with the new CD, set up after this | n - follows from Q2, asked with this plan |
+| Stage 1 delivers the React site at a Coolify test address | the containers are ready and tested; the address comes with the new CD, set up after this | y - AD-001 |
 
 ## Sources
 

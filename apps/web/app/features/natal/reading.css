@@ -1,27 +1,8 @@
-/* Natal 2026 devotional reading. Grande Alegria's field is warm cream, deepening to sand. */
+/* Layout of the Natal 2026 readings. Colors come from the candle's own file in candles/. */
 
 :root {
-  --paper-top: #f7f3ec;
-  --paper: #f1eee7;
-  --paper-deep: #e3d3c0;
-  --ink: #4a342c;
-  --muted: #6e4b3e;
-  --art: #a8573c;
-  --art-deep: #7d4030;
-  --art-soft: #c4b39a;
-  --spark: #d44818;
-  --flame: #a8573c;
-  --line: rgb(74 52 44 / 16%);
-  --panel: rgb(74 52 44 / 5%);
-  --panel-strong: rgb(255 252 248 / 74%);
-  --glow: rgb(212 72 24 / 20%);
-  --glow-edge: rgb(168 87 60 / 12%);
-  --card-shadow: 0 8px 18px rgb(74 52 44 / 6%);
-  --ask: #a8573c;
-  --ask-ink: #fffaf3;
   --title: "Cormorant Garamond", "Iowan Old Style", Palatino, Georgia, serif;
   --text: "Jost", "Avenir Next", "Segoe UI", sans-serif;
-  color-scheme: light;
 }
 
 *,
@@ -326,11 +307,10 @@ h1,
 }
 
 h1 {
-  max-width: 8.6ch;
-  margin-bottom: 0.28em;
+  max-width: 10ch;
   font-size: clamp(4.6rem, 20vw, 8.8rem);
   line-height: 0.88;
-  letter-spacing: -0.07em;
+  letter-spacing: -0.02em;
 }
 
 .epigraph {

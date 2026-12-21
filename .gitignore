@@ -1,6 +1,9 @@
 .DS_Store
-site/
 node_modules/
+build/
+.react-router/
+test-results/
+playwright-report/
 
 # Local Netlify folder
 .netlify
