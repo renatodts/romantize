@@ -246,6 +246,17 @@ test("a page that cannot load says so and tries again", async () => {
   await expect(heading("Estoque")).toBeVisible();
 });
 
+test("a page whose answer never comes stops waiting", async () => {
+  const other = await page.context().newPage();
+  await other.clock.install();
+  await other.route("**/api/admin/stock", () => {});
+  await other.goto("/admin/estoque");
+  await expect(other.getByText("Carregando")).toBeVisible();
+  await other.clock.fastForward("00:20");
+  await expect(other.getByText("Sem resposta. Confira a internet")).toBeVisible();
+  await other.close();
+});
+
 test("no page of the panel is wider than a phone", async () => {
   await page.setViewportSize({ width: 390, height: 844 });
   const { sizes } = (await (await page.request.get("/api/admin/products")).json())[0];
@@ -261,6 +272,15 @@ test("no page of the panel is wider than a phone", async () => {
   await expect(heading("Calma")).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
+test("the panel is protected however its address is written", async ({ request }) => {
+  for (const path of ["/Admin/entrar", "/%61dmin/entrar"]) {
+    const response = await request.get(`${base}${path}`, { maxRedirects: 0 });
+    const html = await response.text();
+    expect(response.headers()["content-security-policy"]).toContain("frame-ancestors");
+    expect(html).not.toContain("googletagmanager");
+  }
 });
 
 test("the panel carries no Google tag, and the home carries none of the panel's styles", async ({ request }) => {

@@ -14,23 +14,42 @@ export class ApiError extends Error {
   }
 }
 
+const answerTime = 20_000;
+/** A photo may take long to leave a phone. */
+const uploadTime = 120_000;
+
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const file = body instanceof Blob;
+  const waiting = new AbortController();
+  const limit = setTimeout(() => waiting.abort(), file ? uploadTime : answerTime);
   let response: Response;
+  let text: string;
   try {
     response = await fetch(`/api${path}`, {
       method,
       headers: file || body === undefined ? {} : { "content-type": "application/json" },
       body: file ? body : body === undefined ? undefined : JSON.stringify(body),
+      signal: waiting.signal,
     });
+    text = await response.text();
   } catch {
     throw new ApiError(0, "offline");
+  } finally {
+    clearTimeout(limit);
   }
-  const answer: unknown = await response.json().catch(() => null);
+  const answer = parse(text);
   if (response.ok) return answer as T;
   // The login answers `{ code }`, and everything else `{ error: { code } }`.
   const error = (answer as Partial<Failure> | null)?.error ?? (answer as { code?: string } | null);
   throw new ApiError(response.status, error?.code ?? "unknown", (error as Partial<Failure["error"]>)?.fields);
+}
+
+function parse(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
 }
 
 export const api = {

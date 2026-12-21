@@ -47,6 +47,14 @@ describe("the team panel", () => {
     expect((await open("/", { host: "other.test" })).status).toBe(200);
   });
 
+  test.each(["/Admin/entrar", "/ADMIN", "/%61dmin/entrar"])("is protected however its address is written: %s", async (path) => {
+    const elsewhere = await open(path, { host: "other.test" });
+    expect(elsewhere.status).toBe(307);
+    expect(elsewhere.headers.get("location")).toBe(`https://beta.romantize.com${path}`);
+    expect(elsewhere.headers.get("cache-control")).toBe("no-store");
+    expect(elsewhere.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+  });
+
   test.each([{}, { SITE_ENV: "test" }])("is never cached, indexed or framed: %j", async (env) => {
     const site = createSite(build, clientDir, env);
     const { headers } = await site.request("/admin/");
