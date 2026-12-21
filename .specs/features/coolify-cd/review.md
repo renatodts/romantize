@@ -1,4 +1,5 @@
 verified_sha: e57ea1d3c81489a457f81039bbc00119c16ea14a
+fix_pass_sha: 8b6f8cf8e3092f01249b9faea104be4c162119d4
 
 **Verdict:** two problems in the publish workflow, both against the letter of criteria 2 and 12. No lost, duplicated or restored contact was found, and nothing reaches romantize.com. Criteria 2, 3 (in part) and 5 cannot be seen working yet: nothing has been deployed to the test address.
 
