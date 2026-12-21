@@ -5,13 +5,27 @@ import { Hono } from "hono";
 import { compress } from "hono/compress";
 import { etag } from "hono/etag";
 import { createRequestHandler, type ServerBuild } from "react-router";
+import { isPanel } from "./panel-path.ts";
 
 interface SiteEnv {
   /** The commit this site was built from. */
   VERSION?: string;
   /** `test` for the test address. Anything else is the real site. */
   SITE_ENV?: string;
+  /** The one address where the team panel opens. Unset, it opens at any, as in development. */
+  SITE_URL?: string;
 }
+
+/** The panel runs only this site's own files, and no other page may show it inside a frame. */
+const panelPolicy = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "frame-ancestors 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+].join("; ");
 
 /** Serves the prerendered pages and files in `clientDir`, and renders anything else. */
 export function createSite(build: ServerBuild, clientDir: string, env: SiteEnv = {}) {
@@ -29,10 +43,27 @@ export function createSite(build: ServerBuild, clientDir: string, env: SiteEnv =
       c.header("X-Robots-Tag", "noindex, nofollow");
       c.header("Content-Security-Policy", "script-src 'self' 'unsafe-inline'");
     }
+    const panel = isPanel(new URL(c.req.url).pathname);
+    if (panel) {
+      c.header("X-Robots-Tag", "noindex, nofollow");
+      c.header("Content-Security-Policy", panelPolicy);
+    }
     c.header("X-Content-Type-Options", "nosniff");
     c.header("Referrer-Policy", "strict-origin-when-cross-origin");
-    c.header("Cache-Control", c.res.ok ? cacheRule(c.req.path) : "no-store");
+    c.header("Cache-Control", c.res.ok && !panel ? cacheRule(c.req.path) : "no-store");
   });
+
+  // Passwords are typed there, so it opens only at its own address, where the connection is encrypted.
+  if (env.SITE_URL) {
+    const { origin, host, protocol } = new URL(env.SITE_URL);
+    site.use(async (c, next) => {
+      const path = new URL(c.req.url).pathname;
+      if (!isPanel(path)) return next();
+      const plain = protocol === "https:" && c.req.header("x-forwarded-proto") === "http";
+      if (c.req.header("host") === host && !plain) return next();
+      return c.redirect(origin + path, 307);
+    });
+  }
 
   // A page folder answers only with its trailing slash, the address printed on the packaging.
   site.use(async (c, next) => {

@@ -1,0 +1,46 @@
+import type { Catalog } from "@romantize/core";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { createCatalogReader } from "./catalog-reader.ts";
+
+const catalog = (whatsapp: string): Catalog => ({
+  store: { legalName: "", cnpj: "", address: "", email: "", whatsapp },
+  products: [{ slug: "calma", collection: "rituais", name: "Calma", scent: "", mood: "", sizes: [] }],
+});
+
+beforeEach(() => void vi.spyOn(console, "error").mockImplementation(() => {}));
+afterEach(() => void vi.restoreAllMocks());
+
+test("keeps the last answer for ten minutes, and the number for longer", async () => {
+  let answer = () => Promise.resolve(Response.json(catalog("551")));
+  let minutes = 0;
+  const read = createCatalogReader({ url: "x", fetch: () => answer(), now: () => minutes * 60_000 });
+  expect(await read()).toEqual({ ...catalog("551"), state: "fresh" });
+
+  answer = () => Promise.resolve(Response.json(catalog("552")));
+  expect((await read()).store?.whatsapp).toBe("552");
+
+  answer = () => Promise.resolve(new Response("", { status: 500 }));
+  minutes = 10;
+  expect(await read()).toEqual({ ...catalog("552"), state: "kept" });
+
+  minutes = 10.1;
+  expect(await read()).toEqual({ products: [], store: catalog("552").store, state: "none" });
+
+  answer = () => Promise.resolve(Response.json(catalog("553")));
+  expect((await read()).state).toBe("fresh");
+});
+
+test("without any answer yet there is no product and no number", async () => {
+  const read = createCatalogReader({ url: "x", fetch: () => Promise.reject(new Error("refused")) });
+  expect(await read()).toEqual({ products: [], store: null, state: "none" });
+});
+
+test("an API that does not answer in time counts as down", async () => {
+  const read = createCatalogReader({
+    url: "x",
+    timeoutMs: 20,
+    fetch: (_, init) =>
+      new Promise((_, reject) => init?.signal?.addEventListener("abort", () => reject(new Error("timeout")))),
+  });
+  expect((await read()).state).toBe("none");
+});

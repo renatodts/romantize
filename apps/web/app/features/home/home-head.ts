@@ -1,6 +1,6 @@
+import type { Catalog } from "@romantize/core";
 import type { LinkDescriptor, MetaDescriptor } from "react-router";
 import { fontLinks } from "../../components/fonts";
-import { whatsappPhone } from "../../components/whatsapp";
 import styles from "./home.css?url";
 
 const url = "https://romantize.com/";
@@ -14,7 +14,6 @@ const store = {
   description: "Velas artesanais 100% vegetais feitas à mão em Florianópolis.",
   url,
   image: photo,
-  telephone: `+${whatsappPhone.digits}`,
   address: {
     "@type": "PostalAddress",
     addressLocality: "Florianópolis",
@@ -24,7 +23,7 @@ const store = {
   sameAs: ["https://instagram.com/romantize.home"],
 };
 
-export function homeMeta(): MetaDescriptor[] {
+export function homeMeta(info: Catalog["store"] | null | undefined): MetaDescriptor[] {
   return [
     { name: "viewport", content: "width=device-width, initial-scale=1.0, viewport-fit=cover" },
     { title },
@@ -53,7 +52,7 @@ export function homeMeta(): MetaDescriptor[] {
     },
     { name: "twitter:card", content: "summary_large_image" },
     { tagName: "link", rel: "canonical", href: url },
-    { "script:ld+json": store },
+    { "script:ld+json": info ? { ...store, telephone: `+${info.whatsapp}` } : store },
   ];
 }
 

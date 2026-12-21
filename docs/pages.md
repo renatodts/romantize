@@ -16,10 +16,11 @@ Write code, identifiers, comments, and docs in English. Write visitor-facing cop
 
 | Address | Feature | Content |
 | --- | --- | --- |
-| `/` | `features/home` | `products.ts` has the candles, sizes, prices, and photos |
+| `/` | `features/home` | The candles, sizes, prices, photos, and company data come from the API, and the team changes them in the panel. Never write a price or the WhatsApp number in the code |
 | `/natal-2026/belem/` | `features/natal` | `candles/belem.tsx`, colors in `candles/belem.css` |
 | `/natal-2026/grande-alegria/` | `features/natal` | `candles/grande-alegria.tsx`, colors in `candles/grande-alegria.css` |
 | `/natal-2026/tesouros/` | `features/natal` | `candles/tesouros.tsx`, colors in `candles/tesouros.css` |
+| `/admin` | `features/admin` | The team panel: see [Development](development.md#the-team-panel). It has its own design system and stylesheet, and no Google tag |
 
 The `/natal-2026/` addresses are printed as QR codes on the packaging and on the fair cards (`print/`). They must never change or stop answering.
 

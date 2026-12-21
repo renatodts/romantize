@@ -2,6 +2,7 @@ import { type ErrorInfo, startTransition, StrictMode } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { HydratedRouter } from "react-router/dom";
 import { SilentBoundary } from "./components/silent-boundary";
+import { isPanel } from "../server/panel-path";
 
 // The server already sent the whole page. If React fails on it, for example in a browser that
 // lacks something it needs, the visitor gets that page back instead of an error screen.
@@ -25,6 +26,8 @@ startTransition(() => {
   let restored = false;
   function restorePage(error: unknown) {
     console.error(error);
+    // The panel is empty until React runs, so there is no page to go back to.
+    if (isPanel(location.pathname)) return;
     if (restored) return;
     restored = true;
     // React is still finishing the render that failed.
