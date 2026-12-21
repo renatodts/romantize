@@ -26,5 +26,8 @@ export default defineConfig({
     site(4174, { API_URL: "http://localhost:4175", SITE_ENV: "test" }),
     // A site that never reached its API: e2e/api-down.spec.ts.
     site(4176, { API_URL: "http://localhost:9" }),
+    // The panel's own site and database, at one address: e2e/panel.spec.ts.
+    api(4177, { SITE: "http://localhost:4178" }),
+    site(4178, { API_URL: "http://localhost:4177", SITE_URL: "http://localhost:4177" }),
   ],
 });
