@@ -1,0 +1,24 @@
+/* Natal 2026 devotional reading. Belém's field is brick, deepening toward the foot of the page. */
+
+:root {
+  --paper-top: #a84538;
+  --paper: #962e23;
+  --paper-deep: #641c16;
+  --ink: #fffaf3;
+  --muted: #f6ebe0;
+  --art: #6e241c;
+  --art-deep: #4a150f;
+  --art-soft: #7d3326;
+  --spark: #fffaf3;
+  --flame: #fffaf3;
+  --line: rgb(255 250 243 / 24%);
+  --panel: rgb(42 10 8 / 24%);
+  --panel-strong: rgb(255 250 243 / 8%);
+  --glow: rgb(236 156 136 / 40%);
+  --glow-edge: rgb(72 16 12 / 32%);
+  --card-shadow: none;
+  --ask: #fffaf3;
+  --ask-ink: #641c16;
+  --logo-filter: brightness(0) invert(1);
+  color-scheme: dark;
+}

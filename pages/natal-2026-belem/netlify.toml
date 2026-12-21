@@ -1,7 +1,0 @@
-# route: /natal-2026/belem/
-# Required for every landing page. The publish script reads the route above.
-# Natal 2026 candle page for Belém. Opened from the QR code in the
-# packaging. No sales call to action.
-
-[build]
-  publish = "."

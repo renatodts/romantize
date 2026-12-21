@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+
+  containers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose up --build --detach --wait --wait-timeout 120
+      - name: The site answers, and a contact reaches the database
+        run: |
+          curl --fail --silent --show-error --output /dev/null http://localhost:8080/natal-2026/belem/
+          curl --fail --silent --show-error http://localhost:8080/api/natal-contact \
+            --header 'content-type: application/json' --data '{"name":"CI","candle":"belem"}' | grep '"stored":true'
+      - if: failure()
+        run: docker compose logs

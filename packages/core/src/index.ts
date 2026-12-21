@@ -1,0 +1,11 @@
+export const candleSlugs = ["belem", "grande-alegria", "tesouros"] as const;
+
+export type CandleSlug = (typeof candleSlugs)[number];
+
+/** Body of `POST /api/natal-contact`. Every field may be empty. */
+export interface NatalContactPayload {
+  name: string;
+  email: string;
+  whatsapp: string;
+  candle: CandleSlug;
+}
