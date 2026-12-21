@@ -215,7 +215,7 @@ test("company data appears in the footer, and every button uses the new number",
   await expect(footer).toContainText("Florianópolis/SC");
   await expect(footer).toContainText("+55 48 99999-0000");
   const links = await home.locator('a[href*="wa.me"]').evaluateAll((all) => all.map((a) => (a as HTMLAnchorElement).href));
-  expect(links.length).toBeGreaterThan(8);
+  expect(links).toHaveLength(3); // the menu, the footer and the corner
   for (const link of links) expect(link).toContain("wa.me/5548999990000");
   await home.close();
 });

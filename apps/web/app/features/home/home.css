@@ -27,7 +27,7 @@
   content: "";
   position: absolute;
   inset: 0;
-  background: rgba(30, 18, 12, 0.32);
+  background: rgba(30, 18, 12, 0.4);
 }
 
 .photo-copy {
@@ -43,12 +43,12 @@
 .photo-copy h2 {
   font-size: clamp(1.9rem, 1.2rem + 2.6vw, 2.75rem);
   font-weight: 300;
-  line-height: 1.25;
+  line-height: 1.35;
   text-transform: uppercase;
 }
 
 .photo-copy p {
-  margin: 0.4rem 0 0.75rem;
+  margin: 0.625rem 0 0.5rem;
   font-size: 1.0625rem;
 }
 
@@ -66,8 +66,8 @@
   align-items: flex-start;
   justify-content: center;
   gap: 0 2.125rem;
-  height: 5.75rem;
-  margin-top: -5.75rem;
+  height: 5.6875rem;
+  margin-top: -5.6875rem;
   color: var(--white);
   font-size: 1rem;
   font-weight: 300;
@@ -75,19 +75,10 @@
 }
 
 .photo-index a {
-  display: grid;
+  display: flex;
   align-items: center;
-  justify-items: center;
+  justify-content: center;
   min-height: 2.75rem;
-}
-
-/* The bold width is always reserved, so the names do not move when the current one changes. */
-.photo-index a::after {
-  content: attr(data-name) / "";
-  height: 0;
-  overflow: hidden;
-  visibility: hidden;
-  font-weight: 600;
 }
 
 .photo-index a[aria-current] {

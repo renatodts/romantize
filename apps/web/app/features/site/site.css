@@ -65,6 +65,7 @@
 
 :root {
   --white: #ffffff;
+  --cream: #f7f3ee;
   --paper: #f4efe8;
   --straw: #eae2d6;
   --brown: #473228;
@@ -188,7 +189,7 @@ main:focus {
   padding: 0.5rem 1.25rem;
   border: 1px solid var(--brown);
   background: var(--brown);
-  color: var(--white);
+  color: var(--cream);
   font-size: 0.8125rem;
   font-weight: 500;
   text-align: center;
@@ -434,7 +435,7 @@ main:focus {
 
 .card h2,
 .card h3 {
-  margin: 0.625rem 0.125rem 0.125rem;
+  margin: 0.625rem 0.125rem 0.25rem;
   text-transform: uppercase;
 }
 

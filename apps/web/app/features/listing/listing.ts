@@ -93,6 +93,13 @@ export function withChoice(search: URLSearchParams, name: string, value: string)
   return `?${next}`;
 }
 
+/** A collection's page already is that choice. */
+export function withoutCollection(search: URLSearchParams) {
+  const next = new URLSearchParams(search);
+  next.delete("colecao");
+  return next;
+}
+
 export function withoutFilters(search: URLSearchParams) {
   const next = new URLSearchParams(search);
   for (const { name } of groups) next.delete(name);

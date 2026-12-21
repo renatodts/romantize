@@ -3,7 +3,7 @@
 **Approved**: 2026-12-21 - user: "Aprovado o estilo!" (said of the discovery document and its three samples, which this plan builds; he has not read this plan) and "Quero que você assuma esse projeto como a minha software factory. Só me chame quando precisar resolver questões que você não pode ser proativo por motivos importantes."
 **Settled mid-build:** none
 **Review:** sent at 0a8c890
-**Fix pass:**
+**Fix pass:** done - "Limpar" unticks what was not applied; the WhatsApp corner stays on a candle address with no candle; darker photos behind white text; a list open for 10 minutes reads its prices again; a collection page ignores `colecao`; related candles show the price of the size in the photo; spacing, second photo and button color as in the samples. Beyond the findings, a candle without a scent gets a clean title
 **Break the plan:** round 1 - critical: 0, high: 7 - the last WhatsApp number is kept with no limit, now said so (Must never, 24); one reader for all pages (Shape 2); no exchange rule or burn time per candle is confirmed, so neither is shown (22); a collection with no candle has its own answer (14); the WhatsApp button had no criterion (31); pages open with normal loads, so no half-loaded page can show the wrong candle (32); share images use the address that serves them (26)
 
 ## Problem

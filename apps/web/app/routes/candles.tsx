@@ -1,4 +1,4 @@
-import { data } from "react-router";
+import { data, type ShouldRevalidateFunctionArgs } from "react-router";
 import styles from "../features/listing/listing.css?url";
 import { ListingPage } from "../features/listing/listing-page";
 import { sameList } from "../features/listing/same-list";
@@ -13,7 +13,7 @@ export async function loader() {
   return data(site, { status: site.state === "none" ? 503 : 200 });
 }
 
-export const shouldRevalidate = sameList;
+export const shouldRevalidate = (change: ShouldRevalidateFunctionArgs) => sameList(change);
 export const links = () => siteLinks(styles);
 export const meta = ({ loaderData }: Route.MetaArgs) =>
   siteMeta({

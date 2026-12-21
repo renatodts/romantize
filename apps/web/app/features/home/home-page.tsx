@@ -15,7 +15,7 @@ export function HomePage({ site }: { site: SiteCatalog }) {
         ))}
         <nav className="photo-index" aria-label="Nesta página">
           {sections.map(({ id, name }) => (
-            <a key={id} href={`#${id}`} data-name={name} aria-current={id === current ? "true" : undefined}>
+            <a key={id} href={`#${id}`} aria-current={id === current ? "true" : undefined}>
               {name}
             </a>
           ))}

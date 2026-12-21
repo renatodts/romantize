@@ -6,7 +6,7 @@ import { type CollectionInfo, collectionPath, openCollections } from "../site/co
 import { Notice } from "../site/notice";
 import { SitePage } from "../site/site-page";
 import { FilterPanel } from "./filter-panel";
-import { currentView, filterGroups, listCandles, withChoice, withoutFilters } from "./listing";
+import { currentView, filterGroups, listCandles, withChoice, withoutCollection, withoutFilters } from "./listing";
 import { OrderChoice } from "./order-choice";
 
 interface ListingPageProps {
@@ -65,7 +65,8 @@ interface CandlesProps {
 }
 
 function Candles({ candles, collection, products }: CandlesProps) {
-  const [search] = useSearchParams();
+  const [address] = useSearchParams();
+  const search = collection ? withoutCollection(address) : address;
   const view = currentView(search);
   const found = listCandles(candles, search);
   return (

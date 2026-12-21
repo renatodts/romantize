@@ -65,7 +65,7 @@
 }
 
 .candle-text {
-  margin: 1.25rem 0 0.75rem;
+  margin: 1.25rem 0 0.375rem;
   color: var(--soft);
   font-size: 0.9375rem;
   line-height: 1.5;
@@ -115,7 +115,7 @@
 }
 
 .related {
-  margin-top: 1.5rem;
+  margin-top: 1.25rem;
 }
 
 .related > h2 {
@@ -188,7 +188,7 @@
   }
 
   /* The order button, or its bar, opens the same conversation. */
-  .whatsapp-corner {
+  .whatsapp-corner.has-order {
     display: none;
   }
 }
@@ -210,6 +210,11 @@
   .candle-photos .frame {
     aspect-ratio: 4 / 5;
     height: auto;
+  }
+
+  /* Only the first photo is cropped to fit the screen. */
+  .candle-photos li + li .frame:not(.frame-whole) {
+    aspect-ratio: auto;
   }
 
   .photo-count,

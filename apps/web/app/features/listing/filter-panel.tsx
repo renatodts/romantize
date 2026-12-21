@@ -1,5 +1,5 @@
 import type { CatalogProduct } from "@romantize/core";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import { Form, Link } from "react-router";
 import { SidePanel, useSidePanel } from "../site/side-panel";
 import { countFilters, type filterGroups, filterCandles, withoutFilters } from "./listing";
@@ -28,13 +28,20 @@ export function FilterPanel({ candles, groups, search }: FilterPanelProps) {
 
 function FilterForm({ candles, groups, search, close }: FilterPanelProps & { close: () => void }) {
   const [draft, setDraft] = useState(search);
+  const form = useRef<HTMLFormElement>(null);
   const count = filterCandles(candles, draft).length;
   const read = (event: FormEvent<HTMLFormElement>) => {
     const entries = [...new FormData(event.currentTarget)].map(([name, value]) => [name, String(value)]);
     setDraft(new URLSearchParams(entries));
   };
+  // Choices not applied yet are not in the address, so the link alone would leave them ticked.
+  const clear = () => {
+    form.current?.reset();
+    setDraft(search);
+    close();
+  };
   return (
-    <Form className="filters" method="get" onChange={read} onSubmit={close}>
+    <Form ref={form} className="filters" method="get" onChange={read} onSubmit={close}>
       {["vista", "ordem"].map((name) => {
         const value = search.get(name);
         return value && <input key={name} type="hidden" name={name} value={value} />;
@@ -56,7 +63,7 @@ function FilterForm({ candles, groups, search, close }: FilterPanelProps & { clo
         </fieldset>
       ))}
       <div className="filter-actions">
-        <Link className="button button-line" to={withoutFilters(search)} onClick={close}>
+        <Link className="button button-line" to={withoutFilters(search)} onClick={clear}>
           Limpar
         </Link>
         <button type="submit" className="button">

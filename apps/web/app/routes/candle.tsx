@@ -27,7 +27,7 @@ export const meta = ({ loaderData }: Route.MetaArgs) => {
   const path = candlePath(candle);
   return siteMeta({
     origin: site.origin,
-    title: `Vela ${candle.name}, ${candle.scent} · Romantize`,
+    title: `${[`Vela ${candle.name}`, candle.scent].filter(Boolean).join(", ")} · Romantize`,
     description: candleText(candle),
     path,
     image: sizeOnShow(candle)?.photo.src,

@@ -89,6 +89,31 @@ test("filters say how many candles they give, and stay in the address", async ({
   await expect(names(page)).toHaveCount(6);
 });
 
+test("clearing also unticks what was not applied", async ({ page }) => {
+  await page.goto("/velas");
+  const panel = page.getByRole("dialog", { name: "Filtros" });
+  await page.getByRole("button", { name: "Filtros" }).click();
+  await panel.getByLabel("Chá Branco").check();
+  await panel.getByRole("link", { name: "Limpar" }).click();
+  await page.getByRole("button", { name: "Filtros" }).click();
+  await expect(panel.getByLabel("Chá Branco")).not.toBeChecked();
+  await expect(panel.getByRole("button", { name: "Ver 6 velas" })).toBeVisible();
+});
+
+test("a collection's page takes no other collection from the address", async ({ page }) => {
+  await page.goto("/colecoes/natal-2026?colecao=pequenos-rituais");
+  await expect(names(page)).toHaveCount(3);
+});
+
+test("on a phone the WhatsApp corner leaves only where there is an order button", async ({ page }) => {
+  await page.setViewportSize(phone);
+  const corner = page.locator(".whatsapp-corner");
+  await page.goto("/velas/calma");
+  await expect(corner).toBeHidden();
+  await page.goto("/velas/nao-existe");
+  await expect(corner).toBeVisible();
+});
+
 test("order and view change from their controls", async ({ page }) => {
   await page.goto("/velas");
   await expect(names(page).first()).toHaveText("Doce Entardecer");

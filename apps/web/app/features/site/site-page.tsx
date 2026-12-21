@@ -11,11 +11,13 @@ interface SitePageProps {
   overPhoto?: boolean;
   /** What the WhatsApp button in the corner asks about. */
   question?: string;
+  /** The page has its own order button, which takes the corner's place on a phone. */
+  hasOrder?: boolean;
   children: ReactNode;
 }
 
 /** The header, menu, footer and WhatsApp button around every page of the site. */
-export function SitePage({ site, overPhoto = false, question = generalQuestion, children }: SitePageProps) {
+export function SitePage({ site, overPhoto = false, question = generalQuestion, hasOrder, children }: SitePageProps) {
   const { products, store } = site;
   return (
     <WhatsappNumber value={store?.whatsapp ?? null}>
@@ -25,7 +27,7 @@ export function SitePage({ site, overPhoto = false, question = generalQuestion, 
         {children}
       </main>
       <SiteFooter products={products} store={store} />
-      <WhatsappButton className="whatsapp-corner" message={question}>
+      <WhatsappButton className={hasOrder ? "whatsapp-corner has-order" : "whatsapp-corner"} message={question}>
         WhatsApp
       </WhatsappButton>
     </WhatsappNumber>

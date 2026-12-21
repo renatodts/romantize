@@ -20,7 +20,7 @@ export function CandlePage({ site, candle }: { site: SiteCatalog; candle: Catalo
   const related = relatedCandles(candle, site.products);
 
   return (
-    <SitePage site={site} question={question}>
+    <SitePage site={site} question={question} hasOrder>
       <article className="candle">
         <CandlePhotos key={size.label} candle={candle} size={size.label} />
         <div className="candle-info">
@@ -46,7 +46,7 @@ export function CandlePage({ site, candle }: { site: SiteCatalog; candle: Catalo
               <h2 id="related">Combina com</h2>
               <ul>
                 {related.map((other) => (
-                  <CandleCard key={other.slug} candle={other} heading="h3" />
+                  <CandleCard key={other.slug} candle={other} heading="h3" price={priceShown(other)} />
                 ))}
               </ul>
             </section>
@@ -64,6 +64,9 @@ export function CandlePage({ site, candle }: { site: SiteCatalog; candle: Catalo
     </SitePage>
   );
 }
+
+/** The price of the size in the photo. */
+const priceShown = (candle: CatalogProduct) => formatPrice(sizeOnShow(candle)?.priceCents ?? 0);
 
 function CandlePhotos({ candle, size }: { candle: CatalogProduct; size: string }) {
   const photos = photosOnShow(candle, size);
