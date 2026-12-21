@@ -3,5 +3,5 @@ import { candleSlugs } from "@romantize/core";
 
 export default {
   ssr: true,
-  prerender: candleSlugs.map((slug) => `/natal-2026/${slug}/`),
+  prerender: ["/", ...candleSlugs.map((slug) => `/natal-2026/${slug}/`)],
 } satisfies Config;
