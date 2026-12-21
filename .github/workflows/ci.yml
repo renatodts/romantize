@@ -14,6 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Every pull request, whatever branch it targets, and main.
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -24,13 +25,31 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+      - run: npm run build
+
+  # The end-to-end tests cost more, so they run once per publish: after a merge to main, before anything is deployed.
+  e2e:
+    needs: check
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run e2e
 
   containers:
+    needs: check
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -46,7 +65,7 @@ jobs:
 
   # Publishes main to the test address only. See "Publishing" in docs/development.md.
   publish:
-    needs: [check, containers]
+    needs: [check, e2e, containers]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30

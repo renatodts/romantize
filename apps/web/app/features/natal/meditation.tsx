@@ -3,6 +3,7 @@ import { PAUSE, type Reading } from "./reading";
 export function Meditation({ parts }: { parts: Reading["meditation"] }) {
   return (
     <div className="meditation">
+      {/* biome-ignore lint/suspicious/noArrayIndexKey: the text never changes order */}
       {parts.map((part, index) => (part === PAUSE ? <Pause key={index} /> : <p key={index}>{part}</p>))}
     </div>
   );
