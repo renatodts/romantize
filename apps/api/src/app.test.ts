@@ -1,17 +1,13 @@
-import { readdirSync, readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import { createApi } from "./app.ts";
+import { migrate } from "./migrate.ts";
+import { connect } from "./pglite.testing.ts";
 
 const database = new PGlite();
 const api = createApi(database);
 
-beforeAll(async () => {
-  const migrations = new URL("../migrations/", import.meta.url);
-  for (const file of readdirSync(migrations).sort()) {
-    await database.exec(readFileSync(new URL(file, migrations), "utf8"));
-  }
-});
+beforeAll(() => migrate(connect(database)));
 
 afterEach(() => database.exec("DELETE FROM natal_contacts"));
 
@@ -91,10 +87,10 @@ describe("POST /api/natal-contact", () => {
 });
 
 test("health answers without the database", async () => {
-  const offline = createApi({ query: () => Promise.reject(new Error("down")) });
+  const offline = createApi({ query: () => Promise.reject(new Error("down")) }, "abc123");
   const response = await offline.request("/api/health");
   expect(response.status).toBe(200);
-  expect(await response.json()).toEqual({ status: "ok" });
+  expect(await response.json()).toEqual({ status: "ok", version: "abc123" });
 });
 
 test.each([

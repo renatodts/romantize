@@ -31,12 +31,21 @@ Every route is under `/api`. Errors are `{ "error": { "code": "not_found" } }`, 
 
 The store routes are placeholders. They answer 501 and have no logic.
 
-The API reads `DATABASE_URL`. Without a database, `/api/health` still answers, and saving a contact answers 500. Database changes are the SQL files in `apps/api/migrations`, applied in name order. Only `docker compose` applies them by itself, on a new database.
+The API reads `DATABASE_URL`. `/api/health` and the site's `X-Version` header name the commit that is running. Without a database, `/api/health` still answers, and saving a contact answers 500. Database changes are the SQL files in `apps/api/migrations`, applied in name order. The API applies the ones a database does not have yet when it starts, before it answers, and stops if one fails. While a new version starts, the old one still runs on the changed database, so a migration only adds: remove a column in a later change, once nothing reads it.
 
 ## Publishing
 
-Nothing in this repository publishes the site.
+A push to `main` that passes the checks is published to the **test address**, http://romantize-teste.189.12.86.81.sslip.io, by the `publish` job in `.github/workflows/ci.yml`:
 
-- `romantize.com` is still served by Netlify, from the version at commit `eaa6e6c`. On 2026-12-21 the project owner had Netlify disconnected from this repository, so a merge changes nothing there. That version keeps its own contact function and database.
-- The next home is the owner's own server, with Coolify. The images are `apps/web/Dockerfile` (port 3000) and `apps/api/Dockerfile` (port 3001), both built from the repository root, on one domain with `/api` going to the API.
-- Do not deploy, change DNS, or touch the Netlify site unless that was requested.
+1. GitHub builds both images and pushes them to `ghcr.io/renatodts/romantize-web` and `romantize-api`, tagged with the commit and `main`. The server never builds: its disk is shared with another project.
+2. The job asks Coolify to deploy, with the `DEVOPS_TOKEN` repository secret, and passes only when the site and the API both answer with that commit.
+
+On Coolify, the project is `Romantize` and the environment is `teste`: `romantize-web-teste` (port 3000), `romantize-api-teste` (port 3001, on `/api`, with the path prefix kept), and `romantize-db-teste`. Keep the health check of both applications on, set in Coolify itself. Without it, Coolify replaces a working version with one that does not start. The server downloads the private images with its own login to `ghcr.io`.
+
+`SITE_ENV=test` on the site keeps the test address out of search engines and blocks the Google tag. Never set it on the real site.
+
+`romantize.com` is still served by Netlify, from the version at commit `eaa6e6c`, disconnected from this repository since 2026-12-21. That version keeps its own contact function and database. Do not deploy to production, change DNS, or touch the Netlify site unless the project owner asked for it.
+
+## Copying the Natal contacts
+
+`node apps/api/src/copy-natal-contacts.main.ts` copies the contacts from the Netlify database (`SOURCE_DATABASE_URL`) to a database the API has prepared (`DATABASE_URL`). Run it before the domain moves, and again after, for the contacts that arrived meanwhile. It never writes to the source, copies each contact once even if it was deleted later, refuses swapped databases, and prints counts only.

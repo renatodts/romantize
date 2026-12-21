@@ -9,3 +9,6 @@
 | AD-003 | API errors are `{ "error": { "code": "<snake_case>" } }`; `natal-contact` keeps `{ "ok": false }` | plan `react-monorepo`, door 2 | active | 2026-12-21 |
 | AD-004 | Each page family has its own plain CSS file linked by its route; nothing is styled globally | the home and the readings both style `h1`, `.hero` and `.brand`, and the admin panel will bring its own design system | active | 2026-12-21 |
 | AD-005 | CSS is built without minification | Vite's minifier rewrites `max-width` queries to a syntax older Safari ignores | active | 2026-12-21 |
+| AD-006 | `main` is published to a test address by GitHub Actions: images built there, pushed to `ghcr.io`, and run by Coolify. Production is a separate step | Renato's approved architecture document; the server's disk filled from other builds on 2026-12-21 | active | 2026-12-21 |
+| AD-007 | The API applies `apps/api/migrations` when it starts, recorded in `schema_migrations`. A migration only adds, because the old version still runs beside it | plan `coolify-cd`, door 2 | active | 2026-12-21 |
+| AD-008 | `SITE_ENV=test` marks an address that must not count visits or be indexed. Unset means the real site | plan `coolify-cd`, criteria 6 and 7 | active | 2026-12-21 |

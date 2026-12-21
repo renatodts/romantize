@@ -9,7 +9,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # A new push to a pull request replaces its older run. Each run on main stands alone and always finishes.
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -42,3 +43,76 @@ jobs:
             --header 'content-type: application/json' --data '{"name":"CI","candle":"belem"}' | grep '"stored":true'
       - if: failure()
         run: docker compose logs
+
+  # Publishes main to the test address only. See "Publishing" in docs/development.md.
+  publish:
+    needs: [check, containers]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # One at a time, and none is dropped from the queue.
+    concurrency:
+      group: publish-test-address
+      queue: max
+    permissions:
+      contents: read
+      packages: write
+    env:
+      REGISTRY: ghcr.io/renatodts
+      SITE: http://romantize-teste.189.12.86.81.sslip.io
+      COOLIFY: https://devops.criadordetecnologia.com.br
+      # romantize-web-teste and romantize-api-teste
+      APPLICATIONS: klje0h0c80upagjfy1nc2nor,fawwvww6hbra2dlw2mrqiscw
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Build the images and push them with this commit's tag
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          for app in web api; do
+            docker build --file "apps/$app/Dockerfile" --build-arg "VERSION=$GITHUB_SHA" \
+              --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+              --tag "$REGISTRY/romantize-$app:$GITHUB_SHA" --tag "$REGISTRY/romantize-$app:main" .
+            docker push "$REGISTRY/romantize-$app:$GITHUB_SHA"
+          done
+      - name: Check that nothing newer is running
+        id: order
+        run: |
+          running=$(curl --silent --max-time 20 "$SITE/api/health" | jq --raw-output '.version // empty' || true)
+          if [ -n "$running" ] && [ "$running" != "$GITHUB_SHA" ] \
+            && git merge-base --is-ancestor "$GITHUB_SHA" "$running" 2>/dev/null; then
+            echo "::notice::$running is already running and is newer, so this commit is not deployed"
+          else
+            echo "deploy=yes" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Deploy to the test address
+        if: steps.order.outputs.deploy == 'yes'
+        env:
+          COOLIFY_TOKEN: ${{ secrets.DEVOPS_TOKEN }}
+        run: |
+          if [ -z "$COOLIFY_TOKEN" ]; then
+            echo "::error::The DEVOPS_TOKEN secret is missing, so nothing was deployed"
+            exit 1
+          fi
+          docker push "$REGISTRY/romantize-web:main"
+          docker push "$REGISTRY/romantize-api:main"
+          curl --fail-with-body --silent --show-error --request POST \
+            --header "Authorization: Bearer $COOLIFY_TOKEN" \
+            "$COOLIFY/api/v1/deploy?uuid=$APPLICATIONS"
+      - name: Wait for this commit to answer
+        if: steps.order.outputs.deploy == 'yes'
+        run: |
+          while [ "$SECONDS" -lt 600 ]; do
+            api=$(curl --silent --max-time 5 "$SITE/api/health" | jq --raw-output '.version // empty' 2>/dev/null || true)
+            web=$(curl --silent --max-time 5 --head "$SITE/" | tr -d '\r' | sed -n 's/^x-version: //Ip')
+            if [ "$api" = "$GITHUB_SHA" ] && [ "$web" = "$GITHUB_SHA" ]; then
+              echo "The test address runs $GITHUB_SHA"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::The test address does not run this commit. site: ${web:-no answer}, API: ${api:-no answer}"
+          exit 1
