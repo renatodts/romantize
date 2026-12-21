@@ -4,7 +4,7 @@
 **Settled mid-build:** none
 **Review:**
 **Fix pass:**
-**Break the plan:** round 1 - critical: 2, high: 5 - a script error on an old browser replaced the reading with an error page (criterion 5 widened); the Coolify test address had been left out (criterion 20, two differences listed); old Safari lost the phone layout to rewritten media queries (criterion 21); image cache in the container (criterion 22); dialog look never compared (criterion 2); Netlify database package not protected (criteria 16, 23); tests counted as real QR visits (criterion 24)
+**Break the plan:** round 1 - critical: 2, high: 5 - a script error on an old browser replaced the reading with an error page (criterion 5 widened); the Coolify test address had been left out (now a listed difference); old Safari lost the phone layout to rewritten media queries (criterion 20); image cache in the container (criterion 21); dialog look never compared (criterion 2); Netlify database package not protected (moot: Renato had Netlify disconnected, criterion 16); tests counted as real QR visits (criterion 22)
 
 ## Problem
 
@@ -17,13 +17,13 @@ When this ships, a visitor sees and does exactly what they see and do today, at 
 | Must never | Mechanism | Criterion |
 | --- | --- | --- |
 | A QR code on a candle or fair card stops opening its reading | the three routes are prerendered to the paths printed in `print/natal-2026/`, and an end-to-end test opens each printed URL, query string included, on every change | 6 |
-| A Natal contact typed by a visitor is lost or saved differently from today | `netlify/functions/natal-contact.mjs`, its redirect and its migration are not edited, `@netlify/database` stays in the root `package.json` at the locked version, and a test fails if any of these change; the API's copy of the rule is run against the same inputs as the function | 9, 13, 16, 23 |
+| A Natal contact typed by a visitor is lost or saved differently from today | the live Netlify site, its function and its database are not touched; the API's copy of the rule is tested on inputs whose results were taken from the current function | 9, 13, 16 |
 | A script error or an old browser hides the reading | the dialog has its own error boundary that renders nothing, and `showModal` is called only where it exists | 5 |
-| Test runs show up as candle or fair visits in the analytics | every automated browser blocks `googletagmanager.com`; the tag is checked in the HTML | 24 |
+| Test runs show up as candle or fair visits in the analytics | every automated browser blocks `googletagmanager.com`; the tag is checked in the HTML | 22 |
 | A failed or slow contact save keeps the reading closed | the dialog closes after the request settles or after 8 seconds, as today | 11 |
 | Someone buys, pays or creates an order through this stage | store routes have no logic and answer 501; the pages keep only WhatsApp buttons | 15 |
-| Production changes without Renato's word | the work stays in a pull request; merging to `main` and any change on Netlify, DNS or Coolify wait for his explicit go-ahead | 19, 23 |
-| The approved copy or look changes | each page is compared with the page at commit `eaa6e6c`, text and pixels, at two widths, dialog open and closed; the built CSS keeps `max-width` and `min-width` queries | 1, 2, 12, 21 |
+| Production changes without Renato's word | Netlify is disconnected from the repository, so no merge can publish; the domain, the live deploy and the database stay as they are until stage 2 | 16, 19 |
+| The approved copy or look changes | each page is compared with the page at commit `eaa6e6c`, text and pixels, at two widths, dialog open and closed; the built CSS keeps `max-width` and `min-width` queries | 1, 2, 12, 20 |
 
 ## External behavior
 
@@ -35,17 +35,17 @@ When this ships, a visitor sees and does exactly what they see and do today, at 
 | The printed QR codes hold `https://romantize.com/natal-2026/<candle>/?utm_source=...` with a trailing slash and four `utm_` parameters | sandbox | 2026-12-21, the six SVG files in `print/natal-2026/` rendered and decoded |
 | `react-router-serve` fixes a one-year `immutable` cache on `/assets`, so the container needs its own small server | sandbox | 2026-12-21, seen in its source and in the response headers of the throwaway app |
 | Vite 8 rewrites `max-width` queries to range syntax, which older Safari ignores, unless CSS minification is off | sandbox | 2026-12-21, built with the repository's real stylesheets |
-| Netlify publishes a folder of static files and keeps serving the function behind `/api/natal-contact` when only the build command and the publish folder change | doc | [Netlify file-based configuration](https://docs.netlify.com/build/configure-builds/file-based-configuration/); confirmed on a Netlify preview before the production publish |
+| Unlinking the repository leaves the published Netlify site online | production | checked on 2026-12-21 when it is unlinked: same published deploy, pages answer 200 |
 
 ## Shape
 
-This reuses the four pages' markup, copy, CSS and images as they are, and the existing Netlify function and database. The rules that change an outcome (which contact is stored, how a phone is formatted, which WhatsApp message a size produces) run in plain TypeScript modules covered by Vitest; the gestures run in Playwright.
+This reuses the four pages' markup, copy, CSS and images as they are, and the contact rule of the existing Netlify function. The rules that change an outcome (which contact is stored, how a phone is formatted, which WhatsApp message a size produces) run in plain TypeScript modules covered by Vitest; the gestures run in Playwright.
 
 1. browser opens `/` or `/natal-2026/<candle>/` -> `apps/web` (door 1) - returns the prerendered HTML with the page's own stylesheet, then React attaches to it
 2. `HomePage` (new) - renders the home sections from components and `products.ts`; choosing a size changes photo, price and WhatsApp link
 3. `ReadingPage` (new) - one component for the three readings, fed by one content file per candle
 4. `ContactDialog` (new) - opens once per browser, sends `POST /api/natal-contact`, closes
-5. on Netlify, `netlify/functions/natal-contact.mjs` (exists) - validates and persists the row in `natal_contacts`, unchanged
+5. the live Netlify site keeps its own copy of the pages, function and database, outside this repository's builds
 6. in containers, the site's own server (door 1) sets today's headers, and `apps/api` (door 2) - Hono app with the same contact rule, a health check and 501 placeholders
 7. `packages/core` (door 1) - the candle slugs and the contact payload type that web and API share
 8. out: the page, and `{ ok, stored }` for a contact
@@ -56,10 +56,8 @@ flowchart LR
     W --> H[2 HomePage]
     W --> R[3 ReadingPage]
     R --> D[4 ContactDialog]
-    D -->|today, Netlify| F[5 natal-contact function]
-    D -->|containers| A[6 apps/api]
-    F --> T[(natal_contacts)]
-    A --> T2[(natal_contacts, test database)]
+    D --> A[6 apps/api]
+    A --> T[(natal_contacts)]
     W -.-> C[7 packages/core]
     A -.-> C
 ```
@@ -71,7 +69,7 @@ flowchart LR
 | domain | none - no term changes meaning |
 | stored data | nothing to migrate - `natal_contacts` keeps its shape, and stage 2 copies the rows |
 | readers | none - no screen reads `natal_contacts` |
-| shared code | `pages/`, `shared/` and `scripts/publish-site.sh` move into `apps/web`; callers (`grep -rn "pages/\|publish-site\|shared/"`): `netlify.toml`, root `package.json` and `package-lock.json` (gain workspaces, keep `@netlify/database`), `docs/pages.md`, `docs/netlify.md`, `AGENTS.md`, `scripts/check-natal-reading.mjs`. The docs are rewritten; the check script is removed, because it tests files that no longer exist and already expects images the pages dropped |
+| shared code | `pages/` and `shared/` move into `apps/web`, the migration moves to `apps/api/migrations`, and `netlify.toml`, `netlify/` and `scripts/publish-site.sh` are removed (they stay in git at `eaa6e6c`); callers (`grep -rn "pages/\|publish-site\|shared/"`): `netlify.toml`, root `package.json` and `package-lock.json` (gain workspaces, lose `@netlify/database`), `docs/pages.md`, `docs/netlify.md`, `AGENTS.md`, `scripts/check-natal-reading.mjs`. The docs are rewritten, `docs/netlify.md` as a note on the disconnected site; the check script is removed, because it tests files that no longer exist and already expects images the pages dropped |
 
 Data: none new - the existing `natal_contacts` table is written as today and nothing relates to it.
 
@@ -143,20 +141,18 @@ The dialog behaves as it does today.
     - only spaces → 200 `stored: false`; invalid JSON → 400; `GET` → 405; unknown candle → stored with no candle; database unavailable → 500 `{ "ok": false }`
 14. WHEN `GET /api/health` is called THEN the API SHALL answer 200 `{ "status": "ok" }` without needing the database
 15. WHEN any store route in `Surface` is called THEN the API SHALL answer 501 `not_implemented`
-16. The system SHALL keep the Netlify function, its redirect and its migration byte for byte as at `eaa6e6c`
+16. The repository SHALL hold no Netlify build, function or publish configuration, and no step of this stage SHALL write to the Netlify site, its database or the domain
 
-### S5: Ready to publish, not published (P2)
+### S5: Ready for the new CD (P2)
 
 **Acceptance Criteria**
 
-17. WHEN Netlify's build command runs on a clean checkout THEN it SHALL produce the four pages and their images at today's addresses in the publish folder
+17. WHEN the build runs on a clean checkout THEN it SHALL produce the four pages and their images at today's addresses
 18. The system SHALL build one container image for the site and one for the API; run together behind one address, the contact dialog SHALL store a row in a Postgres database
-19. WHEN a pull request is opened THEN GitHub SHALL run type check, tests and build; nothing is merged or published without Renato's word
-20. WHEN Renato opens the test address on Coolify THEN the four pages and the contact dialog SHALL work there, saving to a test database, with search engines told not to index it - waits for the access only he can grant, and for the server disk to be below 80%
-21. The built CSS SHALL keep every `max-width` and `min-width` query of the source stylesheets
-22. The site container SHALL answer `/assets/*` with a one-day cache, `/static/*` with one year, pages with revalidation, and `nosniff` and `Referrer-Policy` on all of them
-23. WHEN the Netlify preview is checked, before production changes, THEN a contact sent on the Netlify preview SHALL return `stored: true`
-24. The automated tests SHALL make no request to `googletagmanager.com`
+19. WHEN a pull request is opened THEN GitHub SHALL run type check, tests and build; no workflow publishes anything
+20. The built CSS SHALL keep every `max-width` and `min-width` query of the source stylesheets
+21. The site container SHALL answer `/assets/*` with a one-day cache, `/static/*` with one year, pages with revalidation, and `nosniff` and `Referrer-Policy` on all of them
+22. The automated tests SHALL make no request to `googletagmanager.com`
 
 ## Out of scope
 
@@ -164,28 +160,27 @@ The dialog behaves as it does today.
 | --- | --- |
 | Cart, prices from a database, checkout, shipping, accounts, emails, admin panel | Renato: "Não implemente lógica de ecommerce ainda"; stages 3 to 8 |
 | Moving the domain, copying the saved contacts, turning Netlify off | stage 2 |
+| Continuous deployment and the test address on Coolify | Renato: "vamos configurar um CD. novo depois no meu servidor"; it is the next step after this one |
 | Any visual or copy improvement | the stage promises no visual change |
 
 ## Assumptions
 
 | Assumption | Chosen default | Rationale | Confirmed? |
 | --- | --- | --- | --- |
-| The addresses, contact form, copy and look listed under "O site hoje" are what must not change | the `Must never` table | the plan document lists them, and Renato approved starting stage 1 from it | n |
-| When the React version replaces the current site in production | after Christmas, from 26 December | the readings are opened by QR code at their peak this week, and the change brings the visitor nothing new | n |
-| Netlify serves the React version between stage 1 and stage 2 | yes, with the current function and database | `main` has one site, and keeping the old pages beside the new ones would mean two sources to edit | n |
+| The addresses, contact form, copy and look listed under "O site hoje" are what must not change | the `Must never` table | the plan document lists them; asked with this plan | n |
 
-**Open questions:** `blocks go-live` - publish after Christmas, or as soon as it is ready? `open` - anything to add to the `Must never` list?
+**Open questions:** `open` - anything to add to the `Must never` list?
 
 ## Answers
 
-- Q1 May stage 1 start (React in a monorepo, no visual change)?: "pode começar sim" - criteria 1-24
+- Q1 May stage 1 start (React in a monorepo, no visual change)?: "pode começar sim" - criteria 1-22
+- Q2 When to publish the React version (he answered with a change of plan): "Remova o CI/CD atual da netlify, vamos deixar ele desplugado. vamos configurar um CD. novo depois no meu servidor" - criteria 16, 19, Out of scope
 
 ## Differences from the source
 
 | Source shows | Product shows | Confirmed |
 | --- | --- | --- |
-| Stage 1 delivers the React site at a Coolify test address, and production changes only in stage 2 | the same test address; after it is checked, Netlify also serves the React version until stage 2 | n - asked with this plan |
-| "A API assume o formulário de Natal" in stage 1 | the API takes the form at the test address; in production the Netlify function keeps it until stage 2 copies the contacts | n - asked with this plan |
+| Stage 1 delivers the React site at a Coolify test address | the containers are ready and tested; the address comes with the new CD, set up after this | n - follows from Q2, asked with this plan |
 
 ## Sources
 
