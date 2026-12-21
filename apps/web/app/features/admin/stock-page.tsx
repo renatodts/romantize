@@ -146,16 +146,16 @@ function CountForm({ title, size, onDone }: { title: string; size: PanelSize; on
           {saving ? "Salvando…" : "Salvar quantidade"}
         </Button>
       </form>
-      <Movements sizeId={size.id} stock={size.stock} />
+      {/* A new count means a new line in the history, so it is read again. */}
+      <Movements key={size.stock} sizeId={size.id} />
     </>
   );
 }
 
-function Movements({ sizeId, stock }: { sizeId: string; stock: number }) {
+function Movements({ sizeId }: { sizeId: string }) {
   const [movements, setMovements] = useState<StockMovement[]>();
   const [error, setError] = useState<unknown>();
 
-  // A new count means a new line in the history.
   useEffect(() => {
     let current = true;
     api.get<StockMovement[]>(`/admin/stock/${sizeId}/movements`).then(
@@ -165,7 +165,7 @@ function Movements({ sizeId, stock }: { sizeId: string; stock: number }) {
     return () => {
       current = false;
     };
-  }, [sizeId, stock]);
+  }, [sizeId]);
 
   return (
     <section aria-labelledby="movements" className="border-t pt-4 text-sm">

@@ -10,7 +10,7 @@ export function RitualCard({ product }: { product: CatalogProduct }) {
   return (
     <article className="ritual">
       <figure>
-        <img {...size.photo} loading="lazy" />
+        <img {...size.photo} alt={size.photo.alt} loading="lazy" />
       </figure>
       <div className="ritual-copy">
         <h3>{name}</h3>

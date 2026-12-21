@@ -192,7 +192,7 @@ export function SecondStepPage() {
     if (next) setSetup(next);
   }
 
-  // Only when the page opens.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the page opens.
   useEffect(() => {
     if (typedPassword) void begin(typedPassword);
   }, []);
@@ -227,12 +227,10 @@ export function SecondStepPage() {
         title="Conecte o celular"
         description="Leia o código com um aplicativo de autenticação, como Google Authenticator, 1Password ou Senhas da Apple."
       >
-        <div
-          role="img"
-          aria-label="Código QR para o aplicativo de autenticação"
+        <img
+          src={`data:image/svg+xml,${encodeURIComponent(renderSVG(setup.totpURI))}`}
+          alt="Código QR para o aplicativo de autenticação"
           className="mx-auto mb-4 size-48 rounded-md bg-white p-2"
-          // The library draws only squares from the text it receives.
-          dangerouslySetInnerHTML={{ __html: renderSVG(setup.totpURI) }}
         />
         <p className="mb-5 text-center text-xs text-muted-foreground">
           Sem câmera? Digite esta chave no aplicativo:

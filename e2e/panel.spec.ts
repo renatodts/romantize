@@ -36,7 +36,7 @@ test("an invitation leads to a password, the phone, the recovery codes, and only
   await page.getByRole("button", { name: "Criar acesso" }).click();
 
   await expect(heading("Conecte o celular")).toBeVisible();
-  await expect(page.getByRole("img", { name: "Código QR" }).locator("svg")).toBeVisible();
+  await expect(page.getByRole("img", { name: "Código QR" })).toBeVisible();
   key = (await page.locator("code").innerText()).replace(/\s/g, "");
   await page.getByLabel("Os 6 números").fill("000000");
   await page.getByRole("button", { name: "Confirmar" }).click();
