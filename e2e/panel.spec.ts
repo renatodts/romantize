@@ -206,7 +206,7 @@ test("company data appears in the footer, and every button uses the new number",
   await page.getByLabel("Cidade").fill("Florianópolis");
   await page.getByLabel("Estado").fill("sc");
   await save();
-  await expect(page.getByText("Salvo. O site já mostra a mudança.")).toBeVisible();
+  await expect(page.getByText("Salvo. O site já mostra a mudança.").first()).toBeVisible();
 
   const home = await page.context().newPage();
   await home.goto("/");
