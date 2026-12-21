@@ -50,7 +50,8 @@ test("an invitation leads to a password, the phone, the recovery codes, and only
   backupCode = await codes.first().innerText();
   await page.getByRole("button", { name: "Já guardei" }).click();
   await expect(heading("Início")).toBeVisible();
-  await expect(page.getByText("Falta CNPJ")).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Empresa Falta: .*CNPJ/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Envio Falta: CEP de origem" })).toBeVisible();
 
   await page.goto(link);
   await page.getByLabel("Seu nome").fill("Outra pessoa");
@@ -233,7 +234,7 @@ test("shipping is saved, and the first page tells what changed", async () => {
   await menu("Início").click();
   await expect(page.getByText("retirada em Florianópolis ligada")).toBeVisible();
   await expect(page.getByText("170 g: preço de R$ 65 para R$ 69,90")).toBeVisible();
-  await expect(page.getByText("Falta CEP de origem")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Envio Falta:" })).toHaveCount(0);
 });
 
 test("a page that cannot load says so and tries again", async () => {

@@ -84,9 +84,26 @@ export function logTitle({ area, subject }: LogEntry) {
   return { product: subject, stock: subject, company: "Empresa", shipping: "Envio" }[area];
 }
 
-export function describeMissing(item: Missing) {
-  if ("field" in item) return `Falta ${fieldNames[item.field] ?? item.field}`;
-  return `${item.product}, ${item.size}: falta ${listGaps(item.gaps)}`;
+type MissingPage = { path: string; title: string; missing: string };
+
+/** What is missing, one entry for each page of the panel where it is filled in. */
+export function groupMissing(items: Missing[]): MissingPage[] {
+  const pages = new Map<string, { title: string; parts: string[] }>();
+  const add = (path: string, title: string, part: string) => {
+    const page = pages.get(path) ?? { title, parts: [] };
+    page.parts.push(part);
+    pages.set(path, page);
+  };
+  const ofStock = (item: Missing) => item.area === "stock";
+  for (const item of [...items.filter((item) => !ofStock(item)), ...items.filter(ofStock)]) {
+    if ("field" in item) {
+      const name = fieldNames[item.field] ?? item.field;
+      if (item.area === "company") add("/admin/empresa", "Empresa", name);
+      else add("/admin/envio", "Envio", name);
+    } else if (item.area === "stock") add("/admin/estoque", "Estoque", `${item.product} ${item.size}`);
+    else add(`/admin/produtos/${item.productId}`, item.product, `${listGaps(item.gaps)} (${item.size})`);
+  }
+  return [...pages].map(([path, { title, parts }]) => ({ path, title, missing: parts.join(", ") }));
 }
 
 export function listGaps(gaps: SizeGap[]) {

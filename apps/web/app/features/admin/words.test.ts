@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { ApiError, loginPageFor } from "./api.ts";
-import { describeChange, describeMissing, errorMessage, fieldMessage } from "./words.ts";
+import { describeChange, groupMissing, errorMessage, fieldMessage } from "./words.ts";
 
 test("each change reads as a sentence", () => {
   const read = (field: string, from: string | number | boolean | null, to: typeof from, size?: string) =>
@@ -14,11 +14,23 @@ test("each change reads as a sentence", () => {
   expect(read("legalName", "", "Romantize Ltda")).toBe("razão social de vazio para Romantize Ltda");
 });
 
-test("what is missing names the product and the size", () => {
-  expect(describeMissing({ area: "company", field: "cnpj" })).toBe("Falta CNPJ");
+test("what is missing is grouped by the page that fills it in, and names each size", () => {
+  const calma = { productId: "1", product: "Calma" };
   expect(
-    describeMissing({ area: "product", productId: "1", product: "Calma", size: "100 g", gaps: ["price", "package"] }),
-  ).toBe("Calma, 100 g: falta preço, peso e medidas");
+    groupMissing([
+      { area: "company", field: "cnpj" },
+      { area: "company", field: "city" },
+      { area: "shipping", field: "originCep" },
+      { area: "product", ...calma, size: "100 g", gaps: ["price", "package"] },
+      { area: "stock", ...calma, size: "100 g", gaps: ["stock"] },
+      { area: "stock", ...calma, size: "170 g", gaps: ["stock"] },
+    ]),
+  ).toEqual([
+    { path: "/admin/empresa", title: "Empresa", missing: "CNPJ, cidade" },
+    { path: "/admin/envio", title: "Envio", missing: "CEP de origem" },
+    { path: "/admin/produtos/1", title: "Calma", missing: "preço, peso e medidas (100 g)" },
+    { path: "/admin/estoque", title: "Estoque", missing: "Calma 100 g, Calma 170 g" },
+  ]);
 });
 
 test("a refused field says how to fix it", () => {

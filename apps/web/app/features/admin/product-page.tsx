@@ -201,7 +201,7 @@ export function ProductPage({ product }: { product: PanelProduct }) {
 
 export function SaveBar({ saving, dirty }: { saving: boolean; dirty: boolean }) {
   return (
-    <div className="sticky bottom-0 -mx-4 flex items-center gap-3 border-t bg-background/95 p-4 md:-mx-6 md:px-6">
+    <div className="sticky bottom-0 -mx-4 flex items-center gap-3 border-t bg-background p-4 md:-mx-6 md:px-6">
       <Button type="submit" disabled={saving || !dirty}>
         {saving ? "Salvando…" : "Salvar"}
       </Button>

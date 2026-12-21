@@ -1,14 +1,9 @@
-import type { Missing, Overview } from "@romantize/core";
+import type { Overview } from "@romantize/core";
 import { CircleCheck } from "lucide-react";
 import { Link } from "react-router";
 import { formatDate, Page } from "./page";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./ui/card";
-import { describeChange, describeMissing, logTitle } from "./words";
-
-function pageOf(item: Missing) {
-  if ("field" in item) return item.area === "company" ? "/admin/empresa" : "/admin/envio";
-  return item.area === "stock" ? "/admin/estoque" : `/admin/produtos/${item.productId}`;
-}
+import { describeChange, groupMissing, logTitle } from "./words";
 
 export function OverviewPage({ missing, changes }: Overview) {
   return (
@@ -30,10 +25,11 @@ export function OverviewPage({ missing, changes }: Overview) {
               </p>
             ) : (
               <ul className="divide-y text-sm">
-                {missing.map((item) => (
-                  <li key={describeMissing(item)}>
-                    <Link to={pageOf(item)} className="block py-2.5 underline-offset-4 hover:underline">
-                      {describeMissing(item)}
+                {groupMissing(missing).map((page) => (
+                  <li key={page.path}>
+                    <Link to={page.path} className="group block py-2.5">
+                      <strong className="font-medium underline-offset-4 group-hover:underline">{page.title}</strong>
+                      <span className="block text-muted-foreground">Falta: {page.missing}</span>
                     </Link>
                   </li>
                 ))}
