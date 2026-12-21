@@ -38,7 +38,7 @@ The API reads `DATABASE_URL`. `/api/health` and the site's `X-Version` header na
 A push to `main` that passes the checks is published to the **test address**, http://romantize-teste.189.12.86.81.sslip.io, by the `publish` job in `.github/workflows/ci.yml`:
 
 1. GitHub builds both images and pushes them to `ghcr.io/renatodts/romantize-web` and `romantize-api`, tagged with the commit and `main`. The server never builds: its disk is shared with another project.
-2. The job asks Coolify to deploy, with the `COOLIFY_TOKEN` repository secret, and passes only when the site and the API both answer with that commit.
+2. The job asks Coolify to deploy, with the `DEVOPS_TOKEN` repository secret, and passes only when the site and the API both answer with that commit.
 
 On Coolify, the project is `Romantize` and the environment is `teste`: `romantize-web-teste` (port 3000), `romantize-api-teste` (port 3001, on `/api`, with the path prefix kept), and `romantize-db-teste`. Keep the health check of both applications on, set in Coolify itself. Without it, Coolify replaces a working version with one that does not start. The server downloads the private images with its own login to `ghcr.io`.
 

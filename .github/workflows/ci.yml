@@ -9,9 +9,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  # A run on main may be publishing, so it always finishes.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # A new push to a pull request replaces its older run. Each run on main stands alone and always finishes.
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   check:
@@ -50,6 +50,10 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # One at a time, and none is dropped from the queue.
+    concurrency:
+      group: publish-test-address
+      queue: max
     permissions:
       contents: read
       packages: write
@@ -87,10 +91,10 @@ jobs:
       - name: Deploy to the test address
         if: steps.order.outputs.deploy == 'yes'
         env:
-          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+          COOLIFY_TOKEN: ${{ secrets.DEVOPS_TOKEN }}
         run: |
           if [ -z "$COOLIFY_TOKEN" ]; then
-            echo "::error::The COOLIFY_TOKEN secret is missing, so nothing was deployed"
+            echo "::error::The DEVOPS_TOKEN secret is missing, so nothing was deployed"
             exit 1
           fi
           docker push "$REGISTRY/romantize-web:main"
@@ -101,7 +105,7 @@ jobs:
       - name: Wait for this commit to answer
         if: steps.order.outputs.deploy == 'yes'
         run: |
-          for attempt in $(seq 60); do
+          while [ "$SECONDS" -lt 600 ]; do
             api=$(curl --silent --max-time 5 "$SITE/api/health" | jq --raw-output '.version // empty' 2>/dev/null || true)
             web=$(curl --silent --max-time 5 --head "$SITE/" | tr -d '\r' | sed -n 's/^x-version: //Ip')
             if [ "$api" = "$GITHUB_SHA" ] && [ "$web" = "$GITHUB_SHA" ]; then
