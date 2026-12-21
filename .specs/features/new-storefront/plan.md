@@ -90,7 +90,7 @@ The thinnest walk: home, collection, candle, WhatsApp, inside the new header, me
 **Acceptance Criteria**
 
 1. The new pages SHALL use Palanquin with Hind's digits, served from the site itself, on white, with the brand colors of the approved document
-2. WHEN any new page opens THEN the header SHALL show the menu button and the "Romantize" wordmark, transparent over a photo and white elsewhere, and SHALL turn white once the page has scrolled past the photo's top; it SHALL not show search, sign-in, help or a bag
+2. WHEN any new page opens THEN the header SHALL show the menu button and the "Romantize" wordmark, transparent over a photo and white elsewhere, and SHALL turn white once the page has scrolled past the photos; it SHALL not show search, sign-in, help or a bag
 3. WHEN a visitor uses the menu button THEN a panel SHALL open from the left with "Todas as velas", each collection that has candles, WhatsApp and Instagram; Escape, the close button, and a click outside SHALL close it and return focus to the button
 4. WHEN any new page opens THEN the footer SHALL show the full logo, the candle addresses, WhatsApp, Instagram and the company data the team filled in, and nothing for a field left empty
 5. WHEN a visitor opens `/` THEN it SHALL show one full-screen photo per collection that has candles, starting with Pequenos Rituais, then "Todas as velas" and "Nossa história", as in `captures/home-doc.jpg` (`captures/home.html`)
@@ -133,7 +133,7 @@ The thinnest walk: home, collection, candle, WhatsApp, inside the new header, me
 28. Every control SHALL work with the keyboard and be at least 44 px tall on a phone, text SHALL reach 4.5:1 contrast on its background, and no page SHALL scroll sideways from 320 to 1920 px
 29. WHILE a visitor asks for less motion, nothing SHALL slide or fade
 30. Every placeholder image SHALL have its row in `docs/dev/banners-todo.md`, with its file
-31. WHEN any new page opens THEN a WhatsApp button SHALL stay at the bottom right corner, over the page; on a phone it SHALL not cover the candle page's order bar, and without a known number it SHALL not appear
+31. WHEN any new page opens THEN a WhatsApp button SHALL stay at the bottom right corner, over the page; on a candle page on a phone the order button and its bar, which open the same conversation, SHALL take its place, and without a known number it SHALL not appear
 32. WHEN a visitor follows a link THEN the browser SHALL load that page anew; IF the list fails after its filters changed THEN the page SHALL reload
 
 ## Out of scope

@@ -1,0 +1,109 @@
+import { type CatalogProduct, formatPrice } from "@romantize/core";
+import { type UIEvent, useEffect, useRef, useState } from "react";
+import { candleQuestion } from "../../components/whatsapp";
+import { WhatsappButton } from "../../components/whatsapp-button";
+import { CandleCard } from "../site/candle-card";
+import { CandlePhoto } from "../site/candle-photo";
+import type { SiteCatalog } from "../site/catalog-reader";
+import { SitePage } from "../site/site-page";
+import { candleText, photosOnShow, relatedCandles, sizeOnShow } from "./candle";
+import { CandleDetails } from "./candle-details";
+
+export function CandlePage({ site, candle }: { site: SiteCatalog; candle: CatalogProduct }) {
+  const [chosen, setChosen] = useState<string>();
+  const [order, orderInView] = useInView();
+  const size = sizeOnShow(candle, chosen);
+  if (!size) return null;
+
+  const question = candleQuestion(candle.name, size.label);
+  const price = formatPrice(size.priceCents);
+  const related = relatedCandles(candle, site.products);
+
+  return (
+    <SitePage site={site} question={question}>
+      <article className="candle">
+        <CandlePhotos key={size.label} candle={candle} size={size.label} />
+        <div className="candle-info">
+          <h1>{candle.name}</h1>
+          <p className="candle-scent">{candle.scent}</p>
+          <p className="candle-price" aria-live="polite">
+            {price}
+          </p>
+          <div className="sizes" role="group" aria-label="Tamanho">
+            {candle.sizes.map(({ label }) => (
+              <button key={label} type="button" aria-pressed={label === size.label} onClick={() => setChosen(label)}>
+                <span>{label}</span>
+              </button>
+            ))}
+          </div>
+          <WhatsappButton ref={order} className="button" message={question}>
+            Pedir no WhatsApp
+          </WhatsappButton>
+          <p className="candle-text">{candleText(candle)}</p>
+          <CandleDetails candle={candle} />
+          {related.length > 0 && (
+            <section className="related" aria-labelledby="related">
+              <h2 id="related">Combina com</h2>
+              <ul>
+                {related.map((other) => (
+                  <CandleCard key={other.slug} candle={other} heading="h3" />
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
+      </article>
+      <div className="order-bar" hidden={orderInView}>
+        <p>
+          <strong>{candle.name}</strong> {size.label} · {price}
+        </p>
+        <WhatsappButton className="button" message={question}>
+          Pedir
+        </WhatsappButton>
+      </div>
+    </SitePage>
+  );
+}
+
+function CandlePhotos({ candle, size }: { candle: CatalogProduct; size: string }) {
+  const photos = photosOnShow(candle, size);
+  const [current, setCurrent] = useState(1);
+  const follow = ({ currentTarget: strip }: UIEvent<HTMLUListElement>) =>
+    setCurrent(Math.round(strip.scrollLeft / strip.clientWidth) + 1);
+  return (
+    <div className="candle-photos">
+      <ul onScroll={follow}>
+        {photos.map((photo, index) => (
+          <li key={photo.src}>
+            <CandlePhoto photo={photo} eager={index === 0} />
+          </li>
+        ))}
+      </ul>
+      {photos.length > 1 && (
+        <p className="photo-count" aria-hidden="true">
+          {current} / {photos.length}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Whether the element is on the screen. True until it is known, so nothing flashes. */
+function useInView() {
+  const ref = useRef<HTMLAnchorElement>(null);
+  const [inView, setInView] = useState(true);
+  useEffect(() => {
+    if (!ref.current) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const last = entries[entries.length - 1];
+        if (last) setInView(last.isIntersecting);
+      },
+      // What is under the header cannot be used.
+      { rootMargin: "-64px 0px 0px 0px" },
+    );
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, inView] as const;
+}

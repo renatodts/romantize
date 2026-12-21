@@ -1,9 +1,9 @@
 import type { Catalog } from "@romantize/core";
 
-/** How long the page may still show the last products it read, when the API stops answering. */
+/** How long the pages may still show the last products it read, when the API stops answering. */
 const maxAgeMs = 10 * 60_000;
 
-export interface HomeData {
+export interface SiteCatalog {
   products: Catalog["products"];
   /** Unknown until the API answers for the first time. */
   store: Catalog["store"] | null;
@@ -21,7 +21,7 @@ interface Options {
 export function createCatalogReader({ url, fetch: get = fetch, now = Date.now, timeoutMs = 2000 }: Options) {
   let last: { catalog: Catalog; at: number } | undefined;
 
-  return async function readCatalog(): Promise<HomeData> {
+  return async function readCatalog(): Promise<SiteCatalog> {
     try {
       const response = await get(url, { signal: AbortSignal.timeout(timeoutMs) });
       if (!response.ok) throw new Error(`status ${response.status}`);

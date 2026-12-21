@@ -1,0 +1,618 @@
+/* What every page of the site shares: letters, colors, header, menu, footer, buttons and candle cards.
+   Photos take the space, and lines and text stay thin. The readings in features/natal do not use it. */
+
+/* Palanquin, with the digits of Hind: Palanquin's own are of uneven height, bad for prices.
+   Both come from Google Fonts, under the SIL Open Font License (fonts/OFL-*.txt). */
+@font-face {
+  font-family: "Romantize Sans";
+  font-weight: 300;
+  font-display: swap;
+  src: url("./fonts/palanquin-300.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Romantize Sans";
+  font-weight: 300;
+  font-display: swap;
+  src: url("./fonts/hind-digits-300.woff2") format("woff2");
+  unicode-range: U+30-39;
+}
+
+@font-face {
+  font-family: "Romantize Sans";
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/palanquin-400.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Romantize Sans";
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/hind-digits-400.woff2") format("woff2");
+  unicode-range: U+30-39;
+}
+
+@font-face {
+  font-family: "Romantize Sans";
+  font-weight: 500;
+  font-display: swap;
+  src: url("./fonts/palanquin-500.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Romantize Sans";
+  font-weight: 500;
+  font-display: swap;
+  src: url("./fonts/hind-digits-500.woff2") format("woff2");
+  unicode-range: U+30-39;
+}
+
+@font-face {
+  font-family: "Romantize Sans";
+  font-weight: 600;
+  font-display: swap;
+  src: url("./fonts/palanquin-600.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Romantize Sans";
+  font-weight: 600;
+  font-display: swap;
+  src: url("./fonts/hind-digits-600.woff2") format("woff2");
+  unicode-range: U+30-39;
+}
+
+:root {
+  --white: #ffffff;
+  --paper: #f4efe8;
+  --straw: #eae2d6;
+  --brown: #473228;
+  --soft: #6f5b52;
+  --terracotta: #a8573c;
+  --line: #d0c6bc;
+  --edge: 1.5rem;
+  --header: 4rem;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+
+body {
+  margin: 0;
+  background: var(--white);
+  color: var(--brown);
+  font-family: "Romantize Sans", "Segoe UI", "Helvetica Neue", sans-serif;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  letter-spacing: 0.2px;
+  -webkit-font-smoothing: antialiased;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+h1,
+h2,
+h3,
+p,
+dl,
+dd,
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+::selection {
+  background: var(--straw);
+}
+
+:focus-visible {
+  outline: 2px solid var(--terracotta);
+  outline-offset: 3px;
+}
+
+main:focus {
+  outline: 0;
+}
+
+.only-read {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.skip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 30;
+  padding: 0.9rem 1.2rem;
+  background: var(--brown);
+  color: var(--white);
+  transform: translateY(-110%);
+}
+
+.skip:focus {
+  transform: none;
+}
+
+.button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.875rem;
+  padding: 0.5rem 1.25rem;
+  border: 1px solid var(--brown);
+  background: var(--brown);
+  color: var(--white);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.button-line {
+  background: none;
+  color: var(--brown);
+}
+
+.text-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  font-size: 0.8125rem;
+  text-decoration: underline;
+  text-underline-offset: 5px;
+  text-transform: uppercase;
+}
+
+/* Header */
+
+.site-header {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  height: var(--header);
+  padding: 0 var(--edge);
+  background: var(--white);
+}
+
+.site-header.is-clear {
+  background: none;
+  color: var(--white);
+}
+
+.site-header.is-clear :focus-visible {
+  outline-color: var(--white);
+}
+
+.site-header.is-still {
+  position: absolute;
+}
+
+.below-header {
+  min-height: 70vh;
+  padding-top: var(--header);
+}
+
+.menu-button {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin-left: -0.625rem;
+}
+
+.menu-button span {
+  position: relative;
+  width: 1.4375rem;
+  height: 0.9375rem;
+  border-block: 1px solid;
+}
+
+.menu-button span::after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  left: 0;
+  width: 100%;
+  border-top: 1px solid;
+}
+
+.wordmark {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.wordmark img {
+  width: auto;
+  height: 2.125rem;
+}
+
+.is-clear .wordmark img {
+  filter: brightness(0) invert(1);
+}
+
+.header-link {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  margin-left: auto;
+  font-size: 0.8125rem;
+  text-transform: uppercase;
+}
+
+/* Side panels */
+
+.panel {
+  top: 0;
+  bottom: 0;
+  width: min(28.125rem, 100vw);
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  background: var(--white);
+  color: var(--brown);
+  font-weight: 400;
+  text-transform: none;
+}
+
+.panel:not([open]) {
+  display: none;
+}
+
+/* Where the browser has no dialogs, an open panel must still leave the page's flow. */
+.panel[open] {
+  position: fixed;
+  z-index: 20;
+}
+
+.panel-left {
+  left: 0;
+  right: auto;
+}
+
+.panel-right {
+  left: auto;
+  right: 0;
+}
+
+.panel::backdrop {
+  background: rgba(40, 26, 20, 0.5);
+}
+
+.panel-content {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-height: 100%;
+  padding: 0.625rem var(--edge) 2rem;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 2.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.panel-close {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin-right: -0.75rem;
+}
+
+.panel-close span {
+  position: relative;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.panel-close span::before,
+.panel-close span::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 100%;
+  border-top: 1px solid;
+  transform: rotate(45deg);
+}
+
+.panel-close span::after {
+  transform: rotate(-45deg);
+}
+
+.menu-links,
+.menu-contact {
+  display: grid;
+  text-transform: uppercase;
+}
+
+.menu-links {
+  padding-top: 1.5rem;
+  font-size: 1.125rem;
+  font-weight: 500;
+}
+
+.menu-links a,
+.menu-contact a {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.menu-contact {
+  margin-top: auto;
+  border-top: 1px solid var(--line);
+  padding-top: 1rem;
+  font-size: 0.8125rem;
+}
+
+/* Candle cards */
+
+.frame {
+  display: block;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  background: var(--paper);
+}
+
+.frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.frame-whole img {
+  padding: 19%;
+  object-fit: contain;
+}
+
+.card a {
+  display: block;
+}
+
+.card h2,
+.card h3 {
+  margin: 0.625rem 0.125rem 0.125rem;
+  text-transform: uppercase;
+}
+
+.card p {
+  margin: 0 0.125rem;
+  font-weight: 500;
+}
+
+@media (hover: hover) {
+  .card a:hover h2,
+  .card a:hover h3,
+  .header-link:hover,
+  .menu-links a:hover,
+  .menu-contact a:hover,
+  .site-footer a:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  .button:hover {
+    border-color: #5c4033;
+    background: #5c4033;
+  }
+
+  .button-line:hover {
+    background: var(--paper);
+  }
+}
+
+/* A message in place of candles */
+
+.notice {
+  display: grid;
+  justify-items: center;
+  gap: 1rem;
+  padding: 6rem var(--edge);
+  text-align: center;
+}
+
+.notice h1,
+.notice h2 {
+  font-size: 1.375rem;
+  font-weight: 300;
+  text-transform: uppercase;
+}
+
+/* Footer */
+
+.site-footer {
+  background: var(--paper);
+  padding: 3.5rem var(--edge) 6rem;
+}
+
+.footer-main {
+  display: grid;
+  gap: 2.25rem;
+  max-width: 75rem;
+  margin: 0 auto;
+}
+
+.footer-logo {
+  width: 7rem;
+}
+
+.site-footer h2 {
+  margin-bottom: 0.5rem;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.footer-main nav,
+.footer-main div {
+  display: grid;
+  align-content: start;
+}
+
+.footer-main a {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.footer-main p {
+  max-width: 20rem;
+  padding-top: 0.5rem;
+  line-height: 1.5;
+}
+
+.footer-company {
+  max-width: 75rem;
+  margin: 2.5rem auto 0;
+  border-top: 1px solid var(--line);
+  padding-top: 1.25rem;
+  color: var(--soft);
+  font-size: 0.8125rem;
+}
+
+.whatsapp-corner {
+  position: fixed;
+  right: max(var(--edge), env(safe-area-inset-right));
+  bottom: max(var(--edge), env(safe-area-inset-bottom));
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0 0.875rem;
+  background: var(--white);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+}
+
+@media (max-width: 47.99em) {
+  :root {
+    --edge: 1rem;
+    --header: 3.5rem;
+  }
+
+  .header-link {
+    display: none;
+  }
+}
+
+@media (min-width: 48em) {
+  .footer-main {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  .whatsapp-corner {
+    min-height: 2.25rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+
+  .site-header {
+    transition: background-color 0.2s, color 0.2s;
+  }
+
+  .button {
+    transition: background-color 0.2s;
+  }
+
+  .panel[open] {
+    animation: panel-in 0.25s ease-out;
+  }
+
+  .panel[open]::backdrop {
+    animation: veil-in 0.25s ease-out;
+  }
+
+  .panel-left {
+    --from: -100%;
+  }
+
+  .panel-right {
+    --from: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+@keyframes panel-in {
+  from {
+    transform: translateX(var(--from));
+  }
+}
+
+@keyframes veil-in {
+  from {
+    opacity: 0;
+  }
+}
