@@ -35,7 +35,7 @@ Import `test` from `e2e/test.ts` in every browser test. It blocks the Google tag
 | Every pull request, whatever branch it targets | Lint, types, unit and API tests, and the site's build |
 | A push to `main`, before publishing | The same, then the browser tests and the containers. If any of them fails, nothing is published |
 
-The browser tests do not run on a pull request, because they cost more. Run `npm run e2e` before merging, so that a failure does not reach `main`.
+The browser tests and the containers do not run on a pull request, because they cost more. Before merging, run `npm run e2e`, and `docker compose up --build` if a Dockerfile or `compose.yaml` changed, so that a failure does not reach `main`.
 
 ## API
 
