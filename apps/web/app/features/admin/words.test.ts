@@ -1,0 +1,49 @@
+import { expect, test } from "vitest";
+import { ApiError, loginPageFor } from "./api.ts";
+import { describeChange, groupMissing, errorMessage, fieldMessage } from "./words.ts";
+
+test("each change reads as a sentence", () => {
+  const read = (field: string, from: string | number | boolean | null, to: typeof from, size?: string) =>
+    describeChange({ field, from, to, size });
+  expect(read("priceCents", 5000, 5490, "100 g")).toBe("100 g: preço de R$ 50 para R$ 54,90");
+  expect(read("weightG", null, 310, "100 g")).toBe("100 g: peso de vazio para 310 g");
+  expect(read("stock", 0, 12, "150 g")).toBe("150 g: estoque de 0 para 12");
+  expect(read("published", true, false)).toBe("retirado do site");
+  expect(read("sizeRemoved", 5000, null, "100 g")).toBe("tamanho 100 g removido");
+  expect(read("pickup", false, true)).toBe("retirada em Florianópolis ligada");
+  expect(read("legalName", "", "Romantize Ltda")).toBe("razão social de vazio para Romantize Ltda");
+});
+
+test("what is missing is grouped by the page that fills it in, and names each size", () => {
+  const calma = { productId: "1", product: "Calma" };
+  expect(
+    groupMissing([
+      { area: "company", field: "cnpj" },
+      { area: "company", field: "city" },
+      { area: "shipping", field: "originCep" },
+      { area: "product", ...calma, size: "100 g", gaps: ["price", "package"] },
+      { area: "stock", ...calma, size: "100 g", gaps: ["stock"] },
+      { area: "stock", ...calma, size: "170 g", gaps: ["stock"] },
+    ]),
+  ).toEqual([
+    { path: "/admin/empresa", title: "Empresa", missing: "CNPJ, cidade" },
+    { path: "/admin/envio", title: "Envio", missing: "CEP de origem" },
+    { path: "/admin/produtos/1", title: "Calma", missing: "preço, peso e medidas (100 g)" },
+    { path: "/admin/estoque", title: "Estoque", missing: "Calma 100 g, Calma 170 g" },
+  ]);
+});
+
+test("a refused field says how to fix it", () => {
+  expect(fieldMessage("sizes.0.price", "invalid")).toBe("Use um preço como 69,90.");
+  expect(fieldMessage("sizes.1.photo", "required")).toBe("Escolha uma foto.");
+  expect(fieldMessage("name", undefined)).toBeUndefined();
+});
+
+test("each refused session has its page", () => {
+  expect(loginPageFor(new ApiError(401, "signed_out"))).toBe("/admin/entrar");
+  expect(loginPageFor(new ApiError(403, "second_step_required"))).toBe("/admin/entrar");
+  expect(loginPageFor(new ApiError(403, "second_step_setup_required"))).toBe("/admin/duas-etapas");
+  expect(loginPageFor(new ApiError(500, "internal_error"))).toBeNull();
+  expect(errorMessage(new ApiError(429, "unknown"))).toContain("Muitas tentativas");
+  expect(errorMessage(new Error("x"))).toBe("Algo deu errado. Tente de novo.");
+});

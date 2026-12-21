@@ -1,0 +1,165 @@
+import {
+  type FieldProblem,
+  formatPrice,
+  type LogChange,
+  type LogEntry,
+  type Missing,
+  type SizeGap,
+  type StockReason,
+} from "@romantize/core";
+import { ApiError } from "./api.ts";
+
+export const collectionNames = { "natal-2026": "Natal 2026", rituais: "Pequenos Rituais" };
+
+export const reasonNames: Record<StockReason, string> = {
+  production: "Produção nova",
+  sale: "Venda",
+  loss: "Perda ou quebra",
+  count: "Correção da contagem",
+};
+
+export const gapNames: Record<SizeGap, string> = {
+  price: "preço",
+  photo: "foto",
+  package: "peso e medidas",
+  stock: "estoque",
+};
+
+const fieldNames: Record<string, string> = {
+  name: "nome",
+  scent: "fragrância",
+  mood: "momento",
+  label: "nome do tamanho",
+  priceCents: "preço",
+  weightG: "peso",
+  lengthCm: "comprimento",
+  widthCm: "largura",
+  heightCm: "altura",
+  photo: "foto",
+  photoAlt: "descrição da foto",
+  stock: "estoque",
+  legalName: "razão social",
+  cnpj: "CNPJ",
+  cep: "CEP",
+  street: "rua",
+  number: "número",
+  complement: "complemento",
+  district: "bairro",
+  city: "cidade",
+  state: "estado",
+  email: "email",
+  whatsapp: "WhatsApp",
+  originCep: "CEP de origem",
+  preparationDays: "prazo de preparo",
+  pickup: "retirada em Florianópolis",
+};
+
+const units: Record<string, string> = {
+  weightG: " g",
+  lengthCm: " cm",
+  widthCm: " cm",
+  heightCm: " cm",
+  preparationDays: " dias",
+};
+
+/** One sentence for one change, such as `100 g: preço de R$ 50 para R$ 54,90`. */
+export function describeChange({ field, size, from, to }: LogChange) {
+  const about = size ? `${size}: ` : "";
+  if (field === "created") return "produto criado";
+  if (field === "published") return to ? "publicado no site" : "retirado do site";
+  if (field === "sizeAdded") return `tamanho ${size} adicionado`;
+  if (field === "sizeRemoved") return `tamanho ${size} removido`;
+  if (field === "sizeOrder") return `ordem dos tamanhos: ${to}`;
+  if (field === "photo") return `${about}${to ? "foto trocada" : "foto removida"}`;
+  const name = fieldNames[field] ?? field;
+  if (field === "pickup") return `${name} ${to ? "ligada" : "desligada"}`;
+  const text = (value: LogChange["from"]) => {
+    if (value === null || value === "") return "vazio";
+    return field === "priceCents" ? formatPrice(Number(value)) : `${value}${units[field] ?? ""}`;
+  };
+  return `${about}${name} de ${text(from)} para ${text(to)}`;
+}
+
+export function logTitle({ area, subject }: LogEntry) {
+  return { product: subject, stock: subject, company: "Empresa", shipping: "Envio" }[area];
+}
+
+type MissingPage = { path: string; title: string; missing: string };
+
+/** What is missing, one entry for each page of the panel where it is filled in. */
+export function groupMissing(items: Missing[]): MissingPage[] {
+  const pages = new Map<string, { title: string; parts: string[] }>();
+  const add = (path: string, title: string, part: string) => {
+    const page = pages.get(path) ?? { title, parts: [] };
+    page.parts.push(part);
+    pages.set(path, page);
+  };
+  const ofStock = (item: Missing) => item.area === "stock";
+  for (const item of [...items.filter((item) => !ofStock(item)), ...items.filter(ofStock)]) {
+    if ("field" in item) {
+      const name = fieldNames[item.field] ?? item.field;
+      if (item.area === "company") add("/admin/empresa", "Empresa", name);
+      else add("/admin/envio", "Envio", name);
+    } else if (item.area === "stock") add("/admin/estoque", "Estoque", `${item.product} ${item.size}`);
+    else add(`/admin/produtos/${item.productId}`, item.product, `${listGaps(item.gaps)} (${item.size})`);
+  }
+  return [...pages].map(([path, { title, parts }]) => ({ path, title, missing: parts.join(", ") }));
+}
+
+export function listGaps(gaps: SizeGap[]) {
+  return gaps.map((gap) => gapNames[gap]).join(", ");
+}
+
+/** What to write beside a refused field. `field` may be a path, such as `sizes.0.price`. */
+export function fieldMessage(field: string, problem: FieldProblem | undefined) {
+  if (!problem) return undefined;
+  const name = field.split(".").pop() ?? "";
+  if (problem === "required") return name === "photo" ? "Escolha uma foto." : "Preencha este campo.";
+  if (problem === "too_long") return "O texto é longo demais.";
+  if (problem === "duplicate") return "Já existe um tamanho com este nome.";
+  if (problem === "unchanged") return "A quantidade é a mesma de antes.";
+  const invalid: Record<string, string> = {
+    price: "Use um preço como 69,90.",
+    weight: "Use o peso em gramas, só números, até 30000.",
+    length: "Use centímetros inteiros, de 1 a 100.",
+    width: "Use centímetros inteiros, de 1 a 100.",
+    height: "Use centímetros inteiros, de 1 a 100.",
+    quantity: "Use um número inteiro, de 0 a 100000.",
+    cnpj: "Este CNPJ não existe. Confira os números.",
+    cep: "Use um CEP como 88010-000.",
+    originCep: "Use um CEP como 88010-000.",
+    state: "Use a sigla do estado, como SC.",
+    email: "Este email não parece completo.",
+    whatsapp: "Use o DDD e o número, como 48 93618-2576.",
+    preparationDays: "Use dias inteiros, de 0 a 60.",
+    password: "Use pelo menos 8 caracteres.",
+  };
+  return invalid[name] ?? "Confira este campo.";
+}
+
+/** What to say when something other than a field went wrong. */
+export function errorMessage(error: unknown) {
+  const code = error instanceof ApiError ? error.code : "unknown";
+  const messages: Record<string, string> = {
+    offline: "Sem resposta. Confira a internet e tente de novo.",
+    invalid: "Confira os campos marcados.",
+    changed_elsewhere: "Outra pessoa mudou isto depois que você abriu a página. Nada foi salvo.",
+    not_found: "Isto não existe mais.",
+    not_an_image: "Este arquivo não é uma foto JPEG, PNG ou WebP.",
+    too_large: "A foto é grande demais. O limite é 15 MB e 50 megapixels.",
+    panel_not_configured: "O painel ainda não foi configurado neste endereço.",
+    invite_expired: "Este convite não vale mais. Peça um novo.",
+    INVALID_EMAIL_OR_PASSWORD: "Email ou senha incorretos.",
+    INVALID_PASSWORD: "Senha incorreta.",
+    INVALID_CODE: "Código incorreto. Confira o aplicativo e tente o código mais novo.",
+    INVALID_BACKUP_CODE: "Este código de recuperação não existe ou já foi usado.",
+    TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE: "Muitas tentativas. Volte e digite a senha de novo.",
+    INVALID_TWO_FACTOR_COOKIE: "O tempo para digitar o código acabou. Volte e digite a senha de novo.",
+    ACCOUNT_TEMPORARILY_LOCKED: "Muitas tentativas. Espere alguns minutos antes de tentar de novo.",
+    TOTP_ALREADY_ENABLED: "As duas etapas já estão prontas. Entre com a senha e o código.",
+  };
+  if (error instanceof ApiError && error.status === 429 && !messages[code]) {
+    return "Muitas tentativas. Espere um pouco antes de tentar de novo.";
+  }
+  return messages[code] ?? "Algo deu errado. Tente de novo.";
+}

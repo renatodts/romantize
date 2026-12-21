@@ -25,6 +25,8 @@ startTransition(() => {
   let restored = false;
   function restorePage(error: unknown) {
     console.error(error);
+    // The panel is empty until React runs, so there is no page to go back to.
+    if (location.pathname.startsWith("/admin")) return;
     if (restored) return;
     restored = true;
     // React is still finishing the render that failed.

@@ -494,6 +494,17 @@ p {
   width: min(100%, 16rem);
 }
 
+.natal .sizes button {
+  border-color: rgba(228, 201, 164, 0.5);
+  color: var(--creme);
+}
+
+.natal .sizes button[aria-pressed="true"] {
+  border-color: var(--creme);
+  background: var(--creme);
+  color: var(--marrom);
+}
+
 .natal .price {
   font-family: var(--fonte-titulo);
   font-size: 2.15rem;
@@ -709,6 +720,16 @@ p {
 
 .footer-inner a:hover {
   color: var(--terracota);
+}
+
+.footer-company {
+  padding-top: 0.6rem;
+  color: var(--suave);
+  font-size: 0.85rem;
+}
+
+.footer-company a {
+  text-decoration: none;
 }
 
 :focus-visible {

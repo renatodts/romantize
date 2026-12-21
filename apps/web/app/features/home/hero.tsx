@@ -1,7 +1,12 @@
 import { generalQuestion } from "../../components/whatsapp";
 import { WhatsappButton } from "../../components/whatsapp-button";
 
-export function Hero() {
+interface HeroProps {
+  /** The first shelf the page really has. */
+  shelf?: { href: string; label: string };
+}
+
+export function Hero({ shelf }: HeroProps) {
   return (
     <section className="hero" aria-labelledby="hero-titulo">
       <div className="hero-media" aria-hidden="true">
@@ -29,9 +34,11 @@ export function Hero() {
         </p>
         <div className="actions">
           <WhatsappButton message={generalQuestion}>Falar no WhatsApp</WhatsappButton>
-          <a className="text-link" href="#rituais">
-            Ver os rituais
-          </a>
+          {shelf && (
+            <a className="text-link" href={shelf.href}>
+              {shelf.label}
+            </a>
+          )}
         </div>
       </div>
     </section>

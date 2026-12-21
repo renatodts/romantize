@@ -1,0 +1,19 @@
+/** `R$ 70`, `R$ 69,90`, `R$ 1.250`: cents appear only when there are any. */
+export function formatPrice(cents: number) {
+  const reais = String(Math.trunc(cents / 100)).replace(/\B(?=(\d{3})+$)/g, ".");
+  const rest = cents % 100;
+  return rest ? `R$ ${reais},${String(rest).padStart(2, "0")}` : `R$ ${reais}`;
+}
+
+/** `5548936182576` as `+55 48 93618-2576`. Any other shape keeps only the plus sign. */
+export function formatWhatsapp(digits: string) {
+  return digits.replace(/^(55)(\d{2})(\d{4,5})(\d{4})$/, "$1 $2 $3-$4").replace(/^/, "+");
+}
+
+export function formatCnpj(cnpj: string) {
+  return cnpj.replace(/^(.{2})(.{3})(.{3})(.{4})(.{2})$/, "$1.$2.$3/$4-$5");
+}
+
+export function formatCep(cep: string) {
+  return cep.replace(/^(\d{5})(\d{3})$/, "$1-$2");
+}
