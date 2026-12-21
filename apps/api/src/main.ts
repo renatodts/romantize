@@ -1,6 +1,7 @@
 import { serve } from "@hono/node-server";
 import { Pool } from "pg";
 import { createApi } from "./app.ts";
+import { migrate } from "./migrate.ts";
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -10,8 +11,17 @@ const pool = new Pool({
 // A dropped idle connection must not stop the process.
 pool.on("error", (error) => console.error("database connection lost", error.name));
 
+if (process.env.DATABASE_URL) {
+  const connection = await pool.connect();
+  try {
+    for (const name of await migrate(connection)) console.log(`migration applied: ${name}`);
+  } finally {
+    connection.release();
+  }
+}
+
 const port = Number(process.env.PORT ?? 3001);
-const server = serve({ fetch: createApi(pool).fetch, port }, () => {
+const server = serve({ fetch: createApi(pool, process.env.VERSION).fetch, port }, () => {
   console.log(`api listening on ${port}`);
 });
 

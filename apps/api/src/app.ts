@@ -18,10 +18,10 @@ const placeholders: [method: string, path: string][] = [
 
 const failure = (code: string) => ({ error: { code } });
 
-export function createApi(database: Database) {
+export function createApi(database: Database, version = "dev") {
   const api = new Hono().basePath("/api");
 
-  api.get("/health", (c) => c.json({ status: "ok" }));
+  api.get("/health", (c) => c.json({ status: "ok", version }));
 
   api.post("/natal-contact", async (c) => {
     let payload: unknown;

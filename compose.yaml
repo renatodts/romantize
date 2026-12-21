@@ -29,9 +29,6 @@ services:
     image: postgres:17-alpine
     environment:
       POSTGRES_PASSWORD: local
-    volumes:
-      # A new database runs these files once, in order.
-      - ./apps/api/migrations:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: pg_isready -U postgres -h 127.0.0.1
       interval: 2s
