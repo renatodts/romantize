@@ -3,7 +3,7 @@
 **Approved**: 2026-12-21 - user: "Aprovar e começar" (option tapped on the decision card that presented this plan)
 **Settled mid-build:** Renato, 2026-12-21: "Quero que você assuma esse projeto como a minha software factory. Só me chame quando precisar resolver questões que você não pode ser proativo por motivos importantes."
 **Review:** sent at 1ca4b6d
-**Fix pass:**
+**Fix pass:** done - a page that React fails on goes back to the HTML the server sent (`apps/web/app/entry.client.tsx`), and `Array.prototype.at` is no longer needed; both probes are tests in `e2e/resilience.spec.ts`
 **Break the plan:** round 1 - critical: 2, high: 5 - a script error on an old browser replaced the reading with an error page (criterion 5 widened); the Coolify test address had been left out (now a listed difference); old Safari lost the phone layout to rewritten media queries (criterion 20); image cache in the container (criterion 21); dialog look never compared (criterion 2); Netlify database package not protected (moot: Renato had Netlify disconnected, criterion 16); tests counted as real QR visits (criterion 22)
 
 ## Problem

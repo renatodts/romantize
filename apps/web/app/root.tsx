@@ -21,7 +21,8 @@ export function Layout({ children }: { children: ReactNode }) {
 
 /** A route names its body element with `export const handle = { bodyId }`. */
 function useBodyId() {
-  const handle = useMatches().at(-1)?.handle as { bodyId?: string } | undefined;
+  const matches = useMatches();
+  const handle = matches[matches.length - 1]?.handle as { bodyId?: string } | undefined;
   return handle?.bodyId;
 }
 
