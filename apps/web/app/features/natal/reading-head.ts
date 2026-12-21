@@ -1,5 +1,6 @@
 import type { LinkDescriptor, MetaDescriptor } from "react-router";
 import { fontLinks } from "../../components/fonts";
+import contactStyles from "./contact-dialog.css?url";
 import { type Reading, readingAsset, readingPath } from "./reading";
 import readingStyles from "./reading.css?url";
 
@@ -28,5 +29,6 @@ export function readingLinks({ slug }: Reading, candleStyles: string): LinkDescr
     ...fontLinks("Cormorant+Garamond:ital,wght@0,500;1,500", "Jost:wght@400;500"),
     { rel: "stylesheet", href: readingStyles },
     { rel: "stylesheet", href: candleStyles },
+    { rel: "stylesheet", href: contactStyles },
   ];
 }

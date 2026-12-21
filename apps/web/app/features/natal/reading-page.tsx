@@ -1,5 +1,7 @@
 import { Logo } from "../../components/logo";
+import { SilentBoundary } from "../../components/silent-boundary";
 import { SkipLink } from "../../components/skip-link";
+import { ContactDialog } from "./contact-dialog";
 import { Divider } from "./divider";
 import { Meditation } from "./meditation";
 import { MotifField } from "./motif-field";
@@ -51,6 +53,10 @@ export function ReadingPage({ reading }: { reading: Reading }) {
         <p className="brand">Romantize</p>
         <p className="edition">{edition}</p>
       </footer>
+
+      <SilentBoundary>
+        <ContactDialog slug={slug} />
+      </SilentBoundary>
     </>
   );
 }
