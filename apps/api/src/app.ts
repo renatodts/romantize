@@ -1,10 +1,11 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { adminRoutes } from "./admin/routes.ts";
 import { readCatalog, readPhoto } from "./catalog.ts";
 import { type Database, insertNatalContact } from "./database.ts";
 import { failure } from "./failure.ts";
 import { parseNatalContact } from "./natal-contact.ts";
-import { loginRoutes, onlyAt, onlyStaff, type Staff, type StaffEnv } from "./staff/routes.ts";
+import { loginRoutes, onlyAt, type Staff } from "./staff/routes.ts";
 
 /** Store routes that exist only as an address. They read and write nothing. */
 const placeholders: [method: string, path: string][] = [
@@ -74,14 +75,7 @@ export function createApi(database: Database, { version = "dev", staff = null }:
     for (const path of panelPaths) api.use(path, onlyAt(staff.siteUrl));
     for (const path of ["/auth/*", "/staff-invite"]) api.use(path, bodyLimit({ maxSize: 10_000 }));
     api.route("/", loginRoutes(staff, database));
-
-    const admin = new Hono<StaffEnv>();
-    admin.use(onlyStaff(staff));
-    admin.get("/me", (c) => {
-      const { name, email } = c.get("staff");
-      return c.json({ name, email });
-    });
-    api.route("/admin", admin);
+    api.route("/admin", adminRoutes(database, staff));
   } else {
     for (const path of panelPaths) api.all(path, (c) => c.json(failure("panel_not_configured"), 503));
   }
