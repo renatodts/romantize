@@ -155,7 +155,7 @@ The dialog behaves as it does today.
 20. WHEN Renato opens the test address on Coolify THEN the four pages and the contact dialog SHALL work there, saving to a test database, with search engines told not to index it - waits for the access only he can grant, and for the server disk to be below 80%
 21. The built CSS SHALL keep every `max-width` and `min-width` query of the source stylesheets
 22. The site container SHALL answer `/assets/*` with a one-day cache, `/static/*` with one year, pages with revalidation, and `nosniff` and `Referrer-Policy` on all of them
-23. BEFORE production changes, a contact sent on the Netlify preview SHALL return `stored: true`
+23. WHEN the Netlify preview is checked, before production changes, THEN a contact sent on the Netlify preview SHALL return `stored: true`
 24. The automated tests SHALL make no request to `googletagmanager.com`
 
 ## Out of scope
