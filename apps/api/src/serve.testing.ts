@@ -5,18 +5,41 @@ import { createApi } from "./app.ts";
 import { createTestDatabase } from "./pglite.testing.ts";
 import { createAuth } from "./staff/auth.ts";
 import { inviteStaff } from "./staff/invites.ts";
+import { simulatedCarriers } from "./store/carriers.ts";
+import { simulatedGateway } from "./store/gateways.ts";
+import type { Store } from "./store/store.ts";
+import { fillStore } from "./store/store.testing.ts";
 
 // The API on a new in-memory database, for the browser tests. With SITE, it also stands in front of
-// the site, as the server's proxy does, so the panel works at one address.
-const { PORT, SITE } = process.env;
+// the site, as the server's proxy does, so the panel works at one address. With STORE, it sells, with
+// the same simulations that the test address uses before it has the services' accounts.
+const { PORT, SITE, STORE } = process.env;
 const { database, pool } = await createTestDatabase();
 const siteUrl = `http://localhost:${PORT}`;
 const auth = createAuth(pool as never, { siteUrl, secret: "k3Jd9".repeat(8) });
-const api = createApi(database, { staff: { auth, siteUrl } });
+const store: Store = {
+  database,
+  siteUrl,
+  test: true,
+  findAddress: async (cep) =>
+    cep === "01310100" ? { street: "Avenida Paulista", district: "Bela Vista", city: "São Paulo", state: "SP" } : null,
+  quoteShipping: simulatedCarriers,
+  gateway: async () => simulatedGateway,
+  sendEmail: null,
+  webhookSecret: null,
+};
+if (STORE) await fillStore(database, 50);
+const api = createApi(database, { staff: { auth, siteUrl }, store: STORE ? store : null });
 
 const app = new Hono();
 // What the staff command does, for a test to begin with.
 app.post("/testing/invite/:email", async (c) => c.text(await inviteStaff(database, siteUrl, c.req.param("email"))));
+app.post("/testing/sell-out/:slug", async (c) => {
+  await database.query("UPDATE product_sizes SET stock = 0 FROM products WHERE products.id = product_id AND slug = $1", [
+    c.req.param("slug"),
+  ]);
+  return c.body(null, 204);
+});
 app.all("/api/*", (c) => api.fetch(c.req.raw));
 
 const handle = getRequestListener(app.fetch);

@@ -20,6 +20,8 @@ Write code, identifiers, comments, and docs in English. Write visitor-facing cop
 | `/velas`, `/colecoes/<slug>` | `features/listing` | The candles, with views, filters and order, all kept in the address: `listing.ts` |
 | `/velas/<slug>` | `features/candle` | One candle: `candle.ts`, and the side panels' copy in `candle-details.tsx` |
 | `/busca?q=` | `features/search` | What a search finds: `search.ts` |
+| `/checkout?item=<size id>` | `features/store` | The purchase of one candle: `checkout.ts` has its rules. See [Development](development.md#the-store) |
+| `/pedidos/<number>#<key>` | `features/store` | One order, its Pix and its payment |
 | `/nossa-historia` | `features/brand` | The brand |
 | `/como-acender`, `/ajuda`, `/envio-e-trocas`, `/privacidade`, `/termos` | `features/help` | Help and policies |
 | `/natal-2026/belem/` | `features/natal` | `candles/belem.tsx`, colors in `candles/belem.css` |
@@ -48,6 +50,8 @@ The `/natal-2026/` addresses are printed as QR codes on the packaging and on the
 ## Cookies
 
 `components/google-tag.tsx` is the only code that adds the Google tag. On the site it waits for "Aceitar" in the notice (`features/site/cookie-notice.tsx`); the answer stays in the browser as `localStorage["romantize-cookies"]`, `yes` or `no`. The readings ask nothing and load it, unless the visitor refused. A new measuring tool must follow the same answer.
+
+The purchase pages never load it, whatever the visitor answered. A new page with a customer's data goes into the same rule, in `root.tsx`.
 
 While the notice is open, its height is in the CSS variable `--notice`. Anything fixed to the bottom of the screen must rise by it.
 

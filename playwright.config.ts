@@ -29,5 +29,8 @@ export default defineConfig({
     // The panel's own site and database, at one address: e2e/panel.spec.ts.
     api(4177, { SITE: "http://localhost:4178" }),
     site(4178, { API_URL: "http://localhost:4177", SITE_URL: "http://localhost:4177" }),
+    // The store selling, with its own site and database, at one address: e2e/store.spec.ts.
+    api(4179, { SITE: "http://localhost:4180", STORE: "1" }),
+    site(4180, { API_URL: "http://localhost:4179", SITE_URL: "http://localhost:4179", SITE_ENV: "test" }),
   ],
 });

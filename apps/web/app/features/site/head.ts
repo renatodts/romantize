@@ -12,9 +12,11 @@ interface PageHead {
   path: string;
   image?: string;
   data?: Record<string, unknown>;
+  /** Keeps the page out of searches. */
+  hidden?: boolean;
 }
 
-export function siteMeta({ origin = site, title, description, path, image, data }: PageHead): MetaDescriptor[] {
+export function siteMeta({ origin = site, title, description, path, image, data, hidden }: PageHead): MetaDescriptor[] {
   const photo = new URL(image ?? "/assets/hero.jpg", origin).href;
   return [
     { name: "viewport", content: "width=device-width, initial-scale=1.0, viewport-fit=cover" },
@@ -29,6 +31,7 @@ export function siteMeta({ origin = site, title, description, path, image, data 
     { property: "og:image", content: photo },
     { name: "twitter:card", content: "summary_large_image" },
     { tagName: "link", rel: "canonical", href: site + path },
+    ...(hidden ? [{ name: "robots", content: "noindex" }] : []),
     ...(data ? [{ "script:ld+json": { "@context": "https://schema.org", ...data } }] : []),
   ];
 }

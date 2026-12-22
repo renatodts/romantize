@@ -7,10 +7,23 @@ export function TermsPage({ site }: { site: SiteCatalog }) {
       <h2>O site</h2>
       <p>Este site apresenta as velas da Romantize, com aromas, tamanhos e preços.</p>
       <h2>Pedidos</h2>
-      <p>
-        Os pedidos são feitos pelo WhatsApp. Na conversa confirmamos se a vela está disponível, o frete, o prazo e o
-        pagamento. O site ainda não recebe pagamentos.
-      </p>
+      {site.store?.selling ? (
+        <>
+          <p>
+            Você pode comprar pelo site ou pelo WhatsApp. No site, o preço, o frete e o prazo aparecem antes de você
+            pagar, e o pagamento é por Pix.
+          </p>
+          <p>
+            A vela fica reservada enquanto o código do Pix vale. Se o tempo acabar sem o pagamento, o pedido é encerrado e
+            nada é cobrado.
+          </p>
+        </>
+      ) : (
+        <p>
+          Os pedidos são feitos pelo WhatsApp. Na conversa confirmamos se a vela está disponível, o frete, o prazo e o
+          pagamento. O site ainda não recebe pagamentos.
+        </p>
+      )}
       <p>
         Veja também <a href="/envio-e-trocas">Envio e trocas</a>.
       </p>

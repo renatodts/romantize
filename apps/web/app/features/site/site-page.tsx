@@ -14,11 +14,16 @@ interface SitePageProps {
   question?: string;
   /** The page has its own order button, which takes the corner's place on a phone. */
   hasOrder?: boolean;
+  /**
+   * A step of a purchase. Nothing is measured there, so the cookie question is left for another page, and
+   * the corner button would cover the fields on a phone: these pages have their own link to WhatsApp.
+   */
+  isPurchase?: boolean;
   children: ReactNode;
 }
 
 /** The header, menu, footer and WhatsApp button around every page of the site. */
-export function SitePage({ site, overPhoto = false, question = generalQuestion, hasOrder, children }: SitePageProps) {
+export function SitePage({ site, overPhoto = false, question = generalQuestion, hasOrder, isPurchase, children }: SitePageProps) {
   return (
     <WhatsappNumber value={site.store?.whatsapp ?? null}>
       <SkipLink to="content" />
@@ -27,10 +32,14 @@ export function SitePage({ site, overPhoto = false, question = generalQuestion, 
         {children}
       </main>
       <SiteFooter site={site} />
-      <WhatsappButton className={hasOrder ? "whatsapp-corner has-order" : "whatsapp-corner"} message={question}>
-        WhatsApp
-      </WhatsappButton>
-      <CookieNotice />
+      {!isPurchase && (
+        <>
+          <WhatsappButton className={hasOrder ? "whatsapp-corner has-order" : "whatsapp-corner"} message={question}>
+            WhatsApp
+          </WhatsappButton>
+          <CookieNotice />
+        </>
+      )}
     </WhatsappNumber>
   );
 }

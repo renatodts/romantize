@@ -7,6 +7,8 @@ export default [
   route("velas/:slug", "routes/candle.tsx"),
   route("colecoes/:slug", "routes/collection.tsx"),
   route("busca", "routes/search.tsx"),
+  route("checkout", "routes/checkout.tsx"),
+  route("pedidos/:number", "routes/order.tsx"),
   route("nossa-historia", "routes/story.tsx"),
   route("como-acender", "routes/lighting.tsx"),
   route("ajuda", "routes/help.tsx"),

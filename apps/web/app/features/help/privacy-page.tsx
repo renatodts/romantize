@@ -15,6 +15,25 @@ export function PrivacyPage({ site }: { site: SiteCatalog }) {
         responder e cuidar do seu pedido. O WhatsApp e o Instagram têm as próprias políticas de privacidade.
       </p>
 
+      {site.store?.selling && (
+        <>
+          <h2>Quando você compra no site</h2>
+          <p>
+            Pedimos nome, email, WhatsApp, CPF e endereço. Guardamos esses dados com o seu pedido, para cobrar, emitir a
+            nota fiscal, entregar e atender você.
+          </p>
+          <p>
+            Outras empresas recebem só o que precisam para fazer a parte delas: o ViaCEP e o Melhor Envio recebem o CEP,
+            para achar o endereço e calcular o frete. O Mercado Pago recebe o valor e o número do pedido, para gerar o
+            Pix. O Resend recebe o seu email e a mensagem sobre o pedido, para entregar a confirmação.
+          </p>
+          <p>
+            O endereço da página do pedido tem uma chave que só você recebe. Quem tiver o link completo vê o pedido, então
+            não o compartilhe. Nessas páginas não medimos visitas.
+          </p>
+        </>
+      )}
+
       <h2>Nas páginas de Natal</h2>
       <p>
         As páginas abertas pelo QR Code das velas de Natal convidam você a deixar nome, e-mail e WhatsApp. É opcional.
