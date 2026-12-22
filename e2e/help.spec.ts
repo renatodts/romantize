@@ -78,3 +78,17 @@ test("a link and the keyboard stop below the header", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Aceitar" })).toBeFocused();
   await expect.poll(() => top("Aceitar")).toBeGreaterThanOrEqual(56);
 });
+
+test("the policy pages say what the law asks, and mark what is not settled", async ({ page }) => {
+  await page.goto("/privacidade");
+  for (const name of ["Quem responde pelos dados", "Por que podemos usar os seus dados", "Com quem os dados ficam", "Por quanto tempo guardamos", "Seus direitos"]) {
+    await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+  }
+  await expect(page.getByText(/^Ainda em definição: por quanto tempo/)).toBeVisible();
+  await page.goto("/termos");
+  for (const name of ["Quem vende", "Pedidos", "Entrega", "Se a vela tiver um defeito", "Mudanças e lei"]) {
+    await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+  }
+  await page.goto("/envio-e-trocas");
+  await expect(page.getByText(/^Ainda em definição: quem paga o frete da volta/)).toBeVisible();
+});

@@ -18,7 +18,7 @@ Do not move `romantize.com`, set `STORE_MODE=live` or buy anything without his e
 3. **Owner**: paste in the API the variables in the table "The store" in [development.md](development.md), with the production values. Leave `STORE_MODE` out.
 4. A new `AUTH_SECRET` does not open the second step kept with the old one, so take each person out and invite them again: `node apps/api/src/staff.main.ts remove <email>`, then `invite <email>`. The link opens at `romantize.com`, so it only works after step 3.3.
 5. `node apps/api/src/forget-test-orders.main.ts` says how many test orders came along. With `--erase`, it erases them. Restart the API.
-6. Schedule a daily backup of the production database, make one, and see it succeed. **Owner**: a storage account outside the server, to send the copies to. A backup on the same server is lost with it. The opening waits for both.
+6. Schedule a daily backup of the production database, kept for 14 days as `/privacidade` says, make one, and see it succeed. **Owner**: a storage account outside the server, to send the copies to. A backup on the same server is lost with it. The opening waits for both.
 7. Monitor `https://romantize.com/api/health` from outside, with a warning to the owner.
 
 ## 3. Moving the domain

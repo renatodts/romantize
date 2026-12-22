@@ -4,8 +4,14 @@ import { Company, PolicyPage } from "./policy-page";
 export function TermsPage({ site }: { site: SiteCatalog }) {
   return (
     <PolicyPage site={site} title="Termos">
-      <h2>O site</h2>
-      <p>Este site apresenta as velas da Romantize, com aromas, tamanhos e preços.</p>
+      <p>Estes termos valem para quem visita o site e para quem compra nele.</p>
+      <h2>Quem vende</h2>
+      <Company store={site.store} />
+      <h2>As velas</h2>
+      <p>
+        Cada vela é feita à mão. Por isso, a cor, a superfície da cera e o rótulo podem variar um pouco de uma para outra
+        e em relação às fotos. O aroma, o tamanho e o preço são os que estão na página de cada vela.
+      </p>
       <h2>Pedidos</h2>
       {site.store?.selling ? (
         <>
@@ -15,6 +21,11 @@ export function TermsPage({ site }: { site: SiteCatalog }) {
             {site.store.cards &&
               " ou com cartão, de uma vez ou parcelado. Os juros do parcelamento, quando houver, são de quem compra e aparecem no total antes de você pagar"}
             .
+          </p>
+          <p>
+            Os preços são em reais e valem os do momento do pedido, mesmo que mudem depois. Confira os seus dados antes de
+            pagar. A compra fica fechada quando o pagamento é aprovado, e a confirmação chega no seu email, com um link
+            para a página do pedido.
           </p>
           <p>
             Pôr uma vela na sacola não a reserva. Ela fica reservada quando você faz o pedido, por uma hora. Se o tempo
@@ -33,8 +44,19 @@ export function TermsPage({ site }: { site: SiteCatalog }) {
           pagamento. O site ainda não recebe pagamentos.
         </p>
       )}
+      <p>Para comprar, é preciso ter 18 anos ou estar com o seu responsável.</p>
+      <h2>Entrega</h2>
       <p>
-        Veja também <a href="/envio-e-trocas">Envio e trocas</a>.
+        O prazo é o informado no pedido, em dias úteis, contado do pagamento. Se ele não for cumprido, você pode escolher
+        entre continuar esperando a entrega, receber um produto equivalente ou cancelar e ter de volta o que pagou. É o
+        que garante o artigo 35 do Código de Defesa do Consumidor. Veja também{" "}
+        <a href="/envio-e-trocas">Envio e trocas</a>.
+      </p>
+      <h2>Se a vela tiver um defeito</h2>
+      <p>
+        Fale com a gente em até 30 dias depois de receber ou, se o defeito só aparecer com o uso, em até 30 dias depois
+        de ele aparecer. Se não resolvermos em 30 dias, você escolhe: outra vela igual, o dinheiro de volta ou ficar com ela e receber de volta uma parte do preço. São os
+        prazos dos artigos 18 e 26 do Código de Defesa do Consumidor.
       </p>
       {site.store?.accounts && (
         <>
@@ -56,8 +78,11 @@ export function TermsPage({ site }: { site: SiteCatalog }) {
         Nada aqui diminui os direitos que a lei brasileira dá a quem compra. Sobre os seus dados, leia{" "}
         <a href="/privacidade">Privacidade</a>.
       </p>
-      <h2>Quem somos</h2>
-      <Company store={site.store} />
+      <h2>Mudanças e lei</h2>
+      <p>
+        Podemos mudar estes termos, e para cada compra valem os do dia em que ela foi feita. Vale a lei brasileira. Fale com a gente
+        primeiro, que quase tudo se resolve na conversa. Se for preciso ir à Justiça, você pode usar a da cidade onde mora.
+      </p>
     </PolicyPage>
   );
 }

@@ -389,7 +389,7 @@ test("the help pages tell how the store works", async ({ page }) => {
   await page.goto("/termos");
   await expect(page.getByText("por Pix ou com cartão")).toBeVisible();
   await page.goto("/privacidade");
-  await expect(page.getByText("Os dados do cartão são digitados em um formulário do Mercado Pago")).toBeVisible();
+  await expect(page.getByText("os dados dele são digitados em um formulário do Mercado Pago")).toBeVisible();
 });
 
 for (const width of [390, 1280]) {
