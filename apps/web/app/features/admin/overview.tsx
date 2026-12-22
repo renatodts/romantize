@@ -1,13 +1,28 @@
 import type { Overview } from "@romantize/core";
-import { CircleCheck } from "lucide-react";
+import { CircleCheck, ReceiptText } from "lucide-react";
 import { Link } from "react-router";
 import { formatDate, Page } from "./page";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./ui/card";
 import { describeChange, groupMissing, logTitle } from "./words";
 
-export function OverviewPage({ missing, changes }: Overview) {
+export function OverviewPage({ missing, changes, orders }: Overview) {
   return (
     <Page title="Início" description="O que falta para a loja vender pelo site, e o que a equipe mudou.">
+      <Link
+        to="/admin/pedidos"
+        className="group flex items-center gap-3 rounded-xl border bg-card p-4 text-sm shadow-xs"
+      >
+        <ReceiptText className="size-5 shrink-0" />
+        <span className="underline-offset-4 group-hover:underline">
+          {orders === 0 ? (
+            "Nenhum pedido espera por vocês."
+          ) : (
+            <strong className="font-medium">
+              {orders === 1 ? "1 pedido espera por vocês" : `${orders} pedidos esperam por vocês`}
+            </strong>
+          )}
+        </span>
+      </Link>
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>

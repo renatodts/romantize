@@ -1,4 +1,4 @@
-import { type Cards, formatPrice, type Order, orderQuestion, paidWith, readyIn, refundTime, workingDays } from "@romantize/core";
+import { type Cards, formatPrice, type Order, type OrderStage, orderQuestion, paidWith, readyIn, refundTime, workingDays } from "@romantize/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { renderSVG } from "uqr";
 import { ApiError, api } from "../../components/api";
@@ -97,10 +97,22 @@ export function OrderPage({ site, number }: { site: SiteCatalog; number: string 
 
 const titles = {
   awaiting_payment: "Falta só o pagamento",
-  paid: "Pagamento confirmado",
   expired: "O tempo para pagar acabou",
   canceled: "Pedido cancelado",
 };
+
+const stageTitles: Record<OrderStage, string> = {
+  paid: "Pagamento confirmado",
+  preparing: "Em preparo",
+  sent: "Pedido enviado",
+  undelivered: "A entrega não foi concluída",
+  delivered: "Pedido entregue",
+};
+
+function titleOf({ status, stage, pickup }: Order) {
+  if (status !== "paid") return titles[status];
+  return pickup && stage === "delivered" ? "Pedido retirado" : stageTitles[stage ?? "paid"];
+}
 
 interface OrderViewProps {
   order: Order;
@@ -117,7 +129,7 @@ function OrderView({ order, question, hasAccounts, ...paying }: OrderViewProps) 
     <div className="order">
       <header>
         <p>Pedido {order.number}</p>
-        <h1 aria-live="polite">{isChecking(order) ? "Confirmando o pagamento" : titles[order.status]}</h1>
+        <h1 aria-live="polite">{isChecking(order) ? "Confirmando o pagamento" : titleOf(order)}</h1>
       </header>
       {order.test && <TestNotice />}
       <div className="order-parts">
@@ -125,19 +137,9 @@ function OrderView({ order, question, hasAccounts, ...paying }: OrderViewProps) 
           {order.status === "awaiting_payment" && <Payment order={order} {...paying} />}
           {order.status === "paid" && (
             <>
-              <p>Obrigado, {order.name.split(" ")[0]}! Recebemos o seu pagamento e vamos preparar o seu pedido.</p>
-              {order.pickup ? (
-                <p>
-                  Seu pedido fica {readyIn(order.shipping.days)}. Fale com a gente no WhatsApp para combinar o lugar e o
-                  horário da retirada.
-                </p>
-              ) : (
-                <p>
-                  A entrega leva até {workingDays(order.shipping.days)}, por {order.shipping.name}.
-                </p>
-              )}
+              <Progress order={order} />
               <p>Você pagou com {paidWith(order)}.</p>
-              <EmailNote order={order} />
+              {order.stage === "paid" && <EmailNote order={order} />}
             </>
           )}
           {order.status === "expired" && (
@@ -197,6 +199,58 @@ function OrderView({ order, question, hasAccounts, ...paying }: OrderViewProps) 
         </section>
       </div>
     </div>
+  );
+}
+
+/** Where a paid order is, and what comes next. */
+function Progress({ order }: { order: Order }) {
+  const { stage, pickup, tracking, shipping } = order;
+  const name = order.name.split(" ")[0];
+  if (stage === "delivered") {
+    return <p>{pickup ? "Você já retirou as suas velas." : "A entrega foi concluída."} Obrigado, {name}!</p>;
+  }
+  if (stage === "undelivered") {
+    return <p>A transportadora não conseguiu entregar. Fale com a gente no WhatsApp para combinar a nova entrega.</p>;
+  }
+  if (stage === "sent") {
+    return (
+      <>
+        <p>
+          Suas velas estão a caminho, por {tracking?.carrier ?? shipping.name}.{" "}
+          {tracking?.code ? (
+            <>
+              Código de rastreio: <strong className="tracking">{tracking.code}</strong>
+            </>
+          ) : (
+            "O código de rastreio aparece aqui quando a transportadora informar."
+          )}
+        </p>
+        {tracking?.url && (
+          <a className="button" href={tracking.url} target="_blank" rel="noreferrer">
+            Rastrear a entrega
+          </a>
+        )}
+      </>
+    );
+  }
+  return (
+    <>
+      <p>
+        {stage === "preparing"
+          ? `Estamos preparando as suas velas, ${name}.`
+          : `Obrigado, ${name}! Recebemos o seu pagamento e vamos preparar o seu pedido.`}
+      </p>
+      {pickup ? (
+        <p>
+          Seu pedido fica {readyIn(shipping.days)}. Fale com a gente no WhatsApp para combinar o lugar e o horário da
+          retirada.
+        </p>
+      ) : (
+        <p>
+          A entrega leva até {workingDays(shipping.days)}, por {shipping.name}.
+        </p>
+      )}
+    </>
   );
 }
 

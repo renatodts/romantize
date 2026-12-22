@@ -14,6 +14,13 @@ export type StoreProblem =
   | "too_many_cards"
   | "not_cancelable"
   | "signed_out"
+  | "not_withdrawable"
+  | "not_now"
+  | "changed_elsewhere"
+  | "refund_over"
+  | "no_label"
+  | "other_origin"
+  | "label_refused"
   | "unavailable";
 
 /** Why something was not done. Inside a transaction, it also undoes it. */

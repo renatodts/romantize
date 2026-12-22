@@ -9,6 +9,7 @@ type FieldSpec = [name: keyof CompanyForm, label: string, hint?: string, classNa
 const identity: FieldSpec[] = [
   ["legalName", "Razão social"],
   ["cnpj", "CNPJ"],
+  ["stateRegister", "Inscrição estadual (opcional)", "Vai na etiqueta dos pedidos com nota. Deixe vazio se a empresa não tem."],
   ["email", "Email de contato"],
   ["whatsapp", "WhatsApp", "Todos os botões da página inicial usam este número."],
 ];

@@ -12,6 +12,8 @@ import {
   saveCollection,
 } from "./collections.ts";
 import type { Outcome } from "./outcome.ts";
+import type { Store } from "../store/store.ts";
+import { teamOrderRoutes } from "../store/team-routes.ts";
 import { readOverview } from "./overview.ts";
 import { longestSide, maxPhotoBytes, storePhoto } from "./photo.ts";
 import { createProduct, listProducts, readProduct, saveProduct } from "./products.ts";
@@ -21,7 +23,7 @@ import { countStock, readMovements } from "./stock.ts";
 const sizeId = ":sizeId{[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}}";
 
 /** Everything under `/api/admin`. The guard comes first, so no route can be reached around it. */
-export function adminRoutes(database: Database, staff: Staff) {
+export function adminRoutes(database: Database, staff: Staff, store: Store | null) {
   const admin = new Hono<StaffEnv>();
   admin.use(onlyStaff(staff));
 
@@ -96,6 +98,8 @@ export function adminRoutes(database: Database, staff: Staff) {
   admin.put("/settings/shipping", async (c) =>
     answer(c, await saveShipping(database, c.get("staff"), await jsonBody(c))),
   );
+
+  admin.route("/orders", teamOrderRoutes(store));
 
   admin.all("*", (c) => c.json(failure("not_found"), 404));
   return admin;

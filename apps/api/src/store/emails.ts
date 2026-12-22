@@ -64,6 +64,9 @@ function summary(order: Order) {
   ].join("\n");
 }
 
+/** `17/12/2026`, from `2026-12-17`. */
+const dayOf = (date: string) => date.split("-").reverse().join("/");
+
 /** How the candles reach the customer, once the order is paid. */
 function delivery({ pickup, shipping, address }: Order) {
   if (pickup) return `${shipping.name}, ${readyIn(shipping.days)}. O lugar e o horário a gente combina pelo WhatsApp.`;
@@ -149,6 +152,94 @@ export const returnedEmail = (letter: Letter, cents: number) =>
     { link: "Ver o pedido", url: letter.link },
     ...contact(letter),
   ]);
+
+/** Again for each code, because one may come later or be corrected. */
+export const sentEmail = (letter: Letter) => {
+  const { number, tracking, address } = letter.order;
+  return write(letter.order, `Seu pedido ${number} foi enviado`, [
+    { title: "Seu pedido foi enviado" },
+    {
+      text: [
+        `Vai por ${tracking?.carrier}.`,
+        tracking?.code ? `Código de rastreio: ${tracking.code}` : "Ainda não temos um código de rastreio.",
+      ].join("\n"),
+    },
+    ...(tracking?.url ? [{ link: "Rastrear a entrega", url: tracking.url }] : []),
+    { text: `Para este endereço:\n${address.join("\n")}` },
+    { link: "Acompanhar o pedido", url: letter.link },
+    ...contact(letter),
+  ]);
+};
+
+export const deliveredEmail = (letter: Letter) => {
+  const { number, pickup, withdrawUntil } = letter.order;
+  return write(letter.order, `Pedido ${number} ${pickup ? "retirado" : "entregue"}`, [
+    { title: pickup ? "Pedido retirado" : "Pedido entregue" },
+    {
+      text: pickup
+        ? "Registramos que você retirou o seu pedido. Obrigado!"
+        : "A entrega foi concluída. Se o pacote não chegou até você, fale com a gente.",
+    },
+    ...(withdrawUntil
+      ? [{ text: `Se mudar de ideia, você pode desistir da compra na página do pedido até ${dayOf(withdrawUntil)}.` }]
+      : []),
+    { link: "Ver o pedido", url: letter.link },
+    ...contact(letter),
+  ]);
+};
+
+/** The law asks for this answer at once. */
+export const gaveUpEmail = (letter: Letter) =>
+  write(letter.order, `Recebemos a sua desistência, pedido ${letter.order.number}`, [
+    { title: "Recebemos a sua desistência" },
+    {
+      text: `Você desistiu da compra do pedido ${letter.order.number}. Vamos falar com você para combinar a volta das velas, se elas já saíram daqui, e devolver o valor pago.`,
+    },
+    { text: summary(letter.order) },
+    { link: "Ver o pedido", url: letter.link },
+    ...contact(letter),
+  ]);
+
+export const keptEmail = (letter: Letter) =>
+  write(letter.order, `Seu pedido ${letter.order.number} continua valendo`, [
+    { title: "Seu pedido continua valendo" },
+    {
+      text: "Registramos que você vai ficar com o pedido, e a desistência foi encerrada. Se não foi isso que combinamos, você pode desistir de novo na página do pedido.",
+    },
+    { link: "Ver o pedido", url: letter.link },
+    ...contact(letter),
+  ]);
+
+const teamParts = {
+  gaveUp: {
+    subject: "Desistência",
+    title: "O cliente desistiu da compra",
+    text: "Combine a volta das velas, se elas já saíram. Depois, cancele o pedido no painel para devolver o dinheiro.",
+  },
+  undelivered: {
+    subject: "Entrega não realizada",
+    title: "A transportadora não conseguiu entregar",
+    text: "Fale com o cliente e com a transportadora. Quando o pacote voltar, marque no painel para enviar de novo.",
+  },
+  parcelOut: {
+    subject: "Pacote de pedido cancelado",
+    title: "O pacote de um pedido cancelado foi postado",
+    text: "O pedido já tinha sido cancelado, mas o pacote está a caminho. Fale com a transportadora e com o cliente. Quando ele voltar, marque no painel.",
+  },
+};
+
+export type TeamNotice = keyof typeof teamParts;
+
+export const teamNoticeEmail = (letter: Letter, notice: TeamNotice, panel: string) => {
+  const { subject, title, text } = teamParts[notice];
+  return write(letter.order, `${subject}: pedido ${letter.order.number}`, [
+    { title },
+    { text },
+    { text: summary(letter.order) },
+    { link: "Abrir no painel", url: panel },
+    ...customerOf(letter),
+  ]);
+};
 
 const teamReasons = {
   unpaid: "",

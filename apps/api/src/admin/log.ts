@@ -31,12 +31,14 @@ export async function writeLog(
   ]);
 }
 
-export async function readLog(queries: Queries, limit: number) {
+/** The newest first, of everything or only `about` one thing. */
+export async function readLog(queries: Queries, limit: number, about?: { area: LogArea; subject: string }) {
   const { rows } = await queries.query<LogEntry>(
     `SELECT admin_log.at, "user"."name" AS by, admin_log.area, admin_log.subject, admin_log.changes
      FROM admin_log JOIN "user" ON "user"."id" = admin_log.user_id
+     WHERE $2::text IS NULL OR (admin_log.area = $2 AND admin_log.subject = $3)
      ORDER BY admin_log.id DESC LIMIT $1`,
-    [limit],
+    [limit, about?.area ?? null, about?.subject ?? null],
   );
   return rows;
 }

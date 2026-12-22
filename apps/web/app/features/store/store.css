@@ -346,3 +346,7 @@
   border-bottom-color: var(--line);
   color: var(--soft);
 }
+
+.tracking {
+  overflow-wrap: anywhere;
+}

@@ -1,3 +1,5 @@
+import type { Order, OrderStage, OrderStatus } from "./store.ts";
+
 /** Why a field was refused. The panel turns each one into a sentence. */
 export type FieldProblem = "required" | "invalid" | "duplicate" | "too_long" | "unchanged";
 
@@ -149,6 +151,8 @@ export interface StockMovement {
 export interface CompanyForm {
   legalName: string;
   cnpj: string;
+  /** "Inscrição estadual". Empty for a company that has none. */
+  stateRegister: string;
   cep: string;
   street: string;
   number: string;
@@ -173,7 +177,7 @@ export interface PanelSettings {
   shipping: ShippingForm;
 }
 
-export type LogArea = "product" | "stock" | "company" | "shipping" | "collection" | "banner";
+export type LogArea = "product" | "stock" | "company" | "shipping" | "collection" | "banner" | "order";
 
 export type LogValue = string | number | boolean | null;
 
@@ -201,6 +205,76 @@ export type Missing =
 export interface Overview {
   missing: Missing[];
   changes: LogEntry[];
+  /** Orders that wait for the team. */
+  orders: number;
+}
+
+/** `todo`: something waits for the team. `done`: delivered or canceled. */
+export const orderViews = ["todo", "sent", "done", "unpaid", "all"] as const;
+
+export type OrderView = (typeof orderViews)[number];
+
+export interface TeamOrderLine {
+  number: number;
+  test: boolean;
+  /** ISO 8601. */
+  createdAt: string;
+  name: string;
+  items: Pick<Order["items"][number], "name" | "size" | "quantity">[];
+  totalCents: number;
+  pickup: boolean;
+  status: OrderStatus;
+  stage: OrderStage | null;
+  /** The customer gave up, and the team did not end it. */
+  gaveUp: boolean;
+  /** Of an order that was canceled: its parcel or its label did not come back. */
+  parcelOut: boolean;
+  /** Null for an order that was never paid. */
+  invoiceIssued: boolean | null;
+}
+
+/** Answer of `GET /api/admin/orders?show=&q=&after=`. */
+export interface TeamOrders {
+  orders: TeamOrderLine[];
+  more: boolean;
+}
+
+export interface TeamShipment {
+  /** `manual`: sent by hand. */
+  provider: "manual" | "simulated" | "melhor-envio";
+  status: "buying" | "ready" | "posted" | "delivered" | "undelivered";
+  service: string;
+  tracking: string;
+  priceCents: number | null;
+  /** What the provider said when it refused something. */
+  problem: string;
+  /** Asked to be canceled, and not confirmed yet. */
+  canceling: boolean;
+}
+
+/** Answer of `GET /api/admin/orders/:number`. */
+export interface TeamOrder {
+  order: Order;
+  createdAt: string;
+  paidAt: string | null;
+  deliveredAt: string | null;
+  whatsapp: string;
+  cpf: string;
+  /** Paid when the units had ended. */
+  stockShort: boolean;
+  /** Null for an order that was never paid. */
+  invoiceIssued: boolean | null;
+  /** Whether a parcel ever left, or the order was handed over. Its units then do not return by themselves. */
+  wasSent: boolean;
+  parcelOut: boolean;
+  shipment: TeamShipment | null;
+  history: LogEntry[];
+}
+
+/** Body of `POST /api/admin/orders/:number/sent`. */
+export interface SentForm {
+  carrier: string;
+  tracking: string;
 }
 
 export function sizeGaps(size: PanelSize): SizeGap[] {

@@ -1,0 +1,57 @@
+import type { OrderStage, OrderStatus, OrderView, TeamOrder } from "@romantize/core";
+
+export const viewNames: Record<OrderView, string> = {
+  todo: "Para cuidar",
+  sent: "Enviados",
+  done: "Concluídos",
+  unpaid: "Sem pagamento",
+  all: "Todos",
+};
+
+const statusNames: Record<Exclude<OrderStatus, "paid">, string> = {
+  awaiting_payment: "Aguardando pagamento",
+  expired: "Não foi pago a tempo",
+  canceled: "Cancelado",
+};
+
+const stageNames: Record<OrderStage, string> = {
+  paid: "Pago, a preparar",
+  preparing: "Em preparo",
+  sent: "Enviado",
+  undelivered: "Entrega não realizada",
+  delivered: "Entregue",
+};
+
+interface Place {
+  status: OrderStatus;
+  stage: OrderStage | null;
+  pickup: boolean;
+}
+
+/** Where an order is, for the team. */
+export function placeName({ status, stage, pickup }: Place) {
+  if (status !== "paid") return statusNames[status];
+  if (pickup && stage === "delivered") return "Retirado";
+  return stageNames[stage ?? "paid"];
+}
+
+export type Step = "preparing" | "label" | "sent" | "correct" | "delivered" | "undelivered" | "returned" | "kept";
+
+/** What the team can do with an order now, the most likely first. */
+export function stepsOf({ order: { status, stage, pickup, withdrawalAskedAt }, shipment }: TeamOrder): Step[] {
+  const steps: Step[] = [];
+  const isOut = shipment?.status === "posted" || shipment?.status === "undelivered";
+  if (stage === "paid" || stage === "preparing") {
+    if (stage === "paid") steps.push("preparing");
+    steps.push(...(pickup ? (["delivered"] as const) : (["label", "sent"] as const)));
+  }
+  if (stage === "sent") steps.push("delivered", "correct");
+  if (stage === "undelivered") steps.push("delivered");
+  if (stage === "delivered") steps.push("undelivered");
+  if (isOut && (status === "canceled" || stage === "sent" || stage === "undelivered")) steps.push("returned");
+  if (withdrawalAskedAt) steps.push("kept");
+  return steps;
+}
+
+/** `17/12/2026`, from `2026-12-17`. */
+export const dayName = (day: string) => day.split("-").reverse().join("/");

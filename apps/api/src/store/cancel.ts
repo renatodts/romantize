@@ -1,6 +1,6 @@
 import type { Order, OrderStatus } from "@romantize/core";
 import { announce } from "./announce.ts";
-import { isRecent, openOrder, readOrder } from "./orders.ts";
+import { isLoose, openOrder, readOrder } from "./orders.ts";
 import { logged } from "./outside.ts";
 import { askRefund, checkPayment, endPix, isLost, returnUnits } from "./payments.ts";
 import { returnMoney } from "./refunds.ts";
@@ -53,7 +53,7 @@ async function cancelWaiting(store: Store, orderId: string) {
 async function cancelPaid(store: Store, orderId: string) {
   const paymentId = await store.database.transaction(async (queries) => {
     const { rows } = await queries.query<{ status: OrderStatus; recent: boolean; paid_by: string | null }>(
-      `SELECT status, ${isRecent} AS recent, COALESCE(paid_by, (SELECT id FROM payments
+      `SELECT status, ${isLoose} AS recent, COALESCE(paid_by, (SELECT id FROM payments
          WHERE order_id = orders.id AND status = 'paid' ORDER BY created_at LIMIT 1)) AS paid_by
        FROM orders WHERE id = $1 FOR UPDATE`,
       [orderId],

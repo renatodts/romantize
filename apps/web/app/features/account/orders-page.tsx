@@ -47,7 +47,7 @@ function Orders() {
               <span className="account-candles">
                 {order.items.map(({ name, size, quantity }) => `${quantity} × ${name}, ${size}`).join("; ")}
               </span>
-              <span>{statusText[order.status]}</span>
+              <span>{statusText(order)}</span>
               <span>{formatPrice(order.totalCents)}</span>
             </a>
           </li>

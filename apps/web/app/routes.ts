@@ -35,6 +35,8 @@ export default [
     route("duas-etapas", "routes/admin/second-step.tsx"),
     layout("routes/admin/shell.tsx", [
       index("routes/admin/overview.tsx"),
+      route("pedidos", "routes/admin/orders.tsx"),
+      route("pedidos/:number", "routes/admin/order.tsx"),
       route("produtos", "routes/admin/products.tsx"),
       route("produtos/:id", "routes/admin/product.tsx"),
       route("vitrine", "routes/admin/showcase.tsx"),

@@ -75,7 +75,7 @@ export function createApi(database: Database, { version = "dev", staff = null, s
     for (const path of panelPaths) api.use(path, onlyAt(staff.siteUrl));
     for (const path of ["/auth/*", "/staff-invite"]) api.use(path, bodyLimit({ maxSize: 10_000 }));
     api.route("/", loginRoutes(staff, database));
-    api.route("/admin", adminRoutes(database, staff));
+    api.route("/admin", adminRoutes(database, staff, store));
   } else {
     for (const path of panelPaths) api.all(path, (c) => c.json(failure("panel_not_configured"), 503));
   }

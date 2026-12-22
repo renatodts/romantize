@@ -1,4 +1,4 @@
-import type { CustomerField, FieldProblem, OrderStatus } from "@romantize/core";
+import type { AccountOrder, CustomerField, FieldProblem, OrderStage, OrderStatus } from "@romantize/core";
 import { problemText as checkoutText } from "../store/checkout";
 
 const signInPath = "/conta/entrar";
@@ -35,12 +35,22 @@ const problems: Record<string, string> = {
 
 export const problemText = (code: string) => problems[code] ?? "Algo deu errado. Tente de novo em instantes.";
 
-export const statusText: Record<OrderStatus, string> = {
+const statusTexts: Record<Exclude<OrderStatus, "paid">, string> = {
   awaiting_payment: "Aguardando pagamento",
-  paid: "Pago",
   expired: "Não foi pago a tempo",
   canceled: "Cancelado",
 };
+
+const stageTexts: Record<OrderStage, string> = {
+  paid: "Pago",
+  preparing: "Em preparo",
+  sent: "Enviado",
+  undelivered: "Entrega não realizada",
+  delivered: "Entregue",
+};
+
+export const statusText = ({ status, stage }: Pick<AccountOrder, "status" | "stage">) =>
+  status === "paid" ? stageTexts[stage ?? "paid"] : statusTexts[status];
 
 /** The day of an order, where the store is. */
 export const dayOf = (createdAt: string) =>
