@@ -20,6 +20,7 @@ test("offers only what fits where the order is", () => {
     "kept",
     "cancel",
   ]);
+  expect(stepsOf({ order: { status: "canceled", stage: null }, shipment: null, refundByHand: true } as TeamOrder)).toEqual(["refunded"]);
   expect(steps({ status: "awaiting_payment", stage: null })).toEqual(["cancel"]);
   expect(steps({ status: "canceled", stage: null })).toEqual([]);
   expect(steps({ status: "canceled", stage: null }, { status: "posted" })).toEqual(["returned"]);
@@ -37,4 +38,6 @@ test("the history says what was done", () => {
   expect(describeChange({ field: "sent", from: null, to: "AA1" }, "order")).toBe("enviado: AA1");
   expect(describeChange({ field: "sent", from: "", to: "AA1" }, "order")).toBe("envio corrigido: AA1");
   expect(describeChange({ field: "delivered", from: true, to: false }, "order")).toBe("entrega desfeita");
+  expect(describeChange({ field: "shippingByCustomer", from: null, to: 1890 }, "order")).toBe("frete da entrega por conta do cliente: R$ 18,90");
+  expect(describeChange({ field: "returnByCustomer", from: null, to: 0 }, "order")).toBe("frete da volta pago pelo cliente, por fora");
 });

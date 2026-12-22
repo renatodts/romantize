@@ -188,11 +188,48 @@ test("a customer gives up after the preparation started, and the team returns th
 
   await page.reload();
   await button("Cancelar e devolver o dinheiro").click();
-  await expect(page.getByRole("alertdialog")).toContainText("Isso não pode ser desfeito");
+  await expect(page.getByRole("dialog")).toContainText("Isso não pode ser desfeito");
   await fits();
-  await button("Sim, cancelar e devolver").click();
+  await page.getByRole("button", { name: /^Cancelar e devolver R\$/ }).click();
   await expect(part("Velas e valores")).toContainText("Devolvido");
   await site.reload();
   await expect(site.getByRole("heading", { level: 1 })).toHaveText("Pedido cancelado");
+  await site.close();
+});
+
+test("the team cancels a sent order, and the customer pays for the delivery and the way back", async ({ request }) => {
+  const access = await buy(request, "Fábio Nunes");
+  await page.goto(`/admin/pedidos/${access.number}`);
+  await button("Cancelar e devolver o dinheiro").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("group", { name: "Frete da volta" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await button("Marcar como enviado").click();
+  await button("Salvar envio").click();
+  await expect(page.getByText("Envio registrado.")).toBeVisible();
+
+  await button("Cancelar e devolver o dinheiro").click();
+  const amount = dialog.getByRole("status");
+  const paid = await amount.innerText();
+  await expect(dialog.getByRole("note")).toHaveCount(0);
+  await dialog.getByRole("group", { name: "Frete da entrega" }).getByLabel("O cliente paga").check();
+  await expect(amount).not.toHaveText(paid);
+  await expect(dialog.getByRole("note")).toContainText("a lei manda devolver tudo");
+  await dialog.getByRole("group", { name: "Frete da volta" }).getByLabel("O cliente paga").check();
+  await dialog.getByLabel("Quanto descontar pela volta").fill("20.00");
+  await button("Cancelar e devolver").click();
+  await expect(dialog.getByText("Use um valor como 20,00")).toBeVisible();
+  await dialog.getByLabel("Quanto descontar pela volta").fill("20,00");
+  const returned = await amount.innerText();
+  await fits();
+  await button(`Cancelar e devolver ${returned}`).click();
+  const values = part("Velas e valores");
+  await expect(values).toContainText("Frete da volta, pago pelo clienteR$ 20");
+  await expect(values).toContainText(`Devolvido${returned}`);
+  await expect(part("Histórico")).toContainText("frete da entrega por conta do cliente");
+  await fits();
+  const site = await customerSees(access, "Pedido cancelado");
+  await expect(site.getByRole("status")).toContainText(returned);
+  await expect(site.getByText("Descontamos do valor pago")).toContainText("frete da volta, R$ 20");
   await site.close();
 });

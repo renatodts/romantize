@@ -3,6 +3,7 @@ import { Fragment, type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { api } from "./api";
 import { Ask } from "./ask";
+import { CancelDialog } from "./cancel-dialog";
 import { LabelDialog, PrintButton } from "./label-dialog";
 import { type Act, Lines, Part } from "./order-page";
 import { labelName, type Step, stepsOf } from "./order-words";
@@ -81,6 +82,16 @@ export function OrderSteps({ current, act, onChange, saving }: StepsProps) {
         onConfirm={() => send("returned", {}, "Volta registrada.")}
       />
     ),
+    refunded: (
+      <Ask
+        button="Já devolvi no Mercado Pago"
+        title={`O cliente já recebeu ${formatPrice(order.refund?.cents ?? 0)} de volta?`}
+        text="Confira na venda, no Mercado Pago, o total que já voltou para o cliente. Ele recebe um email com este valor."
+        confirm="Sim, já devolvi"
+        disabled={saving}
+        onConfirm={() => send("refunded", {}, "Devolução registrada.")}
+      />
+    ),
     kept: (
       <Ask
         button="O cliente vai ficar com o pedido"
@@ -92,18 +103,20 @@ export function OrderSteps({ current, act, onChange, saving }: StepsProps) {
       />
     ),
   };
-  const isPaid = order.status === "paid";
-  buttons.cancel = (
-    <Ask
-      button={isPaid ? "Cancelar e devolver o dinheiro" : "Cancelar pedido"}
-      variant="destructive"
-      title={`Cancelar o pedido ${order.number}?`}
-      text={isPaid ? <CancelNotes current={current} /> : "Nada foi cobrado, e as velas deixam de ficar reservadas. O cliente recebe um email."}
-      confirm={isPaid ? "Sim, cancelar e devolver" : "Sim, cancelar"}
-      disabled={saving}
-      onConfirm={() => send("cancel", { stage: order.stage ?? order.status }, "Pedido cancelado.")}
-    />
-  );
+  buttons.cancel =
+    order.status === "paid" ? (
+      <CancelDialog current={current} onChange={onChange} />
+    ) : (
+      <Ask
+        button="Cancelar pedido"
+        variant="destructive"
+        title={`Cancelar o pedido ${order.number}?`}
+        text="Nada foi cobrado, e as velas deixam de ficar reservadas. O cliente recebe um email."
+        confirm="Sim, cancelar"
+        disabled={saving}
+        onConfirm={() => send("cancel", { stage: order.status }, "Pedido cancelado.")}
+      />
+    );
   const shown = steps.filter((step) => buttons[step]);
   if (shown.length === 0 && !shipment) return null;
 
@@ -133,27 +146,6 @@ export function OrderSteps({ current, act, onChange, saving }: StepsProps) {
         ))}
       </div>
     </Part>
-  );
-}
-
-/** What happens to the money, to the candles and to the label. */
-function CancelNotes({ current: { order, wasSent, shipment } }: { current: TeamOrder }) {
-  return (
-    <div className="grid gap-2">
-      <p>
-        O cliente recebe de volta {formatPrice(order.totalCents)}
-        {order.payment === "card" ? ", mais os juros se parcelou," : ""} pelo mesmo meio do pagamento, e um email. Isso não
-        pode ser desfeito.
-      </p>
-      <p>
-        {order.test
-          ? "É um pedido de teste, então o estoque não muda."
-          : wasSent
-            ? "As velas já saíram, então não voltam ao estoque sozinhas. Conte quando chegarem."
-            : "O que este pedido tirou do estoque volta para ele."}
-      </p>
-      {(shipment?.status === "buying" || shipment?.status === "ready") && <p>A etiqueta também é cancelada.</p>}
-    </div>
   );
 }
 
