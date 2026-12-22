@@ -5,9 +5,10 @@ import { readSettings } from "../admin/settings.ts";
 import type { Queries } from "../database.ts";
 import { type LabelQuote, type LabelRequest, type Labels, refusalText, wasRefused } from "./carrier-labels.ts";
 import type { PackedItem } from "./carriers.ts";
+import { gaveUp } from "./orders.ts";
 import { logged } from "./outside.ts";
 import { callOffNow, dropLabel, labelsOf, readOne, recordLabel } from "./parcels.ts";
-import { liveParcel, lockOrder, logOrder, orderNumber, type Parcel, type Standing } from "./progress.ts";
+import { liveParcel, lockOrder, logOrder, orderNumber, type Parcel, refuseAsked, type Standing } from "./progress.ts";
 import { Refusal, unavailable } from "./refusal.ts";
 import type { Store } from "./store.ts";
 
@@ -67,6 +68,7 @@ export async function offerLabel(store: Store, number: string): Promise<LabelOff
 export async function buyLabel(store: Store, author: Author, number: string, body: Record<string, unknown>) {
   const order = await store.database.transaction((queries) => lockOrder(queries, "number", orderNumber(number)));
   if (!canBuy(order)) throw new Refusal("not_now");
+  refuseAsked(order);
   const fields = new Fields();
   const agreed = fields.parsed("priceCents", String(body.priceCents ?? ""), wholeNumber(1, 10_000_000));
   if (!agreed) fields.refuse("priceCents", "required");
@@ -124,6 +126,7 @@ interface Start {
 async function startBuying(queries: Queries, author: Author, { id, number }: Standing, start: Start) {
   const order = await lockOrder(queries, "id", id);
   if (!canBuy(order)) throw new Refusal("not_now");
+  refuseAsked(order);
   const live = await liveParcel(queries, id);
   if (live) {
     if (live.status === "buying" && !live.carrier_id) {
@@ -173,7 +176,8 @@ async function payLabel(store: Store, labels: Labels, parcel: { id: string; orde
   if (label.state === "cart") {
     const { rows } = await store.database.query(
       `UPDATE shipments SET pay_asked_at = now() WHERE id = $1 AND carrier_id = $2 AND status = 'buying'
-         AND cancel_asked_at IS NULL AND NOT by_hand RETURNING id`,
+         AND cancel_asked_at IS NULL AND NOT by_hand
+         AND NOT EXISTS (SELECT 1 FROM orders WHERE orders.id = shipments.order_id AND ${gaveUp}) RETURNING id`,
       [parcel.id, parcel.carrier_id],
     );
     if (!rows[0]) throw new Refusal("not_now");

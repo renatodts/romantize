@@ -80,12 +80,18 @@ function step(store: Store, author: Author, number: string, work: Work) {
 export const logOrder = (queries: Queries, author: Author, number: number, ...changes: LogChange[]) =>
   writeLog(queries, author, "order", String(number), changes);
 
+/** Nothing more leaves for a customer who asked to cancel, until someone decides. */
+export function refuseAsked(order: Standing) {
+  if (order.gave_up) throw new Refusal("asked_to_cancel");
+}
+
 const isStage = ({ stage }: Standing, ...stages: OrderStage[]) => stage !== null && stages.includes(stage);
 
 export const startPreparing = (store: Store, author: Author, number: string) =>
   step(store, author, number, async (queries, order) => {
     if (order.stage === "preparing") return null;
     if (order.stage !== "paid") throw new Refusal("not_now");
+    refuseAsked(order);
     await queries.query("UPDATE orders SET preparing_at = now() WHERE id = $1", [order.id]);
     return { field: "stage", from: "paid", to: "preparing" };
   });
@@ -110,10 +116,14 @@ function readSent(body: Record<string, unknown>, usual: string) {
   return { carrier, tracking: tracking ?? "" };
 }
 
-/** Records a parcel that someone posted, or corrects what was written about it. */
+/**
+ * Records a parcel that someone posted, or corrects what was written about it. `despite` says that it had left
+ * before its customer asked to cancel.
+ */
 export const markSent = (store: Store, author: Author, number: string, body: Record<string, unknown>) =>
   step(store, author, number, async (queries, order) => {
     if (order.pickup || !isStage(order, "paid", "preparing", "sent")) throw new Refusal("not_now");
+    if (order.stage !== "sent" && body.despite !== true) refuseAsked(order);
     const { carrier, tracking } = readSent(body, order.shipping_name);
     const before = await liveParcel(queries, order.id);
     if (before?.status === "posted" && before.service === carrier && before.tracking === tracking) return null;
