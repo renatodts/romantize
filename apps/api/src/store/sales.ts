@@ -341,3 +341,12 @@ export async function markSaleReturned(store: Store, author: Author, id: string)
     await logSale(queries, author, sale, "returned");
   });
 }
+
+/** Applies the versions that waited for a payment which ended. */
+export async function settleSales(store: Store) {
+  const { rows } = await store.database.query<{ id: string }>(
+    `SELECT id FROM won_sales WHERE next IS NOT NULL AND (order_id IS NOT NULL OR NOT EXISTS (
+       SELECT 1 FROM orders WHERE sale_id = won_sales.id AND status = 'awaiting_payment')) LIMIT 50`,
+  );
+  for (const { id } of rows) await store.database.transaction((queries) => lockSale(store, queries, "id", id));
+}

@@ -6,6 +6,8 @@ import { Refusal } from "../store/refusal.ts";
 import { tellSale, WrongField } from "../store/sales.ts";
 import type { Store } from "../store/store.ts";
 import { takeMessage } from "./inbox.ts";
+import { listChanged } from "./orders.ts";
+import { listForSale } from "./products.ts";
 import type { Integration } from "./settings.ts";
 import { isSignedBy } from "./signature.ts";
 
@@ -47,9 +49,18 @@ export function integrationRoutes(store: Store | null, integration: Integration 
         return c.json(await read(store, c));
       } catch (error) {
         if (error instanceof Refusal && error.problem === "not_found") return c.json(refused("not_found"), 404);
+        if (error instanceof WrongField) return c.json({ ...refused("invalid"), field: error.field }, 400);
+        // A change of an order took too long to be written. Asking again solves it.
+        if (error instanceof Error && (error as { code?: string }).code === "55P03") return c.json(refused("busy"), 503);
         throw error;
       }
     });
+  reading("/products", (on) => listForSale(on));
+  reading("/orders", async (on, c) => {
+    const after = c.req.query("after") ?? "0";
+    if (!/^\d{1,15}$/.test(after)) throw new WrongField("after");
+    return listChanged(on, Number(after));
+  });
   reading("/sales/:id", (on, c) => tellSale(on, c.req.param("id") ?? ""));
   return routes;
 }

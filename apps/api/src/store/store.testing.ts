@@ -211,7 +211,7 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
   shared ??= createTestDatabase();
   const { database, pool } = await shared;
   await database.query(
-    "TRUNCATE admin_log, orders, shipments, order_items, payments, webhook_events, refunds, outbox_emails, simulated_ends, stock_movements, customers, customer_sessions, customer_logins, customer_links, customer_addresses, won_sales, integration_messages RESTART IDENTITY",
+    "TRUNCATE admin_log, orders, shipments, order_items, payments, webhook_events, refunds, outbox_emails, simulated_ends, stock_movements, customers, customer_sessions, customer_logins, customer_links, customer_addresses, won_sales, integration_messages, order_changes, order_sends RESTART IDENTITY",
   );
   await database.query(
     `INSERT INTO "user" ("id", "name", "email", "role", "emailVerified") VALUES ($1, $2, $3, 'staff', true) ON CONFLICT DO NOTHING`,
@@ -245,7 +245,7 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
     webhookSecret: "segredo",
     labelSecret: "segredo-me",
   };
-  const integration: Integration = { receiveKey: secretKey(crmSecret), readKey: crmReadKey };
+  const integration: Integration = { receiveKey: secretKey(crmSecret), readKey: crmReadKey, send: null, feed: null };
   const api = createApi(database, { store, integration });
   /** The size on sale in these tests, unless it is told which. */
   const size = async (slug: string, label = "170 g") => {
@@ -370,5 +370,5 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
   };
   const count = async (table: string) =>
     Number((await database.query<{ count: string }>(`SELECT count(*) FROM ${table}`)).rows[0]?.count);
-  return { api, store, database, pool, gateway, labels, sent, carriers, size, sizeId, post, form, order, paidOrder, team, teamOrder, teamList, teamSale, teamSales, show, pay, cancel, withdraw, expire, notice, count, event, won, taken, saleCall };
+  return { api, integration, store, database, pool, gateway, labels, sent, carriers, size, sizeId, post, form, order, paidOrder, team, teamOrder, teamList, teamSale, teamSales, show, pay, cancel, withdraw, expire, notice, count, event, won, taken, saleCall };
 }

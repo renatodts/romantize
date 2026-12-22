@@ -4,6 +4,7 @@ import { createAccounts } from "./account/auth.ts";
 import { createApi } from "./app.ts";
 import { createDatabase } from "./database.ts";
 import { readIntegration } from "./integration/settings.ts";
+import { startIntegration } from "./integration/work.ts";
 import { migrate } from "./migrate.ts";
 import { startJobs } from "./store/jobs.ts";
 import { orderKinds } from "./store/opening.ts";
@@ -37,6 +38,7 @@ const accounts = settings && store && createAccounts(pool, settings, store);
 const integration = store && readIntegration(process.env, store);
 const api = createApi(database, { version: process.env.VERSION, staff, store, accounts, integration });
 const stopJobs = store && startJobs(store);
+const stopIntegration = store && integration && startIntegration(store, integration);
 
 const port = Number(process.env.PORT ?? 3001);
 const server = serve({ fetch: api.fetch, port }, () => {
@@ -46,5 +48,6 @@ const server = serve({ fetch: api.fetch, port }, () => {
 // Finish the requests in progress when the container is stopped.
 process.once("SIGTERM", () => {
   stopJobs?.();
+  stopIntegration?.();
   server.close(() => void pool.end());
 });

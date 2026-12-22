@@ -47,7 +47,7 @@ const api = createApi(database, {
   staff: { auth, siteUrl },
   store: STORE ? store : null,
   accounts: STORE ? createAccounts(pool as never, settings, store) : null,
-  integration: STORE ? { receiveKey: secretKey(crmSecret), readKey: crmReadKey } : null,
+  integration: STORE ? { receiveKey: secretKey(crmSecret), readKey: crmReadKey, send: null, feed: null } : null,
 });
 
 const app = new Hono();
