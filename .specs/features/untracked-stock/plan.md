@@ -3,7 +3,7 @@
 **Approved**: 2026-12-22 - user: "Quero que você assuma esse projeto como a minha software factory. Só me chame quando precisar resolver questões que você não pode ser proativo por motivos importantes." (standing mandate of 2026-12-21, given before this plan was written; he has not read this plan. He asked for the feature itself on 2026-12-22, quoted in Sources)
 **Settled mid-build:** none
 **Review:** sent at 99678d6
-**Fix pass:** <written when the fix pass is made>
+**Fix pass:** done - no changes needed
 **Break the plan:** round 1 - critical: 0, high: 1 - turning the control back on put an old count on sale before anyone could correct it, because "Estoque" no longer let an untracked candle be counted; now it does, and the switch says to count before saving (10, 11)
 
 ## Problem
