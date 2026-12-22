@@ -151,7 +151,7 @@ test("an email about what an order or a sale no longer is does not leave", async
     await onlyMessages();
     await real();
     await sendEmails(shop.store);
-    return (await sql("SELECT outcome FROM outbox_emails ORDER BY id")).map(({ outcome }) => outcome);
+    return (await sql("SELECT outcome FROM outbox_emails ORDER BY created_at")).map(({ outcome }) => outcome);
   };
   const collected = await shop.paidOrder(pickup);
   await shop.teamOrder(collected.number, "preparing", {});
