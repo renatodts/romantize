@@ -91,6 +91,13 @@ describe("an order whose customer asked to cancel", () => {
     expect((await shop.teamOrder(number)).shipment).toMatchObject({ status: "buying" });
   });
 
+  test("is refused too when it was already being prepared", async () => {
+    const { number } = await shop.paidOrder();
+    await shop.teamOrder(number, "preparing", {});
+    await shop.teamOrder(number, "gave-up", { day: await day(0) });
+    expect(await refusal(await shop.team(number, "preparing", {}))).toEqual(blocked);
+  });
+
   test("goes on once the order is kept", async () => {
     const { number } = await asked();
     await shop.teamOrder(number, "kept", {});

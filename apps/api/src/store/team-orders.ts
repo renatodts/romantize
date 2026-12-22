@@ -4,6 +4,7 @@ import type { Queries } from "../database.ts";
 import { addressLines, gaveUp, inPeriod, orderLink, paidBy, paidCents, readOrder, stageOf, zone } from "./orders.ts";
 import { orderNumber } from "./progress.ts";
 import { Refusal } from "./refusal.ts";
+import { isOver } from "./sales.ts";
 import type { Store } from "./store.ts";
 
 /** SQL: whether a parcel ever left, or the order was handed over. */
@@ -85,6 +86,8 @@ type CardRow = Omit<BoardOrder, "kind" | "address" | "createdAt" | "askedAt" | "
   /** Only while it waits to leave. */
   paidOn: string | null;
   today: string;
+  /** Whether a new payment would be accepted, but for a card in review. */
+  payable: boolean;
   days: number | null;
 };
 
@@ -104,6 +107,8 @@ export async function readOrderCards(store: Store, queries: Queries, chosen: str
        to_char(now() ${zone}, 'YYYY-MM-DD') AS today, (SELECT preparation_days FROM store_settings) AS days,
        EXISTS (SELECT 1 FROM payments WHERE order_id = orders.id AND method = 'card'
          AND status IN ('creating', 'open')) AS checking,
+       status = 'awaiting_payment' AND expires_at > now()
+         AND NOT EXISTS (SELECT 1 FROM won_sales WHERE id = orders.sale_id AND ${isOver}) AS payable,
        (SELECT json_agg(json_build_object('name', product_name, 'size', size_label, 'quantity', quantity)
           ORDER BY product_name, size_label) FROM order_items WHERE order_id = orders.id) AS items,
        (SELECT json_build_object('provider', provider, 'status', status, 'service', service, 'tracking', tracking,
@@ -115,7 +120,7 @@ export async function readOrderCards(store: Store, queries: Queries, chosen: str
      FROM orders ${chosen}`,
     params,
   );
-  return rows.map(({ key, place, paidOn, today, days, ...row }) => {
+  return rows.map(({ key, place, paidOn, today, days, payable, ...row }) => {
     const due = paidOn && days !== null ? dueDay(paidOn, days) : null;
     return {
       kind: "order",
@@ -127,7 +132,7 @@ export async function readOrderCards(store: Store, queries: Queries, chosen: str
       expiresAt: row.expiresAt.toISOString(),
       dueDay: due,
       late: due !== null && due < today,
-      payLink: row.status === "awaiting_payment" && !row.checking ? orderLink(store, { number: row.number, key }) : null,
+      payLink: payable && !row.checking ? orderLink(store, { number: row.number, key }) : null,
     };
   });
 }

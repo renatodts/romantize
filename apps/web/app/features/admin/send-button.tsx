@@ -1,8 +1,9 @@
 import { type BoardCard, formatPhone, whatsappUrl } from "@romantize/core";
 import { ChevronDown, Copy, Mail, MessageCircle } from "lucide-react";
+import { useRef } from "react";
 import { toast } from "sonner";
 import { CardMenu, type MenuItem } from "./card-menu";
-import { mailUrl, type Message, talkOf } from "./card-words";
+import { contactText, mailUrl, type Message, talkOf } from "./card-words";
 import { Button } from "./ui/button";
 import { cn } from "./ui/cn";
 
@@ -25,12 +26,13 @@ interface SendProps {
   card: BoardCard;
   message: Message;
   label: string;
-  /** In the dialog, where there is room for the number. */
+  /** In the dialog, where there is room for where it goes. */
   large?: boolean;
 }
 
 /** Opens the conversation with the text ready. The arrow has the other ways. */
 export function SendButton({ card, message, label, large }: SendProps) {
+  const whole = useRef<HTMLSpanElement>(null);
   const url = urlOf(card, message);
   const { whatsapp, email } = card;
   const { link } = message;
@@ -38,7 +40,7 @@ export function SendButton({ card, message, label, large }: SendProps) {
   const others: MenuItem[] = [];
   if (whatsapp && email) {
     others.push(
-      { key: "whatsapp", icon: <MessageCircle />, title: "WhatsApp", detail: formatPhone(whatsapp), href: url },
+      { key: "whatsapp", icon: <MessageCircle />, title: "WhatsApp", detail: formatPhone(whatsapp), href: url, usual: true },
       { key: "email", icon: <Mail />, title: "Email", detail: email, href: mailUrl(email, message) },
     );
   }
@@ -47,15 +49,18 @@ export function SendButton({ card, message, label, large }: SendProps) {
   }
   const size = large ? "h-11 lg:h-[42px]" : "h-11 lg:h-[34px]";
   return (
-    <span className="flex max-w-full flex-[1_0_auto]">
-      <Button asChild className={cn(size, "min-w-0 flex-1 rounded-r-none px-1", others.length === 0 && "rounded-r-md")}>
+    <span ref={whole} className="flex max-w-full flex-[1_0_auto]">
+      <Button asChild className={cn(size, "min-w-0 flex-1 rounded-r-none px-1", !large && "lg:text-[13.5px]", others.length === 0 && "rounded-r-md")}>
         <a href={url} {...outside}>
-          {large && (whatsapp ? <MessageCircle /> : <Mail />)}
-          <span className="truncate">{label}</span>
+          {large && (whatsapp ? <MessageCircle className="max-lg:hidden" /> : <Mail className="max-lg:hidden" />)}
+          <span className="truncate">
+            {label}
+            {large && ` ${contactText(card)}`}
+          </span>
         </a>
       </Button>
       {others.length > 0 && (
-        <CardMenu title="Enviar de outro jeito" items={others}>
+        <CardMenu title="Enviar de outro jeito" items={others} width={large ? () => whole.current?.offsetWidth : undefined}>
           <Button aria-label="Enviar de outro jeito" className={cn(size, "w-11 rounded-l-none border-l border-white/30 px-0", !large && "lg:w-8")}>
             <ChevronDown />
           </Button>

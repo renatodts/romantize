@@ -92,7 +92,7 @@ export function PurchaseFrame({ card, about, isCrm, column, menu, moves, childre
           event.preventDefault();
           if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
         }}
-        className="flex h-dvh max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 p-0 sm:max-w-none lg:h-auto lg:max-h-[calc(100svh-2.5rem)] lg:w-[calc(100%-3rem)] lg:max-w-[1020px] lg:rounded-[14px]"
+        className="flex h-dvh max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 p-0 leading-[1.4] sm:max-w-none lg:h-auto lg:max-h-[calc(100svh-2.5rem)] lg:w-[calc(100%-3rem)] lg:max-w-[1020px] lg:rounded-[14px]"
       >
         <header className="flex items-center gap-2.5 max-lg:border-b max-lg:px-2 max-lg:py-2.5 lg:px-6 lg:pt-5 lg:pb-3.5">
           <Button variant="ghost" size="icon" className="size-10 shrink-0 lg:hidden" onClick={onClose} aria-label="Voltar para os pedidos">
@@ -105,7 +105,7 @@ export function PurchaseFrame({ card, about, isCrm, column, menu, moves, childre
           </DialogDescription>
           {isCrm && <Tag className="max-lg:hidden">do CRM</Tag>}
           {card.test && <Tag title="Nada foi cobrado, e nada precisa ser enviado de verdade.">teste</Tag>}
-          <Button variant="ghost" size="icon" className="ml-auto shrink-0 max-lg:hidden" onClick={onClose} aria-label="Fechar">
+          <Button variant="ghost" size="icon" className="-mr-2.5 ml-auto shrink-0 max-lg:hidden" onClick={onClose} aria-label="Fechar">
             <X className="size-[18px]" />
           </Button>
         </header>
@@ -213,7 +213,7 @@ export function Choice({ name, checked, onCheck, title, detail }: ChoiceProps) {
         onChange={onCheck}
         aria-labelledby={`${id}-title`}
         aria-describedby={id}
-        className="mt-0.5 size-[17px] shrink-0 accent-primary outline-none"
+        className="mt-0.5 size-[17px] shrink-0 appearance-none rounded-full border-[1.5px] border-input outline-none checked:border-[5px] checked:border-primary"
       />
       <span className="min-w-0 flex-1">
         <span id={`${id}-title`}>{title}</span>
@@ -228,7 +228,7 @@ export function Choice({ name, checked, onCheck, title, detail }: ChoiceProps) {
 export function InvoiceSwitch({ issued, disabled, onChange }: { issued: boolean; disabled: boolean; onChange: (issued: boolean) => void }) {
   const id = useId();
   return (
-    <div className="flex items-center gap-2.5 rounded-[10px] border px-[13px] py-[11px] text-[15px]">
+    <div className="flex items-center gap-2.5 rounded-[10px] border bg-card px-[13px] py-[11px] text-[15px]">
       <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer">
         Nota fiscal emitida
         <span className="block text-[13.5px] text-muted-foreground max-lg:hidden">
@@ -262,6 +262,8 @@ export function Values({ lines, note }: { lines: (readonly [string, ReactNode])[
   );
 }
 
+const phoneBox = "max-lg:rounded-xl max-lg:border max-lg:bg-card max-lg:p-4";
+
 interface CustomerProps {
   card: BoardCard;
   whatsapp: string;
@@ -273,16 +275,18 @@ interface CustomerProps {
 
 export function Customer({ card, whatsapp, email, cpf, address = [], talk }: CustomerProps) {
   return (
-    <SideBox title="Cliente">
-      <div className="grid gap-2.5 text-[14.5px]">
+    <section className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:gap-2.5">
+      <h3 className="text-[15px] font-semibold max-lg:sr-only">Cliente</h3>
+      <div className={cn("grid gap-2.5 text-[14.5px]", phoneBox)}>
         {whatsapp && <p>{whatsapp}</p>}
         {email && <p className="break-all">{email}</p>}
         {cpf && <p>CPF {cpf}</p>}
+      </div>
         {address.length > 0 && (
-          <div className="flex items-end gap-1.5 text-muted-foreground max-lg:justify-between">
+          <div className={cn("flex items-end gap-1.5 text-[14.5px] text-muted-foreground max-lg:items-center max-lg:justify-between", phoneBox)}>
             <address className="not-italic">
               <span className="block">{address.slice(0, 2).join(", ")}</span>
-              <span className="block">{address.slice(2).join(", ")}</span>
+              <span className="block">{address.slice(2).join(", ").replace("CEP ", "")}</span>
             </address>
             <Button
               variant="ghost"
@@ -295,9 +299,8 @@ export function Customer({ card, whatsapp, email, cpf, address = [], talk }: Cus
             </Button>
           </div>
         )}
-      </div>
       {talk && <TalkButton card={card} label="Escrever" className="max-lg:hidden" />}
-    </SideBox>
+    </section>
   );
 }
 

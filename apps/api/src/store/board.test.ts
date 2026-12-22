@@ -336,3 +336,20 @@ test("a sale has its own address for the team, with who did what", async () => {
     expect(await refusal(await shop.panel.request(`/sales/${wrong}`))).toEqual([404, "not_found"]);
   }
 });
+
+test("the link to pay is not given once the time ended, or once the sale says that nobody should pay", async () => {
+  await shop.order();
+  const link = async () => (await shop.board()).cards.map((card) => card.kind === "order" && card.payLink);
+  expect(await link()).toEqual([expect.stringContaining("/pedidos/1001#")]);
+  await shop.database.query("UPDATE orders SET expires_at = now() - interval '1 second'");
+  expect(await link()).toEqual([null]);
+
+  await shop.database.query("UPDATE orders SET expires_at = now() + interval '1 hour'");
+  await take("deal_1", {});
+  await shop.database.query(`UPDATE orders SET sale_id = (SELECT id FROM won_sales)`);
+  expect(await link()).toEqual([expect.stringContaining("/pedidos/1001#")]);
+  for (const next of [{ lost: true }, { received: true }]) {
+    await shop.database.query("UPDATE won_sales SET next = $1", [JSON.stringify(next)]);
+    expect(await link()).toEqual([null]);
+  }
+});

@@ -1,8 +1,7 @@
-import { type BoardList, boardFilters, type ListFilter, listFilters } from "@romantize/core";
+import { boardFilters, type ListFilter, listFilters } from "@romantize/core";
 import { List, ListFilter as FilterIcon, Menu, Search, SquareKanban, TriangleAlert } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { Link, Outlet, useNavigate } from "react-router";
-import { api } from "./api";
 import { BoardColumns, BoardTabs } from "./board";
 import { filterNames } from "./card-words";
 import { PurchaseList } from "./purchase-list";
@@ -13,7 +12,7 @@ import { Input } from "./ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "./ui/sheet";
 import { useSidebar } from "./ui/sidebar";
 import type { BoardTools } from "./use-dialog";
-import { type Shown, usePurchases } from "./use-purchases";
+import { joined, readAfter, type Shown, usePurchases } from "./use-purchases";
 
 export type View = Shown["view"];
 
@@ -44,16 +43,9 @@ export function PurchasesPage({ first, query, show, q }: PurchasesProps) {
 
   async function more() {
     if (shown.view !== "list") return;
-    const { list } = shown;
-    const after = new URLSearchParams(query);
-    after.set("after", list.cards.at(-1)?.id ?? "");
-    const next = await save(() => api.get<BoardList>(`/admin/board/list?${after}`));
-    if (!next) return;
-    setShown((before) => {
-      const known = new Set(before.view === "list" ? before.list.cards.map(({ id }) => id) : []);
-      const cards = before.view === "list" ? before.list.cards : [];
-      return { view: "list", list: { cards: [...cards, ...next.cards.filter(({ id }) => !known.has(id))], more: next.more } };
-    });
+    const last = shown.list.cards.at(-1)?.id ?? "";
+    const next = await save(() => readAfter(query, last));
+    if (next) setShown((before) => (before.view === "list" ? { view: "list", list: joined(before.list, next) } : before));
   }
 
   const problems = shown.view === "board" ? shown.board.problems : null;
@@ -87,7 +79,7 @@ export function PurchasesPage({ first, query, show, q }: PurchasesProps) {
 
   return (
     <main className="flex min-h-svh min-w-0 flex-col lg:h-svh lg:gap-3.5 lg:px-5 lg:pt-5">
-      <header className="flex items-center gap-1 border-b px-2 py-2.5 lg:gap-3 lg:border-0 lg:p-0">
+      <header className="flex items-center gap-1 border-b px-2 py-[15px] lg:gap-3 lg:border-0 lg:p-0">
         <Button variant="ghost" size="icon" className="size-10 md:hidden" aria-label="Abrir o menu" onClick={toggleSidebar}>
           <Menu className="size-[18px]" />
         </Button>

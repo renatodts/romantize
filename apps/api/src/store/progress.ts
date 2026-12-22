@@ -89,9 +89,9 @@ const isStage = ({ stage }: Standing, ...stages: OrderStage[]) => stage !== null
 
 export const startPreparing = (store: Store, author: Author, number: string) =>
   step(store, author, number, async (queries, order) => {
-    if (order.stage === "preparing") return null;
-    if (order.stage !== "paid") throw new Refusal("not_now");
+    if (!isStage(order, "paid", "preparing")) throw new Refusal("not_now");
     refuseAsked(order);
+    if (order.stage === "preparing") return null;
     await queries.query("UPDATE orders SET preparing_at = now() WHERE id = $1", [order.id]);
     return { field: "stage", from: "paid", to: "preparing" };
   });

@@ -97,7 +97,7 @@ function PayerSelect({ name, value, onValue, problem }: PayerProps) {
       <label htmlFor={id} className="text-muted-foreground">
         {name}
       </label>
-      <NativeSelect id={id} value={value} onChange={(event) => onValue(event.target.value === "customer" ? "customer" : "store")} aria-invalid={Boolean(problem)}>
+      <NativeSelect id={id} className="border-transparent bg-transparent shadow-none" value={value} onChange={(event) => onValue(event.target.value === "customer" ? "customer" : "store")} aria-invalid={Boolean(problem)}>
         {payers.map(([payer, label]) => (
           <NativeSelectOption key={payer} value={payer}>
             {label}

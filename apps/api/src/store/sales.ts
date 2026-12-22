@@ -96,7 +96,7 @@ export const saleColumns = `id, external_id, version::float8 AS version, access_
   next, latest, order_id`;
 
 /** SQL: whether the version that waits for a payment says that nobody should pay: it was lost, or its money came. */
-const isOver = "(won_sales.next->>'lost' = 'true' OR won_sales.next->>'received' = 'true')";
+export const isOver = "(won_sales.next->>'lost' = 'true' OR won_sales.next->>'received' = 'true')";
 
 /** Refuses a new payment of an order whose sale was lost, or whose money came another way, while a card was in review. */
 export async function refuseOver(queries: Queries, orderId: string) {

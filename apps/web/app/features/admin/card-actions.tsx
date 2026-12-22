@@ -26,7 +26,7 @@ export function CardActions({ card, onDone }: { card: BoardCard; onDone: () => P
       {main && main.does !== "ask" && (
         <Button
           // Where its words do not fit beside the others, it has a row of its own.
-          className="h-11 max-w-full flex-[1_0_auto] px-1 lg:h-[34px]"
+          className="h-11 max-w-full flex-[1_0_auto] px-1 lg:h-[34px] lg:text-[13.5px]"
           disabled={busy}
           onClick={() => (main.does === "prepare" ? act("preparing", {}, "Pedido em preparo.") : open(main.panel))}
         >

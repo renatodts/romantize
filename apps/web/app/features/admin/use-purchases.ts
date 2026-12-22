@@ -14,11 +14,26 @@ export const readShown = async (view: Shown["view"], query: URLSearchParams): Pr
     ? { view, board: await api.get<Board>(`/admin/board?${query}`) }
     : { view, list: await api.get<BoardList>(`/admin/board/list?${query}`) };
 
-/** Puts the newest answer over a list that has more pages than it. */
-function joined(before: BoardList, first: BoardList): BoardList {
-  if (before.cards.length <= first.cards.length) return first;
-  const fresh = new Set(first.cards.map(({ id }) => id));
-  return { cards: [...first.cards, ...before.cards.filter(({ id }) => !fresh.has(id))], more: before.more };
+/** The page of the list that comes after a card. */
+export function readAfter(query: URLSearchParams, last: string) {
+  const after = new URLSearchParams(query);
+  after.set("after", last);
+  return api.get<BoardList>(`/admin/board/list?${after}`);
+}
+
+/** Puts a page after the ones that are there. */
+export function joined(before: BoardList, next: BoardList): BoardList {
+  const known = new Set(before.cards.map(({ id }) => id));
+  return { cards: [...before.cards, ...next.cards.filter(({ id }) => !known.has(id))], more: next.more };
+}
+
+/** What is on the page, as it is now: the board, or as many pages of the list as were open. */
+export async function readAgain(view: Shown["view"], query: URLSearchParams, open: number): Promise<Shown> {
+  const answer = await readShown(view, query);
+  if (answer.view === "board") return answer;
+  let { list } = answer;
+  while (list.more && list.cards.length < open) list = joined(list, await readAfter(query, list.cards.at(-1)?.id ?? ""));
+  return { view: "list", list };
 }
 
 /**
@@ -32,6 +47,9 @@ export function usePurchases(first: Shown, query: URLSearchParams) {
   const [now, setNow] = useState(() => new Date());
   const asked = useRef(0);
   const cards = useRef<BoardCard[]>(first.view === "board" ? first.board.cards : []);
+  /** How many cards of the list are open. */
+  const open = useRef(0);
+  open.current = shown.view === "list" ? shown.list.cards.length : 0;
   const { setCount } = useWaiting();
   const { view } = first;
   const search = query.toString();
@@ -39,7 +57,7 @@ export function usePurchases(first: Shown, query: URLSearchParams) {
   const refresh = useCallback(async () => {
     asked.current += 1;
     const turn = asked.current;
-    const answer = await readShown(view, new URLSearchParams(search)).catch(() => null);
+    const answer = await readAgain(view, new URLSearchParams(search), open.current).catch(() => null);
     setNow(new Date());
     // A slower answer to an older question says how it was, not how it is.
     if (turn !== asked.current) return;
@@ -49,10 +67,8 @@ export function usePurchases(first: Shown, query: URLSearchParams) {
       for (const number of newlyPaid(cards.current, answer.board.cards)) toast.success(`Pedido ${number} foi pago.`);
       cards.current = answer.board.cards;
       setCount(answer.board.waiting);
-      setShown(answer);
-    } else {
-      setShown((before) => (before.view === "list" ? { view: "list", list: joined(before.list, answer.list) } : answer));
     }
+    setShown(answer);
   }, [view, search, setCount]);
 
   useEffect(() => {

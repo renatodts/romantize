@@ -1,10 +1,10 @@
-import { formatPhone, formatPrice, type TeamSaleDetail } from "@romantize/core";
+import { type BoardSale, formatPhone, formatPrice, type TeamSaleDetail } from "@romantize/core";
 import { UserPen } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { api } from "./api";
-import { askOf, type SalePanel } from "./card-words";
+import { askOf, contactText, moveOf, type SalePanel } from "./card-words";
 import { PurchaseValues } from "./order-dialog";
 import { Preview } from "./order-panels";
 import { saleMoments } from "./purchase-history";
@@ -42,7 +42,7 @@ export function SaleDialog({ found }: { found: TeamSaleDetail }) {
       onClose={close}
       side={
         <>
-          <Customer card={card} whatsapp={card.whatsapp && formatPhone(card.whatsapp)} email={card.email} talk={panel !== "complete"} />
+          <Customer card={card} whatsapp={card.whatsapp && formatPhone(card.whatsapp)} email={card.email} talk={panel !== "complete" && panel !== "resolve"} />
           <PurchaseValues
             side
             items={card.items}
@@ -86,7 +86,7 @@ function Complete({ current: { card }, open }: Dialog) {
         {message &&
           (contact ? (
             <MainPlace>
-              <SendButton card={card} message={message} label={`Enviar para ${contact}`} large />
+              <SendButton card={card} message={message} label="Enviar para" large />
             </MainPlace>
           ) : (
             <>
@@ -95,15 +95,21 @@ function Complete({ current: { card }, open }: Dialog) {
             </>
           ))}
       </Box>
-      {!card.received && !card.erased && (
-        <Box title="O dinheiro já entrou por fora?">
-          <Hint>O pedido nasce pago quando os dados forem completados.</Hint>
-          <Button variant="outline" className="border-input bg-card" onClick={() => open("received")}>
-            Já recebi {formatPrice(saleTotal(card))}
-          </Button>
-        </Box>
-      )}
+      <AskReceived card={card} open={open} />
     </>
+  );
+}
+
+/** Where the team says that the money came another way, while the sale is still open. */
+function AskReceived({ card, open }: { card: BoardSale; open: Dialog["open"] }) {
+  if (moveOf(card, "paid").panel !== "received") return null;
+  return (
+    <Box title="O dinheiro já entrou por fora?">
+      <Hint>O pedido nasce pago quando os dados forem completados.</Hint>
+      <Button variant="outline" className="border-input bg-card" onClick={() => open("received")}>
+        Já recebi {formatPrice(saleTotal(card))}
+      </Button>
+    </Box>
   );
 }
 
@@ -161,14 +167,17 @@ const Refund = (dialog: Dialog) => (
   />
 );
 
-function Resolve({ current: { card } }: Dialog) {
+function Resolve({ current: { card }, open }: Dialog) {
   return (
-    <Box title="resolver a venda" now>
-      <Hint>{card.problem && saleProblems[card.problem]}</Hint>
-      <MainPlace>
-        <TalkButton card={card} label="Escrever para o cliente" className="h-11 flex-1 lg:h-[42px]" />
-      </MainPlace>
-    </Box>
+    <>
+      <Box title="resolver a venda" now>
+        <Hint>{card.problem && saleProblems[card.problem]}</Hint>
+        <MainPlace>
+          <TalkButton card={card} label={`Escrever para ${contactText(card)}`} className="h-11 min-w-0 flex-1 lg:h-[42px]" />
+        </MainPlace>
+      </Box>
+      <AskReceived card={card} open={open} />
+    </>
   );
 }
 

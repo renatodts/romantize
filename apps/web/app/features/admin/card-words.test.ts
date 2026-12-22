@@ -274,3 +274,12 @@ test("dates are the ones of São Paulo", () => {
   expect(whenTime("2026-12-22T12:12:00Z", now)).toBe("hoje, 09:12");
   expect(whenTime("2026-12-19T12:12:00Z", now)).toBe("19/12, 09:12");
 });
+
+test("a label being canceled is told before anything else is wrong", () => {
+  const changed = { id: "2", externalId: "deal_1", createdAt: "2026-12-21T10:00:00Z", changed: true };
+  for (const problem of [{ sale: changed }, { stockShort: true }]) {
+    expect(statusOf(preparing({ shipment: label({ canceling: true }), ...problem }), new Date())).toMatchObject({
+      text: "Etiqueta em cancelamento. Não poste com ela",
+    });
+  }
+});

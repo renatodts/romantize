@@ -120,6 +120,7 @@ function saleLine(sale: BoardSale): Line {
   if (sale.problem === "sold_out") return bad("Faltam velas no estoque");
   if (sale.problem === "not_for_sale") return bad("Uma vela saiu do site");
   if (sale.problem === "link_expired") return bad("O link venceu");
+  if (sale.erased) return line("off", "Dados do cliente apagados");
   if (sale.received) return line("user", "Já paga, faltam os dados");
   return line("user", "Falta completar");
 }
@@ -130,7 +131,6 @@ export const hasReadyLabel = (order: BoardOrder) => labelIs(order, "ready") && !
 function preparingLine(order: BoardOrder): Line {
   const { stage, pickup, dueDay, late, shipment, invoiceIssued } = order;
   if (order.stockShort) return bad("Faltaram velas no estoque");
-  if (shipment?.canceling) return bad("Etiqueta em cancelamento. Não poste com ela");
   if (shipment?.problem) return bad("A etiqueta foi recusada");
   if (hasReadyLabel(order)) return line("tag", "Etiqueta pronta. Ao postar, muda sozinho");
   if (late && dueDay) return bad(`${pickup ? "Retirada atrasada" : "Atrasado"}, era até ${shortDay(dueDay)}`);
@@ -156,8 +156,11 @@ function orderLine(order: BoardOrder, now: Date): Line {
     return line("clock", left ? `Falta pagar: ${left}` : "O tempo para pagar acabou");
   }
   if (stage === "undelivered") return bad("Entrega não realizada");
+  const isHere = stage === "paid" || stage === "preparing";
+  // Before anything else: the parcel could still go with it.
+  if (isHere && order.shipment?.canceling) return bad("Etiqueta em cancelamento. Não poste com ela");
   if (order.sale?.changed) return bad("A venda mudou no CRM");
-  if (stage === "paid" || stage === "preparing") return preparingLine(order);
+  if (isHere) return preparingLine(order);
   if (stage === "sent") return line("truck", order.shipment?.byHand === false ? "A caminho, com rastreio" : "Sem rastreio automático");
   const day = order.deliveredAt ? ` em ${shortDay(dayOf(new Date(order.deliveredAt)))}` : "";
   return line("check", `${order.pickup ? "Retirado" : "Entregue"}${day}`);

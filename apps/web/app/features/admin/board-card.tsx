@@ -42,8 +42,8 @@ export function StatusLine({ card, now }: { card: BoardCard; now: Date }) {
   const { icon, text, bad } = statusOf(card, now);
   const Icon = icons[icon];
   return (
-    <p className={cn("flex items-start gap-1.5", bad && "font-semibold text-destructive")}>
-      <Icon className="mt-[3px] size-[15px] shrink-0" aria-hidden="true" />
+    <p className={cn("flex items-start gap-1.5 lg:text-[13.5px]", bad && "font-semibold text-destructive")}>
+      <Icon className="mt-[3px] size-[15px] lg:mt-0.5 shrink-0" aria-hidden="true" />
       <span className="min-w-0 break-words">{text}</span>
     </p>
   );
@@ -69,7 +69,7 @@ export function Contact({ card }: { card: BoardCard }) {
   if (!text) return null;
   const Icon = card.whatsapp ? Phone : Mail;
   return (
-    <p className="flex min-w-0 items-center gap-1.5">
+    <p className="flex min-w-0 items-center gap-1.5 lg:text-[13.5px]">
       <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
       <span className="truncate">{text}</span>
     </p>
@@ -84,7 +84,7 @@ export function PurchaseCard({ card, now, children }: { card: BoardCard; now: Da
   return (
     <article
       className={cn(
-        "relative grid grid-cols-[minmax(0,1fr)] gap-[5px] rounded-[10px] border bg-card p-3.5 text-[15px] shadow-xs lg:p-2.5 lg:text-sm",
+        "relative grid grid-cols-[minmax(0,1fr)] gap-[5px] rounded-[10px] border bg-card p-3.5 text-[15px] shadow-xs lg:p-2.5 lg:text-sm lg:leading-[1.4]",
         isRed(card) && "border-l-4 border-l-destructive",
       )}
     >

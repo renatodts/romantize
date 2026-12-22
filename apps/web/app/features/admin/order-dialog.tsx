@@ -1,7 +1,7 @@
 import { formatPhone, formatPrice, keptCosts, paidWith, type TeamOrder } from "@romantize/core";
 import type { ReactNode } from "react";
-import { type OrderPanel, moveOf } from "./card-words";
-import { orderPanels } from "./order-panels";
+import { moveOf, type OrderPanel, type Panel } from "./card-words";
+import { Invoice, orderPanels } from "./order-panels";
 import { orderMoments } from "./purchase-history";
 import { Box, Customer, History, Notice, PurchaseFrame, SideBox, Values } from "./purchase-frame";
 import { menuItems, moveItems } from "./purchase-menu";
@@ -9,6 +9,9 @@ import { saleProblems } from "./sale-words";
 import { Button } from "./ui/button";
 import { useActs } from "./use-acts";
 import { useDialog } from "./use-dialog";
+
+/** The steps that have the mark of the invoice among them. Every other one of a paid order shows it apart. */
+const withInvoice: Panel[] = ["prepare", "send", "collect", "done"];
 
 export function OrderDialog({ found }: { found: TeamOrder }) {
   const dialog = useDialog(`/admin/orders/${found.order.number}`, found);
@@ -65,6 +68,11 @@ export function OrderDialog({ found }: { found: TeamOrder }) {
         open={open}
         onBack={back}
       />
+      {card.invoiceIssued !== null && !back && !withInvoice.includes(panel) && (
+        <div className="grid gap-3">
+          <Invoice current={current} onUpdate={update} onFail={fail} />
+        </div>
+      )}
       <OrderValues current={current} />
     </PurchaseFrame>
   );

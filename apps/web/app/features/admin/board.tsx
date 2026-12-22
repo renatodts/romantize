@@ -67,7 +67,10 @@ export function BoardTabs({ board, ...props }: BoardProps) {
   useEffect(() => {
     const list = tabs.current;
     const tab = list?.querySelector<HTMLElement>(`[data-column="${shown}"]`);
-    if (list && tab) list.scrollTo({ left: tab.offsetLeft - (list.clientWidth - tab.clientWidth) / 2, behavior: "smooth" });
+    if (!list || !tab) return;
+    // Only as far as it takes to show the whole tab.
+    const [first, last] = [tab.offsetLeft - 16, tab.offsetLeft + tab.clientWidth + 16 - list.clientWidth];
+    if (list.scrollLeft > first || list.scrollLeft < last) list.scrollTo({ left: list.scrollLeft > first ? first : last, behavior: "smooth" });
   }, [shown]);
 
   function end(event: TouchEvent) {

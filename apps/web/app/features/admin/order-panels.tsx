@@ -118,7 +118,7 @@ function OtherSteps({ current: { card }, open }: PanelProps) {
   );
 }
 
-function Invoice(props: PanelProps) {
+export function Invoice(props: Pick<PanelProps, "current" | "onUpdate" | "onFail">) {
   const { send, saving, error } = useStep({ ...props, onDone: props.onUpdate });
   return (
     <>
@@ -139,7 +139,7 @@ function Pay(props: PanelProps) {
           <>
             <Preview text={message.text} />
             <MainPlace>
-              <SendButton card={card} message={message} label={card.whatsapp ? "Lembrar pelo WhatsApp" : "Lembrar por email"} large />
+              <SendButton card={card} message={message} label="Lembrar" large />
             </MainPlace>
           </>
         )}
@@ -148,7 +148,7 @@ function Pay(props: PanelProps) {
         <Box title="O dinheiro já entrou por fora?">
           <Hint>O pagamento aberto no site é cancelado, para ninguém pagar duas vezes.</Hint>
           <Button variant="outline" className="border-input bg-card" onClick={() => props.open("received")}>
-            Já recebi {formatPrice(card.totalCents)}
+            Já recebi o pagamento
           </Button>
         </Box>
       )}
@@ -183,7 +183,7 @@ function Received({ current: { card }, onFail, onReceived, onBack }: PanelProps)
       </Hint>
       <SaveError error={error} />
       <MainButton disabled={saving} onClick={() => void mark()}>
-        {saving ? "Salvando…" : `Já recebi ${formatPrice(card.totalCents)}`}
+        {saving ? "Salvando…" : "Já recebi o pagamento"}
       </MainButton>
       <Back onBack={onBack} />
     </Box>
@@ -199,7 +199,7 @@ function Expired({ current: { card } }: PanelProps) {
         <>
           <Preview text={message.text} />
           <MainPlace>
-            <SendButton card={card} message={message} label="Escrever" large />
+            <SendButton card={card} message={message} label="Escrever para" large />
           </MainPlace>
         </>
       )}
@@ -262,6 +262,14 @@ function Send(props: PanelProps) {
   return <Dispatch {...props} />;
 }
 
+/** Words, and more of them where there is room. */
+const wideOnly = (words: string, more: string) => (
+  <>
+    {words}
+    <span className="max-lg:hidden">{more}</span>
+  </>
+);
+
 function Dispatch(props: PanelProps) {
   const { current } = props;
   const { card, shipment } = current;
@@ -273,7 +281,7 @@ function Dispatch(props: PanelProps) {
   const labelDetail = isReady
     ? `${shipment?.service}, ${shipment?.provider === "simulated" ? "simulada" : "pronta"}. Ao postar, o pedido muda sozinho.`
     : offer
-      ? `${offer.service}, ${formatPrice(offer.priceCents)} hoje. O cliente pagou ${formatPrice(offer.paidCents)}.`
+      ? wideOnly(`${offer.service}, ${formatPrice(offer.priceCents)}`, ` hoje. O cliente pagou ${formatPrice(offer.paidCents)}.`)
       : noOffer
         ? "Não dá para comprar agora."
         : "Consultando o preço…";
@@ -291,7 +299,13 @@ function Dispatch(props: PanelProps) {
             title={isReady ? "Usar a etiqueta daqui" : shipment ? "Continuar a etiqueta" : "Comprar a etiqueta aqui"}
             detail={labelDetail}
           />
-          <Choice name={name} checked={way === "hand"} onCheck={() => setWay("hand")} title="Já enviei por fora" detail="Informe a transportadora e o código." />
+          <Choice name={name} checked={way === "hand"} onCheck={() => setWay("hand")} title="Já enviei por fora" detail={
+              <>
+                <span className="lg:hidden">Transportadora e código</span>
+                <span className="max-lg:hidden">Informe a transportadora e o código.</span>
+              </>
+            }
+          />
         </>
       )}
       {way === "label" && !canceling ? (
@@ -299,8 +313,15 @@ function Dispatch(props: PanelProps) {
           <ReadyLabel {...props} />
         ) : (
           <>
+            {shipment?.problem && (
+              <p className="border-l-2 border-destructive pl-3 text-sm">
+                {shipment.provider === "melhor-envio" ? "Melhor Envio: " : ""}
+                {shipment.problem}
+              </p>
+            )}
             <SaveError error={noOffer} />
             {offer && <Buy {...props} offer={offer} read={read} />}
+            {shipment && <Unlabel {...props} />}
           </>
         )
       ) : (
@@ -313,7 +334,7 @@ function Dispatch(props: PanelProps) {
 
 function Buy(props: PanelProps & { offer: LabelOffer; read: () => Promise<void> }) {
   const { current, offer, read } = props;
-  const { card, shipment } = current;
+  const { card } = current;
   const [invoiceKey, setInvoiceKey] = useState("");
   const { send, saving, error, problem } = useStep({ ...props, onDone: props.onUpdate });
   const form = useId();
@@ -324,12 +345,6 @@ function Buy(props: PanelProps & { offer: LabelOffer; read: () => Promise<void> 
   }
   return (
     <form id={form} noValidate className="grid gap-3" onSubmit={(event) => void buy(event)}>
-      {shipment?.problem && (
-        <p className="border-l-2 border-destructive pl-3 text-sm">
-          {shipment.provider === "melhor-envio" ? "Melhor Envio: " : ""}
-          {shipment.problem}
-        </p>
-      )}
       {card.invoiceIssued && (
         <TextField
           label="Chave da nota fiscal"
@@ -343,9 +358,15 @@ function Buy(props: PanelProps & { offer: LabelOffer; read: () => Promise<void> 
       )}
       <SaveError error={error} />
       <MainButton type="submit" form={form} disabled={saving}>
-        {saving ? "Comprando…" : `Comprar etiqueta por ${formatPrice(offer.priceCents)}`}
+        {saving ? (
+          "Comprando…"
+        ) : (
+          <span>
+            Comprar etiqueta<span className="lg:hidden">,</span>
+            <span className="max-lg:hidden"> por</span> {formatPrice(offer.priceCents)}
+          </span>
+        )}
       </MainButton>
-      {shipment && <Unlabel {...props} />}
     </form>
   );
 }
@@ -574,6 +595,7 @@ function Done(props: PanelProps) {
   const day = order.withdrawUntil;
   return (
     <Box title={card.pickup ? "Pedido retirado" : "Pedido entregue"}>
+      <Parcel {...props} />
       <Hint>{day ? `O cliente ainda pode desistir pela lei até ${shortDay(day)}.` : "Nada falta fazer."}</Hint>
       <Invoice {...props} />
       <Others>
@@ -609,7 +631,7 @@ function Decide(props: PanelProps) {
       <form
         id={id}
         noValidate
-        className="grid gap-3 rounded-xl border bg-card p-4"
+        className="grid gap-3"
         onSubmit={(event) => {
           event.preventDefault();
           if (choice === "keep") void send("kept", {}, "O pedido continua valendo.");
