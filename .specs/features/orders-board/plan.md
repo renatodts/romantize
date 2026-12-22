@@ -2,7 +2,7 @@
 
 **Approved**: not given for this plan, which the owner has not read. He approved the design it builds ("Ficou muito bom", 2026-12-22) and its construction, on the condition that Claude approved the other side's answers, which happened on 2026-12-22: "Se você aprovar tudo, comece a construir com a TLC Spec Lean em fases, bem planejado". It is built under that and his standing mandate, quoted in Sources
 **Settled mid-build:** none by him. S1 to S5 went in one commit: taking the old lists away breaks the old pages, so the board, the dialogs and the phone could not land apart
-**Review:** not sent yet
+**Review:** sent at a42a065
 **Fix pass:** not made yet
 **Break the plan:** round 1 - critical: 1, high: 6 - an order whose customer asked to cancel could still be prepared, labelled and sent from an old page: now the API refuses it (31). A sale whose order was canceled had no column (2). A refund that is stuck was nowhere: now it is in Cancelamento and counted (3, 30). A label being canceled offered to be printed, and a canceled order with a label offered "Pacote voltou" (9). "Lembrar" and "Enviar link" were offered when the link cannot be used (9). The oldest sales were cut from the board, and forgotten ones never left it (2, 4). A label taken over by hand looked automatic (9)
 
