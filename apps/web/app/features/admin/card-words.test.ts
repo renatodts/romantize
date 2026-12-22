@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import {
   askOf,
   contactText,
+  doings,
   firstColumn,
   isPanelFor,
   mailUrl,
@@ -114,7 +115,7 @@ test("each situation has one main button", () => {
   expect(button(waiting())).toBe("Lembrar");
   expect(button(waiting({ checking: true, payLink: null }))).toBeNull();
   expect(button(waiting({ status: "expired", payLink: null }))).toBe("Escrever");
-  expect(mainOf(order())).toEqual({ does: "prepare", label: "Preparar" });
+  expect(mainOf(order())).toEqual({ does: "act", label: "Preparar", act: "prepare" });
   expect(button(preparing())).toBe("Enviar");
   expect(button(preparing({ shipment: label({ status: "buying", problem: "sem saldo" }) }))).toBe("Enviar");
   expect(button(preparing({ shipment: label() }))).toBe("Imprimir");
@@ -133,12 +134,15 @@ test("each situation has one main button", () => {
   expect(button(canceled({ refundLate: true }))).toBeNull();
 });
 
-test("only preparing changes something without the dialog", () => {
+test("only starting and taking back the preparation change something without the dialog", () => {
   const cards = [sale(), waiting(), order(), preparing(), preparing({ pickup: true }), sent({ shipment: byHand }), order(asked), canceled({ refundByHand: true })];
-  expect(cards.filter((card) => mainOf(card)?.does === "prepare")).toEqual([order()]);
+  expect(cards.filter((card) => mainOf(card)?.does === "act")).toEqual([order()]);
   const at = (card: BoardOrder | BoardSale) =>
     (["customer", "paid", "preparing", "sent", "done", "canceling"] as const).filter((to) => moveOf(card, to).verdict === "now");
-  expect(cards.map(at)).toEqual([[], [], ["preparing"], [], [], [], [], []]);
+  expect(cards.map(at)).toEqual([[], [], ["preparing"], ["paid"], ["paid"], [], [], []]);
+  const acts = Object.entries(doings);
+  expect(acts.map(([, { step }]) => step)).toEqual(["preparing", "preparing", "invoice", "invoice"]);
+  for (const [name, { undo }] of acts) expect(doings[undo].undo).toBe(name);
 });
 
 describe("the line of a card", () => {
@@ -205,7 +209,8 @@ describe("a move", () => {
     expect(verdicts(waiting({ sale: { id: "2", externalId: "deal_1", createdAt: "2026-12-21T10:00:00Z", changed: false } }))).toEqual(["received", no, no, no, "cancel"]);
     expect(verdicts(order())).toEqual([no, "now", "send", no, "cancel"]);
     expect(verdicts(order({ pickup: true }))).toEqual([no, "now", no, "collect", "cancel"]);
-    expect(verdicts(preparing())).toEqual([no, no, "send", no, "cancel"]);
+    expect(verdicts(preparing())).toEqual(["now", no, "send", no, "cancel"]);
+    expect(verdicts(preparing({ shipment: label() }))).toEqual([no, no, "send", no, "cancel"]);
     expect(verdicts(sent())).toEqual([no, "returned", no, "delivered", "cancel"]);
     expect(verdicts(delivered())).toEqual([no, no, "undelivered", no, "cancel"]);
     expect(verdicts(delivered({ pickup: true }))).toEqual([no, "undelivered", no, no, "cancel"]);
@@ -215,10 +220,11 @@ describe("a move", () => {
   test("says why it does not fit", () => {
     expect(moveOf(waiting(), "paid")).toMatchObject({ title: "A preparar", detail: "O pagamento é confirmado sozinho." });
     expect(moveOf(order(), "customer").detail).toBe("Este pedido já foi pago.");
+    expect(moveOf(preparing({ shipment: label({ canceling: true }) }), "paid")).toMatchObject({ title: "A preparar", detail: "Cancele a etiqueta antes." });
     expect(moveOf(preparing(), "done")).toMatchObject({ title: "Concluído", detail: "Só depois de enviado." });
   });
   test("is offered with the ones that fit first, and never to the column it is in", () => {
-    expect(movesOf(preparing()).map(({ title }) => title)).toEqual(["Mover para Enviado", "A preparar", "Concluído"]);
+    expect(movesOf(preparing()).map(({ title }) => title)).toEqual(["Voltar para A preparar", "Mover para Enviado", "Concluído"]);
     expect(movesOf(sent()).map(({ title }) => title)).toEqual(["Voltar para Em preparo", "Mover para Concluído", "A preparar"]);
   });
 });

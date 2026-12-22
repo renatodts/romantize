@@ -14,7 +14,7 @@ import {
   UserPen,
 } from "lucide-react";
 import type { MenuItem } from "./card-menu";
-import { askOf, type Move, moveOf, movesOf, othersOf, type Panel } from "./card-words";
+import { type Act, askOf, type Move, moveOf, movesOf, othersOf, type Panel } from "./card-words";
 import { copyText } from "./send-button";
 
 const icons: Partial<Record<BoardColumn, typeof Ban>> = { paid: ClipboardList, preparing: Package, sent: Truck, done: Check, canceling: CircleX };
@@ -22,11 +22,11 @@ const icons: Partial<Record<BoardColumn, typeof Ban>> = { paid: ClipboardList, p
 /** What a menu does with a purchase: a step at once, or the dialog where it is asked. */
 export interface Tools {
   open: (panel: Panel) => void;
-  act: (step: "preparing" | "invoice", body: object, done: string) => void;
+  act: (act: Act) => void;
 }
 
 function moveItem(move: Move, { open, act }: Tools): MenuItem {
-  const { to, verdict, title, detail, panel } = move;
+  const { to, verdict, title, detail, panel, act: name } = move;
   const Icon = verdict === "refused" ? Ban : title.startsWith("Voltar") ? Undo2 : (icons[to] ?? Check);
   return {
     key: to,
@@ -35,7 +35,7 @@ function moveItem(move: Move, { open, act }: Tools): MenuItem {
     detail,
     off: verdict === "refused",
     danger: to === "canceling" && verdict !== "refused",
-    onSelect: () => (panel ? open(panel) : act("preparing", {}, "Pedido em preparo.")),
+    onSelect: () => (panel ? open(panel) : name && act(name)),
   };
 }
 
@@ -61,7 +61,7 @@ export function menuItems(card: BoardCard, tools: Tools): MenuItem[] {
         icon: issued ? <FileCheck /> : <FileX />,
         title: issued ? "Marcar nota emitida" : "Desmarcar nota emitida",
         detail: "Muda na hora",
-        onSelect: () => tools.act("invoice", { issued }, issued ? "Nota marcada como emitida." : "Nota marcada como não emitida."),
+        onSelect: () => tools.act(issued ? "invoice" : "uninvoice"),
       });
     }
     if (card.address.length > 0) {

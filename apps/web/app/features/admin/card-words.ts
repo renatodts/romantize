@@ -224,11 +224,28 @@ export const contactText = ({ whatsapp, email }: BoardCard) => (whatsapp ? forma
 export const cardName = (card: BoardCard) =>
   card.name || (card.kind === "sale" && card.erased ? "Dados apagados" : "Cliente sem nome");
 
+/** What changes an order at once. Each one has another that takes it back. */
+export type Act = "prepare" | "unprepare" | "invoice" | "uninvoice";
+
+interface Doing {
+  step: "preparing" | "invoice";
+  body: object;
+  done: string;
+  undo: Act;
+}
+
+export const doings: Record<Act, Doing> = {
+  prepare: { step: "preparing", body: { started: true }, done: "Pedido em preparo.", undo: "unprepare" },
+  unprepare: { step: "preparing", body: { started: false }, done: `Pedido de volta em “${columnNames.paid}”.`, undo: "prepare" },
+  invoice: { step: "invoice", body: { issued: true }, done: "Nota marcada como emitida.", undo: "uninvoice" },
+  uninvoice: { step: "invoice", body: { issued: false }, done: "Nota marcada como não emitida.", undo: "invoice" },
+};
+
 export type Main =
   /** Opens the conversation, or the email of whoever has no WhatsApp. */
   | { does: "ask"; label: string }
   /** Changes at once. */
-  | { does: "prepare"; label: string }
+  | { does: "act"; label: string; act: Act }
   | { does: "open"; label: string; panel: Panel };
 
 const open = (label: string, panel: Panel): Main => ({ does: "open", label, panel });
@@ -240,7 +257,7 @@ function orderMain(order: BoardOrder): Main | null {
   if (order.parcelOut) return labelIs(order, "buying", "ready") ? null : open("Pacote voltou", "parcel");
   if (status === "awaiting_payment") return order.payLink ? { does: "ask", label: "Lembrar" } : null;
   if (status === "expired") return order.column ? { does: "ask", label: "Escrever" } : null;
-  if (stage === "paid") return { does: "prepare", label: "Preparar" };
+  if (stage === "paid") return { does: "act", label: "Preparar", act: "prepare" };
   if (stage === "preparing") {
     if (pickup) return open("Já retirou", "collect");
     if (order.shipment?.canceling) return null;
@@ -310,6 +327,8 @@ export interface Move {
   detail: string;
   /** What opens, when something does. */
   panel?: Panel;
+  /** What happens, when it is at once. */
+  act?: Act;
 }
 
 const stageColumns: Record<OrderStage, BoardColumn> = {
@@ -361,8 +380,11 @@ function orderMove(order: BoardOrder, to: BoardColumn): Verdict {
     if (to === "preparing") return opens("returned", "Confirma que o pacote voltou.", "Voltar para Em preparo");
     return refused("O pacote já saiu.");
   }
-  if (to === "preparing") return { verdict: "now", detail: "Muda na hora." };
-  if (to === "paid") return refused("O preparo já começou.");
+  if (to === "preparing") return { verdict: "now", act: "prepare", detail: "Muda na hora." };
+  if (to === "paid") {
+    if (order.shipment) return refused("Cancele a etiqueta antes.");
+    return { verdict: "now", act: "unprepare", detail: "Muda na hora.", title: `Voltar para ${columnNames.paid}` };
+  }
   if (to === "sent") return pickup ? refused("É retirada: vai direto para Concluído.") : opens("send", "Abre a etiqueta ou o código.");
   return pickup ? opens("collect", "Confirma que o cliente retirou.") : refused("Só depois de enviado.");
 }

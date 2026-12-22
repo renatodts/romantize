@@ -2,7 +2,7 @@ import { formatPrice, type LabelOffer, type SentForm, type TeamOrder, type TeamS
 import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { ApiError, api } from "./api";
-import { askOf, columnNames, hasReadyLabel, moveOf, type OrderPanel, othersOf, shortDay, whenDay } from "./card-words";
+import { type Act, askOf, columnNames, hasReadyLabel, moveOf, type OrderPanel, othersOf, shortDay, whenDay } from "./card-words";
 import { Box, Choice, Hint, InvoiceSwitch, MainButton, MainPlace, Notice } from "./purchase-frame";
 import { SaveError, useSave } from "./save";
 import { SendButton, TalkButton } from "./send-button";
@@ -22,6 +22,9 @@ export interface PanelProps {
   /** The money of its sale came, so this order is over and the sale waits again. */
   onReceived: () => void;
   open: (panel: OrderPanel) => void;
+  /** Does at once what can be taken back at once. */
+  act: (act: Act) => Promise<void>;
+  busy: boolean;
   /** Only when the step was opened over the usual one. */
   onBack?: () => void;
 }
@@ -210,14 +213,13 @@ function Expired({ current: { card } }: PanelProps) {
 const until = (day: string | null) => (day ? ` até ${shortDay(day)}` : "");
 
 function Prepare(props: PanelProps) {
+  const { act, busy } = props;
   const { card } = props.current;
-  const { send, saving, error } = useStep(props);
   return (
     <Box title={`preparar${card.pickup ? " a retirada" : ""}${until(card.dueDay)}`} now>
       <Invoice {...props} />
-      <SaveError error={error} />
-      <MainButton disabled={saving} onClick={() => void send("preparing", {}, "Pedido em preparo.")}>
-        {saving ? "Salvando…" : "Começar o preparo"}
+      <MainButton disabled={busy} onClick={() => void act("prepare")}>
+        {busy ? "Salvando…" : "Começar o preparo"}
       </MainButton>
       <Others>
         {card.pickup ? (

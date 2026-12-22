@@ -65,6 +65,48 @@ describe("preparing", () => {
   });
 });
 
+describe("taking the preparation back", () => {
+  const back = { started: false };
+
+  test("leaves the order as if nobody had begun, tells no customer, and can be done again", async () => {
+    const access = await shop.paidOrder();
+    await shop.teamOrder(access.number, "preparing", {});
+    const before = await shop.count("outbox_emails");
+    const after = await shop.teamOrder(access.number, "preparing", back);
+    expect(after.card).toMatchObject({ column: "paid", stage: "paid", prepared: false });
+    expect(after.history[0]?.changes).toEqual([{ field: "stage", from: "preparing", to: "paid" }]);
+    expect((await shop.show(access)).stage).toBe("paid");
+    expect(await shop.count("outbox_emails")).toBe(before);
+    // Again is nothing, and is not refused.
+    expect((await shop.teamOrder(access.number, "preparing", back)).history).toHaveLength(2);
+    expect((await shop.teamOrder(access.number, "preparing", { started: true })).card.column).toBe("preparing");
+  });
+
+  test("is refused while a label could still be posted", async () => {
+    const { number } = await shop.paidOrder();
+    await shop.teamOrder(number, "preparing", {});
+    await shop.teamOrder(number, "label", { priceCents: 1700, invoiceKey: "" });
+    expect(await refusal(await shop.team(number, "preparing", back))).toEqual([409, "has_label"]);
+    await shop.database.query("UPDATE shipments SET cancel_asked_at = now()");
+    expect(await refusal(await shop.team(number, "preparing", back))).toEqual([409, "has_label"]);
+    expect((await shop.teamOrder(number)).card.column).toBe("preparing");
+    await shop.database.query("UPDATE shipments SET status = 'canceled'");
+    expect((await shop.teamOrder(number, "preparing", back)).card.column).toBe("paid");
+  });
+
+  test("is refused in any other stage, and while the customer waits for an answer", async () => {
+    const waiting = await shop.order();
+    expect(await refusal(await shop.team(waiting.number, "preparing", back))).toEqual([409, "not_now"]);
+    const sent = await shop.paidOrder();
+    await shop.teamOrder(sent.number, "sent", { carrier: "PAC", tracking: "" });
+    expect(await refusal(await shop.team(sent.number, "preparing", back))).toEqual([409, "not_now"]);
+    const asked = await shop.paidOrder();
+    await shop.teamOrder(asked.number, "preparing", {});
+    await shop.withdraw(asked);
+    expect(await refusal(await shop.team(asked.number, "preparing", back))).toEqual([409, "asked_to_cancel"]);
+  });
+});
+
 describe("sending by hand", () => {
   test("shows carrier and code to the customer, on the page and by email", async () => {
     const access = await shop.paidOrder();

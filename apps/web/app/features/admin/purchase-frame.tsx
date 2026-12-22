@@ -92,6 +92,10 @@ export function PurchaseFrame({ card, about, isCrm, column, menu, moves, childre
           event.preventDefault();
           if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
         }}
+        // The message of what was just done is over the dialog, and is not outside it.
+        onInteractOutside={(event) => {
+          if (event.target instanceof Element && event.target.closest("[data-sonner-toaster]")) event.preventDefault();
+        }}
         className="flex h-dvh max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 p-0 leading-[1.4] sm:max-w-none lg:h-auto lg:max-h-[calc(100svh-2.5rem)] lg:w-[calc(100%-3rem)] lg:max-w-[1020px] lg:rounded-[14px]"
       >
         <header className="flex items-center gap-2.5 max-lg:border-b max-lg:px-2 max-lg:py-2.5 lg:px-6 lg:pt-5 lg:pb-3.5">
