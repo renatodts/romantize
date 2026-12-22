@@ -46,10 +46,10 @@ export function LightingPage({ site }: { site: SiteCatalog }) {
           {steps.map(({ photo, title, text }, index) => (
             <li key={photo}>
               <img
-                src={`/assets/placeholders/${photo}.jpg`}
+                src={`/assets/brand/${photo}.jpg`}
                 alt=""
-                width="1080"
-                height="1350"
+                width="1200"
+                height="1500"
                 loading={index === 0 ? "eager" : "lazy"}
               />
               <h2>{title}</h2>
