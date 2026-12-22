@@ -12,6 +12,8 @@ export interface Integration {
   send: { url: string; key: Buffer } | null;
   /** Where to read again what superbaileys changed. */
   feed: { url: string; key: string } | null;
+  /** Asks superbaileys to send the messages of the team. It needs `send`. */
+  messages: boolean;
 }
 
 /** Reads the settings. What is wrong is left off, and the log says so without its value. */
@@ -42,10 +44,19 @@ export function readIntegration(env: NodeJS.ProcessEnv, store: Pick<Store, "test
   };
   const [sendUrl, sendKey] = [address("INTEGRATION_URL"), secret("INTEGRATION_SEND_SECRET")];
   const [feedUrl, feedKey] = [address("INTEGRATION_FEED_URL"), bearer("INTEGRATION_FEED_KEY")];
+  const send = sendUrl && sendKey ? { url: sendUrl, key: sendKey } : null;
+  /** What is turned on by itself, because superbaileys delivers each thing in its time. */
+  const isOn = (name: string) => {
+    const value = env[name];
+    if (value && value !== "on") console.warn(`${name} only knows the value on, so it is off`);
+    if (value === "on" && !send) console.warn(`${name} is off, because INTEGRATION_URL and INTEGRATION_SEND_SECRET do not work`);
+    return value === "on" && send !== null;
+  };
   return {
     receiveKey: secret("INTEGRATION_RECEIVE_SECRET"),
     readKey: bearer("INTEGRATION_READ_KEY"),
-    send: sendUrl && sendKey ? { url: sendUrl, key: sendKey } : null,
+    send,
     feed: feedUrl && feedKey ? { url: feedUrl, key: feedKey } : null,
+    messages: isOn("INTEGRATION_MESSAGES"),
   };
 }

@@ -1,5 +1,5 @@
 import { type Context, Hono } from "hono";
-import type { Author } from "../admin/log.ts";
+import type { Writer } from "./crm-messages.ts";
 import { failure } from "../failure.ts";
 import { jsonBody, type StaffEnv } from "../staff/routes.ts";
 import { cancelByTeam } from "./cancel.ts";
@@ -12,7 +12,7 @@ import { markChecked } from "./sales.ts";
 import type { Store } from "./store.ts";
 import { readTeamOrder } from "./team-orders.ts";
 
-type Step = (store: Store, author: Author, number: string, body: Record<string, unknown>) => Promise<unknown>;
+type Step = (store: Store, author: Writer, number: string, body: Record<string, unknown>) => Promise<unknown>;
 
 const steps: Record<string, Step> = {
   preparing: startPreparing,

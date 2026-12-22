@@ -22,6 +22,8 @@ export interface IntegrationStatus {
   isRead: boolean;
   sends: "on" | "simulated" | "off";
   feeds: boolean;
+  /** Messages to customers leave by the CRM. */
+  writes: boolean;
   /** ISO 8601, or null when it never happened. */
   lastIn: string | null;
   lastOut: string | null;

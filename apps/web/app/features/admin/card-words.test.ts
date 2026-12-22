@@ -1,4 +1,4 @@
-import type { BoardOrder, BoardSale, TeamShipment } from "@romantize/core";
+import { type BoardOrder, type BoardSale, type TeamMessage, type TeamShipment, wholeText } from "@romantize/core";
 import { describe, expect, test } from "vitest";
 import {
   contactText,
@@ -17,12 +17,14 @@ import {
   whenTime,
   writePanelOf,
 } from "./card-words.ts";
-import { describeSent, lastSent, messageOf, shortLink, wholeText } from "./message-words.ts";
+import { describeSent, heldBy, lastSent, messageOf, shortLink, whyFailed } from "./message-words.ts";
 
 const now = new Date("2026-12-22T15:00:00Z");
 
+const talk = { whatsappBy: "app", conversationUrl: null, crmTrouble: null } as const;
 const order = (changes: Partial<BoardOrder> = {}): BoardOrder => ({
   kind: "order",
+  ...talk,
   column: "paid",
   alert: false,
   id: "1",
@@ -73,6 +75,7 @@ const label = (changes: Partial<TeamShipment> = {}): TeamShipment => ({
 const byHand = label({ provider: "manual", status: "posted", byHand: true });
 const sale = (changes: Partial<BoardSale> = {}): BoardSale => ({
   kind: "sale",
+  ...talk,
   column: "customer",
   alert: false,
   id: "2",
@@ -95,6 +98,7 @@ const sale = (changes: Partial<BoardSale> = {}): BoardSale => ({
   items: [],
   erased: false,
   linkSentAt: null,
+  crmSentAt: null,
   emailFailedAt: null,
   ...changes,
 });
@@ -321,20 +325,48 @@ describe("a message", () => {
     expect(shortLink("https://loja.test/venda/2#k")).toBe("loja.test/venda/…");
   });
   test("tells how it went, and when the same one last did", () => {
-    const one = { id: "m", kind: "link", channel: "email", state: "sent", at: "2026-12-22T13:32:00Z", by: "Bia" } as const;
-    expect((["sent", "waiting", "failed", "held", "dropped"] as const).map((state) => describeSent({ ...one, state }))).toEqual([
+    const one = { id: "m", kind: "link", channel: "email", state: "sent", at: "2026-12-22T13:32:00Z", by: "Bia", problem: "", said: "", freeAt: null } as const;
+    expect((["sent", "waiting", "failed", "held", "dropped", "unsure"] as const).map((state) => describeSent({ ...one, state }))).toEqual([
       "Link enviado por email",
       "Link saindo por email",
       "Link por email não saiu",
       "Link por email não saiu: a loja em teste só escreve para a equipe",
       "Link por email não precisou sair",
+      "Link por email: não sabemos se saiu",
     ]);
+    expect(describeSent({ kind: "link", channel: "crm", state: "waiting" })).toBe("Link saindo por WhatsApp");
     expect(describeSent({ kind: "talk", channel: "whatsapp", state: "sent" })).toBe("Mensagem enviada por WhatsApp");
-    expect(lastSent([{ ...one, state: "failed" }, one], "link", now)).toBe("Já enviada hoje, 10:32, por email.");
-    expect(lastSent([{ ...one, state: "failed" }], "link", now)).toBeNull();
-    expect(lastSent([one], "talk", now)).toBeNull();
+    expect(lastSent(sale(), [{ ...one, state: "failed" }, one], "link", now)).toBe("Já enviada hoje, 10:32, por email.");
+    expect(lastSent(sale(), [{ ...one, state: "failed" }], "link", now)).toBeNull();
+    expect(lastSent(sale(), [one], "talk", now)).toBeNull();
+    const byCrm = (at: string) => sale({ crmSentAt: at });
+    expect(lastSent(byCrm("2026-12-22T14:00:00Z"), [one], "link", now)).toBe("Já enviada hoje, 11:00, pelo CRM.");
+    expect(lastSent(byCrm("2026-12-22T12:00:00Z"), [one], "link", now)).toBe("Já enviada hoje, 10:32, por email.");
+    expect(lastSent(byCrm("2026-12-22T14:00:00Z"), [], "talk", now)).toBeNull();
     expect(statusOf(sale({ linkSentAt: one.at }), now)).toEqual({ icon: "send", text: "Link enviado hoje, 10:32", bad: false });
     expect(statusOf(sale({ linkSentAt: one.at, problem: "link_expired" }), now).text).toBe("O link venceu");
+  });
+  test("that did not leave by the CRM says why", () => {
+    const why = (problem: string, said = "") => whyFailed({ problem, said });
+    expect(why("test_number_only", "Número fora da lista.")).toBe("Número fora da lista.");
+    expect(why("whatsapp_disconnected")).toBe("O WhatsApp da loja está desconectado no CRM.");
+    expect(why("not_ready")).toBe("O CRM ainda não envia mensagens pela loja.");
+    expect(why("busy")).toContain("Espere");
+    expect(why("status_404")).toContain("resposta 404");
+    for (const unknown of ["", "something_new", "constructor"]) expect(why(unknown)).toBe("O CRM não disse por quê.");
+  });
+  test("holds the others while nobody knows if it left, and says until when", () => {
+    const last = (state: TeamMessage["state"], freeAt: string | null): TeamMessage[] => [
+      { id: "m", kind: "link", channel: "crm", state, at: "2026-12-22T14:50:00Z", by: "Bia", problem: "", said: "", freeAt },
+    ];
+    expect(heldBy([], true, now)).toBeNull();
+    expect(heldBy(last("sent", null), true, now)).toBeNull();
+    // What it was about is done, so it holds nothing.
+    expect(heldBy(last("unsure", null), true, now)).toBeNull();
+    expect(heldBy(last("unsure", "2026-12-22T15:06:00Z"), true, now)).toMatchObject({ title: "Não sabemos se a mensagem saiu", free: false, text: expect.stringContaining("a partir das 12:06") });
+    expect(heldBy(last("unsure", "2026-12-22T15:00:00Z"), true, now)).toMatchObject({ free: true, text: expect.stringContaining("Veja na conversa") });
+    expect(heldBy(last("waiting", "2026-12-22T15:06:00Z"), false, now)).toMatchObject({ title: "A mensagem ainda está saindo", free: false });
+    expect(heldBy(last("waiting", "2026-12-22T15:00:00Z"), false, now)).toMatchObject({ free: true, text: expect.stringContaining("Veja no CRM") });
   });
   test("goes to the WhatsApp, or to the email of who has none", () => {
     expect(contactText(sale())).toBe("(48) 99999-0010");

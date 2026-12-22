@@ -164,7 +164,9 @@ The team follows every purchase in `/admin/pedidos`: a board, a list with everyt
 - In the site, `card-words.ts` says from the facts of a card what its line, its main button and each move are. No component decides that.
 - A card is dragged with a mouse or a pen (`use-drag.ts`). Letting it go does what "Mover para…" does: only starting a preparation, or taking it back, happens at once, and offers "Desfazer". Anything else opens its step.
 - A message to a customer (`messages.ts`, `writing.ts`) starts from a text that fits the purchase. `messageKind`, in `packages/core`, says which one, for the page and for the API, which refuses any other with `not_now`. By email the store sends it, to the address of the purchase only, and gives it up after 10 minutes, or once what it asks for was done. By WhatsApp it is recorded, and only then opens there: the store cannot know whether it was sent, so the page offers "Não enviei".
-- `purchase_messages` keeps what went, by which way, to where and by whom, and never the text.
+- Where the CRM sends (`crm-messages.ts`, `Store.crm`), one touch is enough, and the ordinary WhatsApp is offered only for one that did not leave. The store asks outside any transaction, because superbaileys reads the store before it answers. An answer changes a message only if it is worth more than what is known: `outcomes`.
+- While nobody knows if the last message left, no other goes, by any way (`message_unsure`). After 16 minutes, someone who looked at the conversation says so and names it, with `despite`.
+- `purchase_messages` keeps what went, by which way, to where and by whom, and not the text. One by the CRM keeps what was asked, text and link, only until its end is known.
 - When a sale changes in the CRM after it was paid, "Já conferi" keeps what was looked at (`won_sales.checked_terms`), and the card asks again only for something else. superbaileys still hears `changed_after_order`.
 - After a customer asks to cancel, nothing is prepared, labelled or sent until someone decides: `asked_to_cancel`. A parcel that had already left is recorded with `despite`.
 - On screen and in the emails to the team, superbaileys is "CRM".
@@ -198,6 +200,7 @@ superbaileys is the owner's CRM. Contacts and won sales come from it, and orders
 | `INTEGRATION_RECEIVE_SECRET` | `whsec_` and base64. Checks what superbaileys sends. Without it nothing is accepted |
 | `INTEGRATION_READ_KEY` | At least 24 characters. superbaileys shows it to read products, orders and sales. Without it nothing is shown |
 | `INTEGRATION_URL`, `INTEGRATION_SEND_SECRET` | Where the orders go, in `https`, and what signs them. A store in test without them records each message as simulated |
+| `INTEGRATION_MESSAGES` | `on` makes the WhatsApp messages of the team leave by superbaileys, and shows where its conversations are. It needs the two above. Anything else is off, and the panel opens WhatsApp in another tab. Turn it on only once superbaileys takes `message.requested`, and restart the API |
 | `INTEGRATION_FEED_URL`, `INTEGRATION_FEED_KEY` | Where the store reads again what changed in superbaileys, every 10 minutes, and the key it shows |
 
 - Each pair works without the others. A value that is wrong is left off and the log says which. A store that charges sends and reads nothing away from `romantize.com`.

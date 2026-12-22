@@ -5,7 +5,9 @@ import {
   CircleSlash,
   Clock,
   CreditCard,
+  ExternalLink,
   Mail,
+  MessageCircle,
   Phone,
   Send,
   Store,
@@ -16,7 +18,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router";
-import { cardName, contactText, isRed, type LineIcon, statusOf } from "./card-words";
+import { cardName, contactText, isRed, type LineIcon, statusOf, troubles } from "./card-words";
 import { saleTotal } from "./sale-words";
 import { cn } from "./ui/cn";
 
@@ -57,6 +59,12 @@ export function StatusLine({ card, now }: { card: BoardCard; now: Date }) {
           <span className="min-w-0 break-words">O último email não saiu</span>
         </p>
       )}
+      {card.crmTrouble && (
+        <p className={cn(lineLook, "font-semibold text-destructive")}>
+          <MessageCircle className="mt-[3px] size-[15px] lg:mt-0.5 shrink-0" aria-hidden="true" />
+          <span className="min-w-0 break-words">{troubles[card.crmTrouble]}</span>
+        </p>
+      )}
     </>
   );
 }
@@ -81,10 +89,26 @@ export function Contact({ card }: { card: BoardCard }) {
   const text = contactText(card);
   if (!text) return null;
   const Icon = card.whatsapp ? Phone : Mail;
+  const url = card.whatsapp ? card.conversationUrl : null;
   return (
     <p className="flex min-w-0 items-center gap-1.5 lg:text-[13.5px]">
       <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-      <span className="truncate">{text}</span>
+      {url ? (
+        // Over the link of the card, with room for a finger.
+        <a
+          href={url}
+          target="_blank"
+          rel="noreferrer"
+          title="Ver conversa no CRM"
+          aria-label={`${text}, ver conversa no CRM`}
+          className="relative z-10 -my-2 flex min-w-0 items-center gap-1.5 rounded py-2 underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 lg:-my-0.5 lg:py-0.5"
+        >
+          <span className="truncate">{text}</span>
+          <ExternalLink className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+        </a>
+      ) : (
+        <span className="truncate">{text}</span>
+      )}
     </p>
   );
 }

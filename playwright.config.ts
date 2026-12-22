@@ -32,5 +32,8 @@ export default defineConfig({
     // The store selling, with its own site and database, at one address: e2e/store.spec.ts.
     api(4179, { SITE: "http://localhost:4180", STORE: "1" }),
     site(4180, { API_URL: "http://localhost:4179", SITE_URL: "http://localhost:4179", SITE_ENV: "test" }),
+    // The same, where the CRM sends the messages: e2e/crm-messages.spec.ts.
+    api(4181, { SITE: "http://localhost:4182", STORE: "1", CRM: "1" }),
+    site(4182, { API_URL: "http://localhost:4181", SITE_URL: "http://localhost:4181", SITE_ENV: "test" }),
   ],
 });

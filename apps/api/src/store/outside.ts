@@ -73,3 +73,6 @@ function errorCode(answer: unknown) {
 export function record(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" ? (value as Record<string, unknown>) : {};
 }
+
+/** A code of another system, which is safe to list and to compare. Anything else says nothing. */
+export const codeOf = (value: unknown) => (typeof value === "string" && /^[a-z][a-z0-9_]{0,59}$/.test(value) ? value : "");

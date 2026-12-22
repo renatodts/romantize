@@ -15,8 +15,18 @@ export interface BoardPlace {
   alert: boolean;
 }
 
+/** How the team talks with the customer of a purchase. */
+export interface BoardTalk {
+  /** Whether a WhatsApp message leaves by the CRM, or is sent by the person in their own WhatsApp. */
+  whatsappBy: "crm" | "app";
+  /** Where the conversation is, in the CRM. */
+  conversationUrl: string | null;
+  /** How the last message went, while it was by the CRM and what it is about was not done. */
+  crmTrouble: "failed" | "unsure" | null;
+}
+
 /** An order as the board and the list show it. It never has the CPF. */
-export interface BoardOrder extends BoardPlace {
+export interface BoardOrder extends BoardPlace, BoardTalk {
   kind: "order";
   id: string;
   number: number;
@@ -72,10 +82,12 @@ export interface BoardOrder extends BoardPlace {
 }
 
 /** A sale of the CRM that no order paid. */
-export interface BoardSale extends BoardPlace, TeamSale {
+export interface BoardSale extends BoardPlace, BoardTalk, TeamSale {
   kind: "sale";
   /** When its link last went to whoever its customer still is. */
   linkSentAt: string | null;
+  /** When the CRM says that it sent the link to its customer. `linkSentAt` already counts it. */
+  crmSentAt: string | null;
   /** When the last email about it did not leave, and nothing was sent after. */
   emailFailedAt: string | null;
 }

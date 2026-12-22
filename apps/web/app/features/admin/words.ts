@@ -210,6 +210,8 @@ export function errorMessage(error: unknown) {
     not_now: "O pedido mudou, e isto não se aplica mais. A página já mostra como ele está agora.",
     has_label: "Este pedido tem uma etiqueta. Cancele a etiqueta antes de voltar para A preparar.",
     asked_to_cancel: "O cliente pediu para cancelar este pedido. Decida isso antes de preparar ou enviar.",
+    message_unsure: "A última mensagem ainda pode sair, e o cliente receberia duas. Nada foi enviado agora.",
+    message_sent: "Uma mensagem já saiu enquanto você conferia, então esta não foi enviada. Ela está no histórico.",
     no_label:
       "A transportadora escolhida pelo cliente não faz esta entrega com uma etiqueta daqui. Envie por fora e marque como enviado.",
     other_origin:

@@ -1,7 +1,7 @@
-import { type BoardOrder, formatCpf, type TeamOrder } from "@romantize/core";
+import { type BoardOrder, type BoardTalk, formatCpf, type TeamOrder } from "@romantize/core";
 import { readLog } from "../admin/log.ts";
 import type { Queries } from "../database.ts";
-import { lastFailed, readMessages } from "./messages.ts";
+import { conversationOf, crmTrouble, lastFailed, readMessages, talkOf } from "./messages.ts";
 import { addressLines, gaveUp, inPeriod, orderLink, paidBy, paidCents, readOrder, stageOf, zone } from "./orders.ts";
 import { orderNumber } from "./progress.ts";
 import { Refusal } from "./refusal.ts";
@@ -77,7 +77,7 @@ export function dueDay(paidOn: string, days: number) {
   return day.toISOString().slice(0, 10);
 }
 
-type CardRow = Omit<BoardOrder, "kind" | "address" | "createdAt" | "askedAt" | "deliveredAt" | "expiresAt" | "dueDay" | "late" | "payLink" | "trackLink" | "emailFailedAt"> & {
+type CardRow = Omit<BoardOrder, keyof BoardTalk | "kind" | "address" | "createdAt" | "askedAt" | "deliveredAt" | "expiresAt" | "dueDay" | "late" | "payLink" | "trackLink" | "emailFailedAt"> & {
   key: string;
   place: Omit<Parameters<typeof addressLines>[0], "pickup">;
   createdAt: Date;
@@ -91,7 +91,12 @@ type CardRow = Omit<BoardOrder, "kind" | "address" | "createdAt" | "askedAt" | "
   /** Whether a new payment would be accepted, but for a card in review. */
   payable: boolean;
   days: number | null;
+  conversation: string | null;
+  trouble: BoardTalk["crmTrouble"];
 };
+
+/** SQL: the messages of an order, those of its sale among them. */
+const aboutOrder = "order_id = orders.id OR sale_id = orders.sale_id";
 
 /** The orders that `chosen` selects, as SQL that comes after `FROM orders`. */
 export async function readOrderCards(store: Store, queries: Queries, chosen: string, params: unknown[]): Promise<BoardOrder[]> {
@@ -111,7 +116,8 @@ export async function readOrderCards(store: Store, queries: Queries, chosen: str
          AND status IN ('creating', 'open')) AS checking,
        status = 'awaiting_payment' AND expires_at > now()
          AND NOT EXISTS (SELECT 1 FROM won_sales WHERE id = orders.sale_id AND ${isOver}) AS payable,
-       ${lastFailed("order_id = orders.id OR sale_id = orders.sale_id")} AS "emailFailedAt",
+       ${lastFailed(aboutOrder)} AS "emailFailedAt", ${crmTrouble(aboutOrder)} AS trouble,
+       ${conversationOf(store, "orders.whatsapp", "(SELECT contact_id FROM won_sales WHERE id = orders.sale_id)")} AS conversation,
        (SELECT json_agg(json_build_object('name', product_name, 'size', size_label, 'quantity', quantity)
           ORDER BY product_name, size_label) FROM order_items WHERE order_id = orders.id) AS items,
        (SELECT json_build_object('provider', provider, 'status', status, 'service', service, 'tracking', tracking,
@@ -124,11 +130,12 @@ export async function readOrderCards(store: Store, queries: Queries, chosen: str
      FROM orders ${chosen}`,
     params,
   );
-  return rows.map(({ key, place, paidOn, today, days, payable, ...row }) => {
+  return rows.map(({ key, place, paidOn, today, days, payable, conversation, trouble, ...row }) => {
     const due = paidOn && days !== null ? dueDay(paidOn, days) : null;
     return {
       kind: "order",
       ...row,
+      ...talkOf(store, row, { conversation, trouble }),
       address: addressLines({ ...place, pickup: row.pickup }),
       createdAt: row.createdAt.toISOString(),
       askedAt: row.askedAt?.toISOString() ?? null,
@@ -180,6 +187,6 @@ export async function readTeamOrder(store: Store, number: string): Promise<TeamO
     parcelOut: card.parcelOut,
     shipment: card.shipment,
     history: await readLog(database, 100, { area: "order", subject: String(order.number) }),
-    messages: await readMessages(database, { orderId: row.id, saleId: card.sale?.id }),
+    messages: await readMessages(store, card),
   };
 }

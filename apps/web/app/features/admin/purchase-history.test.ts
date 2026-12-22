@@ -31,3 +31,15 @@ test("what the team did is not told twice", () => {
 test("a sale begins in the CRM", () => {
   expect(saleMoments({ card: { createdAt: "2026-12-20T10:00:00.000Z" }, history: [], messages: [] } as never)).toMatchObject([{ text: "Venda ganha no CRM", by: null }]);
 });
+
+test("the link that the CRM sent is told once", () => {
+  const link = { id: "m", kind: "link", channel: "crm", state: "sent", at: "2026-12-20T11:00:00.000Z", by: "Bia", problem: "", said: "", freeAt: null };
+  const of = (crmSentAt: string | null, messages: object[]) =>
+    saleMoments({ card: { createdAt: "2026-12-20T10:00:00.000Z", crmSentAt }, history: [], messages } as never).map(({ text }) => text);
+  const won = "Venda ganha no CRM";
+  expect(of("2026-12-20T11:00:09.000Z", [link])).toEqual(["Link enviado por WhatsApp", won]);
+  expect(of("2026-12-20T14:00:00.000Z", [link])).toEqual(["Link enviado pelo CRM", "Link enviado por WhatsApp", won]);
+  expect(of("2026-12-20T11:00:09.000Z", [{ ...link, channel: "whatsapp" }])).toHaveLength(3);
+  expect(of("2026-12-20T11:00:09.000Z", [{ ...link, state: "failed" }])).toHaveLength(3);
+  expect(of(null, [])).toEqual([won]);
+});

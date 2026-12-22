@@ -1,5 +1,5 @@
 import { type BoardCard, formatPhone, type MessageChannel } from "@romantize/core";
-import { ChevronDown, Copy, Mail, MessageCircle } from "lucide-react";
+import { ChevronDown, Copy, ExternalLink, Mail, MessageCircle } from "lucide-react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { CardMenu, type MenuItem } from "./card-menu";
@@ -14,6 +14,9 @@ export async function copyText(text: string, done: string) {
     toast.error("O navegador não deixou copiar.");
   }
 }
+
+/** How a message goes by WhatsApp. */
+export const chatOf = ({ whatsappBy }: BoardCard): MessageChannel => (whatsappBy === "crm" ? "crm" : "whatsapp");
 
 interface WaysProps {
   card: BoardCard;
@@ -30,7 +33,9 @@ interface WaysProps {
 }
 
 /** A button that sends a message, and the arrow beside it with the other ways. */
-export function Ways({ card: { whatsapp, email }, link, channel, onChoose, width, large, children }: WaysProps) {
+export function Ways({ card, link, channel, onChoose, width, large, children }: WaysProps) {
+  const { whatsapp, email } = card;
+  const chat = chatOf(card);
   const items: MenuItem[] = [];
   if (whatsapp && email) {
     items.push(
@@ -38,9 +43,9 @@ export function Ways({ card: { whatsapp, email }, link, channel, onChoose, width
         key: "whatsapp",
         icon: <MessageCircle />,
         title: "WhatsApp",
-        detail: formatPhone(whatsapp),
-        usual: channel === "whatsapp",
-        onSelect: () => onChoose("whatsapp"),
+        detail: `${formatPhone(whatsapp)}${chat === "crm" ? ", pelo CRM" : ""}`,
+        usual: channel === chat,
+        onSelect: () => onChoose(chat),
       },
       {
         key: "email",
@@ -83,6 +88,17 @@ export function TalkButton({ card, onWrite, label, className }: { card: BoardCar
     >
       {card.whatsapp ? <MessageCircle /> : <Mail />}
       {label}
+    </Button>
+  );
+}
+
+/** Opens the conversation with the customer, in the CRM. */
+export function ConversationLink({ url, label, className }: { url: string; label: string; className?: string }) {
+  return (
+    <Button asChild variant="outline" className={cn("border-input bg-card", className)}>
+      <a href={url} target="_blank" rel="noreferrer">
+        <ExternalLink /> {label}
+      </a>
     </Button>
   );
 }

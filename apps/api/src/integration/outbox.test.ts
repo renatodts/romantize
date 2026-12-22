@@ -268,7 +268,23 @@ describe("the settings", () => {
     expect(readIntegration(weak, { test: true })).toMatchObject({ readKey: null, feed: null, receiveKey: null });
     expect(JSON.stringify(warn.mock.calls)).not.toMatch(/crm\.test|c2hvcnQ|: "short/);
     warn.mockRestore();
-    expect(readIntegration({}, { test: true })).toEqual({ receiveKey: null, readKey: null, send: null, feed: null });
+    expect(readIntegration({}, { test: true })).toEqual({ receiveKey: null, readKey: null, send: null, feed: null, messages: false });
+  });
+
+  it("sends messages only when that is turned on by itself, and what it needs works", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const send = { INTEGRATION_URL: "https://crm.test/orders", INTEGRATION_SEND_SECRET: sendSecret };
+    const messages = (env: object) => readIntegration({ ...env } as NodeJS.ProcessEnv, { test: true }).messages;
+    expect([messages(send), messages({ ...send, INTEGRATION_MESSAGES: "" })]).toEqual([false, false]);
+    expect(warn).not.toHaveBeenCalled();
+    expect(messages({ ...send, INTEGRATION_MESSAGES: "on" })).toBe(true);
+    expect(warn).not.toHaveBeenCalled();
+    for (const env of [{ ...send, INTEGRATION_MESSAGES: "true" }, { INTEGRATION_MESSAGES: "on" }, { ...send, INTEGRATION_URL: "http://crm.test", INTEGRATION_MESSAGES: "on" }]) {
+      warn.mockClear();
+      expect(messages(env)).toBe(false);
+      expect(warn.mock.calls.flat().join()).toContain("INTEGRATION_MESSAGES");
+    }
+    warn.mockRestore();
   });
 });
 

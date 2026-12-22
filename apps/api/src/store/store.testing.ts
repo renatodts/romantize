@@ -255,8 +255,9 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
     sendEmail: async (message) => void sent.push(message),
     webhookSecret: "segredo",
     labelSecret: "segredo-me",
+    crm: null,
   };
-  const integration: Integration = { receiveKey: secretKey(crmSecret), readKey: crmReadKey, send: null, feed: null };
+  const integration: Integration = { receiveKey: secretKey(crmSecret), readKey: crmReadKey, send: null, feed: null, messages: false };
   const api = createApi(database, { store, integration });
   /** The size on sale in these tests, unless it is told which. */
   const size = async (slug: string, label = "170 g") => {

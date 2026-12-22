@@ -1,5 +1,5 @@
 import type { LogEntry, TeamMessage, TeamOrder, TeamSaleDetail } from "@romantize/core";
-import { describeSent } from "./message-words.ts";
+import { describeSent, isOwnLink } from "./message-words.ts";
 import { describeChange } from "./words.ts";
 
 export interface Moment {
@@ -33,5 +33,7 @@ export function orderMoments({ card, createdAt, paidAt, sentAt, deliveredAt, his
 }
 
 export function saleMoments({ card, history, messages }: TeamSaleDetail): Moment[] {
-  return newestFirst([...ofTeam(history, "sale"), ...ofMessages(messages), { at: card.createdAt, text: "Venda ganha no CRM", by: null }]);
+  const { crmSentAt } = card;
+  const byCrm = crmSentAt && !isOwnLink(crmSentAt, messages) ? [{ at: crmSentAt, text: "Link enviado pelo CRM", by: null }] : [];
+  return newestFirst([...ofTeam(history, "sale"), ...ofMessages(messages), ...byCrm, { at: card.createdAt, text: "Venda ganha no CRM", by: null }]);
 }

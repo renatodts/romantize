@@ -125,7 +125,7 @@ How a WhatsApp message that the store asked for ended:
 }
 ```
 
-`status` is `sent` or `failed`. `error` comes only with `failed`, and may be any text: `expired`, `whatsapp_disconnected`, `send_error`, `unknown`. It has no version and is not read again. The answer is `{ "applied": false }` for a `requestId` that the store does not know. The store asks for no message yet, so today that is always the answer.
+`status` is `sent` or `failed`. `error` comes only with `failed`, and may be any text: `expired`, `whatsapp_disconnected`, `send_error`, `unknown`. It has no version and is not read again. `sent` is worth more than `failed`, whichever comes first. The answer is `{ "applied": true }`, or `false` when the store already knew it, or does not know the `requestId`.
 
 ### Answers
 
@@ -251,6 +251,41 @@ With `Authorization: Bearer <INTEGRATION_READ_KEY>`.
 The CPF, the address and the key of the order never go. A sale may have an expired order and a newer one. New fields may appear, so ignore the ones you do not know.
 
 Answer `2xx` within 15 seconds. The store follows no redirect and sends only to `https`.
+
+### Asking for a message
+
+Where `INTEGRATION_MESSAGES` is `on`, a message that someone of the team writes by WhatsApp is asked of superbaileys, at the same address and signed in the same way:
+
+<!-- asked -->
+```json
+{
+  "type": "message.requested",
+  "timestamp": "2026-12-22T19:31:00Z",
+  "data": {
+    "requestId": "e2a9f1c4-3b7d-4c55-8f10-6f1f7a0d2b33",
+    "contact": { "id": null, "name": "Olga Nery", "whatsapp": "5548999990031" },
+    "text": "Olá, Olga! Aqui está a sua compra na Romantize. Confira e pague por aqui:\nhttps://…",
+    "purpose": "sale_link",
+    "saleId": "deal_88",
+    "orderNumber": null,
+    "requestedBy": "Bia",
+    "requestedById": "op_17"
+  }
+}
+```
+
+- `purpose` is `sale_link`, `payment_reminder`, `pickup`, `tracking`, `undelivered` or `other`. `contact.id` is always `null`: the message goes to that number, whatever the contact has by then.
+- `requestId` and the `timestamp` of the body, which is the time of the click, are the same in every try. The same `requestId` never sends twice, and answers how it is now.
+- The answer is `200` with `{ "status": "sent" }`, `queued` or `failed`, this one with `error`. The end of a queued one comes by `message.changed`.
+- superbaileys sends nothing more than 10 minutes after the click: `422` with `expired`, or `failed` with `expired`.
+
+| Answer to the first try | What the store does |
+| --- | --- |
+| `200` with `status` | Records it. `failed` with `unknown` is not known to have failed |
+| `422`, `429`, `503`, any `4xx`, `200` without `status` | It did not leave, and is never asked again. The team sees why: the `message` of a `422`, or the code |
+| Any other `5xx`, or none in 16 seconds | Nobody knows. It is asked again 30 seconds, 1, 2, 4... minutes later, for a day. In these tries only a `status` or a `422` says something |
+
+One is not repeated after 10 minutes, or when what it says is no longer true. Sixteen minutes after the click it can surely no longer leave, so the store asks only how it ended.
 
 ## Reading superbaileys again
 

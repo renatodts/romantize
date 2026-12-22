@@ -1,3 +1,4 @@
+import { askAgain } from "../store/crm-messages.ts";
 import { settleSales } from "../store/sales.ts";
 import type { Store } from "../store/store.ts";
 import { readFeed } from "./feed.ts";
@@ -22,7 +23,7 @@ export function startIntegration(store: Store, integration: Integration) {
   };
 }
 
-/** One round. False when superbaileys was silent. The sending and the reading have a minute each, so that neither takes the other's. */
+/** One round. False when superbaileys was silent. Each step has a minute, so that none takes the time of another. */
 export async function work(store: Store, integration: Integration) {
   const attempt = async <T>(name: string, step: () => Promise<T>) =>
     step().catch((error: Error) => {
@@ -31,6 +32,7 @@ export async function work(store: Store, integration: Integration) {
     });
   await attempt("settleSales", () => settleSales(store));
   const answered = await attempt("sendOrders", () => sendOrders(store, integration, Date.now() + roundTime));
+  await attempt("askAgain", () => askAgain(store, Date.now() + roundTime));
   await attempt("readFeed", () => readFeed(store, integration, Date.now() + roundTime));
   await attempt("forgetMessages", () => forgetMessages(store));
   return answered !== false;

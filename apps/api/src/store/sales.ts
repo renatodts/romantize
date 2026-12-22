@@ -345,11 +345,14 @@ async function keepContact(queries: Queries, sale: Sale, { contact }: WonSale) {
 }
 
 /** Keeps what is said about a sale and changes nothing in it. At once too, even during a payment. */
-async function keepMarks(queries: Queries, { id }: Sale, { requestId, renewedAt, linkSentAt }: WonSale) {
+async function keepMarks(queries: Queries, { id }: Sale, { requestId, renewedAt, linkSentAt, contact }: WonSale) {
   // A time that was answered is never forgotten, or it would look like a new request when it comes again.
   await queries.query(
-    "UPDATE won_sales SET request_id = $2, renewed_at = COALESCE($3, renewed_at), link_sent_at = $4 WHERE id = $1",
-    [id, requestId, renewedAt?.toISOString() ?? null, linkSentAt?.toISOString() ?? null],
+    // The link went to the number of when that was told, which is not the one of its customer after a correction.
+    `UPDATE won_sales SET request_id = $2, renewed_at = COALESCE($3, renewed_at), link_sent_at = $4,
+       link_sent_to = CASE WHEN $4::timestamptz IS NULL OR erased_at IS NOT NULL THEN '' WHEN link_sent_at = $4 THEN link_sent_to ELSE $5 END
+     WHERE id = $1`,
+    [id, requestId, renewedAt?.toISOString() ?? null, linkSentAt?.toISOString() ?? null, contact.whatsapp],
   );
 }
 

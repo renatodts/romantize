@@ -56,13 +56,21 @@ export async function forgetPerson(queries: Queries, email: string, test: boolea
   await queries.query("SELECT 1 FROM won_sales WHERE email = $1 OR contact_id = ANY($2::text[]) ORDER BY id FOR UPDATE", theirs);
   // One that is being paid ends as lost only if that payment does not come.
   await queries.query(
-    `UPDATE won_sales SET name = '', whatsapp = '', email = '', next = NULL, latest = NULL, lost_at = COALESCE(lost_at, now()),
+    `UPDATE won_sales SET name = '', whatsapp = '', email = '', link_sent_to = '', next = NULL, latest = NULL, lost_at = COALESCE(lost_at, now()),
        erased_at = now(), updated_at = now()
      WHERE (email = $1 OR contact_id = ANY($2::text[])) AND order_id IS NULL AND NOT received AND received_by_team_at IS NULL
        AND COALESCE(next->>'received', latest->>'received', 'false') <> 'true'`,
     theirs,
   );
-  await queries.query("UPDATE purchase_messages SET recipient = '' WHERE sale_id IN (SELECT id FROM won_sales WHERE erased_at IS NOT NULL)");
+  await queries.query(
+    `UPDATE purchase_messages SET recipient = '', said = '', request = NULL, next_at = NULL
+     WHERE sale_id IN (SELECT id FROM won_sales WHERE erased_at IS NOT NULL)`,
+  );
+  // An order stays, but nothing about it goes again to the CRM.
+  await queries.query(
+    "UPDATE purchase_messages SET request = NULL, next_at = NULL WHERE request IS NOT NULL AND order_id IN (SELECT id FROM orders WHERE lower(email) = $1)",
+    [email],
+  );
 }
 
 const pageSize = 30;
