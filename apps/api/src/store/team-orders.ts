@@ -43,9 +43,9 @@ export const columnOf = `(CASE
   WHEN ${stageOf} IN ('sent', 'undelivered') THEN 'sent'
   WHEN ${stageOf} = 'delivered' AND ${inPeriod} THEN 'done' END)`;
 
-/** SQL: whether the sale of an order changed in the CRM after it was paid. */
-const saleChanged =
-  "EXISTS (SELECT 1 FROM won_sales WHERE order_id = orders.id AND late_at IS NOT NULL AND orders.status <> 'canceled')";
+/** SQL: whether the sale of an order changed in the CRM after it was paid, and nobody looked at that. */
+const saleChanged = `EXISTS (SELECT 1 FROM won_sales WHERE order_id = orders.id AND late_at IS NOT NULL
+  AND late_terms IS DISTINCT FROM checked_terms AND orders.status <> 'canceled')`;
 
 const labelRefused = `(${stageOf} IN ('paid', 'preparing') AND EXISTS (SELECT 1 FROM shipments
   WHERE order_id = orders.id AND status IN ('buying', 'ready') AND problem <> ''))`;
@@ -118,7 +118,8 @@ export async function readOrderCards(store: Store, queries: Queries, chosen: str
           'priceCents', price_cents, 'problem', problem, 'canceling', cancel_asked_at IS NOT NULL,
           'byHand', by_hand OR provider = 'manual')
         FROM shipments WHERE order_id = orders.id AND status NOT IN ('canceled', 'returned')) AS shipment,
-       (SELECT json_build_object('id', id, 'externalId', external_id, 'createdAt', created_at, 'changed', ${saleChanged})
+       (SELECT json_build_object('id', id, 'externalId', external_id, 'createdAt', created_at, 'changed', ${saleChanged},
+          'version', GREATEST(version, (next->>'version')::float8))
         FROM won_sales WHERE id = orders.sale_id) AS sale
      FROM orders ${chosen}`,
     params,

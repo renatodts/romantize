@@ -67,8 +67,8 @@ export interface BoardOrder extends BoardPlace {
   /** A card is in review, so nothing else can be paid. */
   checking: boolean;
   shipment: TeamShipment | null;
-  /** The sale of the CRM it came from. `changed`: it changed there after it was paid. */
-  sale: { id: string; externalId: string; createdAt: string; changed: boolean } | null;
+  /** The sale of the CRM it came from. `changed`: it changed there after it was paid, and nobody checked that. */
+  sale: { id: string; externalId: string; createdAt: string; changed: boolean; version: number } | null;
 }
 
 /** A sale of the CRM that no order paid. */

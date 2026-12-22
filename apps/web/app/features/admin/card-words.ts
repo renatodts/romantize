@@ -182,20 +182,25 @@ export const cardName = (card: BoardCard) =>
   card.name || (card.kind === "sale" && card.erased ? "Dados apagados" : "Cliente sem nome");
 
 /** What changes an order at once. Each one has another that takes it back. */
-export type Act = "prepare" | "unprepare" | "invoice" | "uninvoice";
+export type Act = "prepare" | "unprepare" | "invoice" | "uninvoice" | "check" | "uncheck";
 
 interface Doing {
-  step: "preparing" | "invoice";
-  body: object;
+  step: "preparing" | "invoice" | "checked";
+  body: object | ((order: BoardOrder) => object);
   done: string;
   undo: Act;
 }
+
+/** With the version that was on the page, because a newer one may have something else to look at. */
+const checking = (checked: boolean) => (order: BoardOrder) => ({ checked, version: order.sale?.version });
 
 export const doings: Record<Act, Doing> = {
   prepare: { step: "preparing", body: { started: true }, done: "Pedido em preparo.", undo: "unprepare" },
   unprepare: { step: "preparing", body: { started: false }, done: `Pedido de volta em “${columnNames.paid}”.`, undo: "prepare" },
   invoice: { step: "invoice", body: { issued: true }, done: "Nota marcada como emitida.", undo: "uninvoice" },
   uninvoice: { step: "invoice", body: { issued: false }, done: "Nota marcada como não emitida.", undo: "invoice" },
+  check: { step: "checked", body: checking(true), done: "Mudança conferida.", undo: "uncheck" },
+  uncheck: { step: "checked", body: checking(false), done: "A mudança voltou para conferir.", undo: "check" },
 };
 
 export type Main =
@@ -214,6 +219,8 @@ function orderMain(order: BoardOrder): Main | null {
   if (order.parcelOut) return labelIs(order, "buying", "ready") ? null : open("Pacote voltou", "parcel");
   if (status === "awaiting_payment") return order.payLink ? { does: "write", label: "Lembrar", panel: "pay" } : null;
   if (status === "expired") return order.column ? { does: "write", label: "Escrever", panel: "expired" } : null;
+  // While a label is being canceled, that is what the card tells first.
+  if (order.sale?.changed && stage !== "undelivered" && !order.shipment?.canceling) return { does: "act", label: "Já conferi", act: "check" };
   if (stage === "paid") return { does: "act", label: "Preparar", act: "prepare" };
   if (stage === "preparing") {
     if (pickup) return open("Já retirou", "collect");

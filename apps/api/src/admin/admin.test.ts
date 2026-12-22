@@ -84,8 +84,10 @@ test("every route is closed without a session", async () => {
     ["GET", "/admin/board/waiting"],
     ["GET", "/admin/board/list"],
     ["GET", `/admin/sales/${id}`],
+    ["POST", `/admin/sales/${id}/messages`],
+    ["DELETE", `/admin/messages/${id}`],
     ["GET", "/admin/orders/1001"],
-    ...["preparing", "invoice", "sent", "delivered", "returned", "kept"].map(
+    ...["preparing", "invoice", "sent", "delivered", "returned", "kept", "messages", "checked"].map(
       (step) => ["POST", `/admin/orders/1001/${step}`] as const,
     ),
     ["GET", "/admin/anything"],

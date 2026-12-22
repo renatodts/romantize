@@ -1,7 +1,7 @@
 # Drag, undo and ready messages on the board
 
 **Approved**: not given for this plan, which the owner has not read. He approved the design it builds ("Ficou muito bom", 2026-12-22) and its construction in phases ("Se você aprovar tudo, comece a construir com a TLC Spec Lean em fases, bem planejado"). It is built under that and his standing mandate, quoted in Sources
-**Settled mid-build:** none
+**Settled mid-build:** nothing by the owner. Claude, under the mandate: an email that was no longer needed, such as a reminder of an order that was paid, is told in the history and does not mark the card (16)
 **Review:**
 **Fix pass:**
 **Break the plan:** round 1 - critical: 0, high: 5 - a reminder by email could leave after the payment, because only the queue was checked: what it is about is looked at again when it leaves (16). The refusal of a WhatsApp message came after WhatsApp was open: an empty tab opens with the click and goes there only after the API agreed (13, 15). Warnings from before this version were lost or could not be checked: the migration marks them (20). A change that was checked, went back and came again was silent: going back forgets what was checked (21). "Link enviado" stayed after the telephone was corrected: the record keeps to whom it went (18)
@@ -42,7 +42,7 @@ It reuses `moveOf` for what a drop does, the outbox for the emails, `progress.ts
 2. let go -> `use-acts.ts` (exists) for what happens at once, or the address of the dialog at a step
 3. "Desfazer" or a move back -> `POST /api/admin/orders/:number/preparing` with `started: false` -> `progress.ts` (exists)
 4. the box of a message -> `write-box.tsx` (new) - shows the text, which can be changed; for WhatsApp, an empty tab opens with the click
-5. -> `POST /api/admin/orders/:number/messages` or `/api/admin/sales/:id/messages` -> `messages.ts` (door 1) - locks, asks `messageKind` (new), adds the link, records it, and queues the email in `outbox.ts` (exists); after the answer the tab goes to WhatsApp, and after a refusal it closes
+5. -> `POST /api/admin/orders/:number/messages` or `/api/admin/sales/:id/messages` -> `writing.ts` (door 1) - locks, asks `messageKind` (new), adds the link, records it, and queues the email in `outbox.ts` (exists); after the answer the tab goes to WhatsApp, and after a refusal it closes
 6. `sendEmails` in `outbox.ts` (exists) sends it, or gives it up after its time
 7. "Já conferi" -> `POST /api/admin/orders/:number/checked` -> `sales.ts` (exists)
 8. the cards and the histories read the messages through `team-orders.ts` and `team-sales.ts` (exists)
@@ -54,7 +54,7 @@ sequenceDiagram
     participant A as use-acts.ts
     participant B as write-box.tsx
     participant G as progress.ts, sales.ts
-    participant M as messages.ts
+    participant M as writing.ts
     participant O as outbox.ts
     P->>W: 1. moveOf, for each column
     P->>A: 2. at once
@@ -77,7 +77,7 @@ sequenceDiagram
 | domain | a sale that "changed after it was paid" stops asking for attention once someone checked it (`saleChanged`, read by `needsLook`, the filter "Com problema" and the card). For superbaileys, `changed_after_order` stays as the contract says, until the sale comes back to what was paid |
 | stored data | new table `purchase_messages`; new nullable columns `outbox_emails.send_until`, `won_sales.late_terms`, `won_sales.checked_terms`. A sale that is already marked as changed gets `late_terms = ''`, a change of which nobody knows the terms and nobody checked |
 | readers | the card, the dialogs, the history. `integration/orders.ts` tells superbaileys that a stage went from `preparing` to `paid`, which the contract allows (`stage` is how it is now) |
-| shared code | `startPreparing` takes a body - callers: `team-routes.ts`. `queueEmail` takes a limit - callers: `announce.ts`, `sale-emails.ts`, `account/`, unchanged because it is optional. `settle` and `tieOrder` in `sales.ts` keep what differs - callers: in the same file, `payments.ts`. `forget-test-orders` erases the messages of test - caller: `test-orders.ts`. `BoardOrder` and `BoardSale` gain `message`; `readTeamOrder` and `readTeamSale` gain `messages` |
+| shared code | `startPreparing` takes a body - callers: `team-routes.ts`. `queueEmail` takes a limit - callers: `announce.ts`, `sale-emails.ts`, `account/`, unchanged because it is optional. `settle` and `tieOrder` in `sales.ts` keep what differs - callers: in the same file, `payments.ts`. `forget-test-orders` erases the messages of test - caller: `test-orders.ts`. `BoardOrder` gains `trackLink`, `emailFailedAt` and `sale.version`, and `BoardSale` gains `linkSentAt` and `emailFailedAt`; `readTeamOrder` and `readTeamSale` gain `messages` |
 
 ```mermaid
 erDiagram
@@ -97,10 +97,12 @@ stateDiagram-v2
     state "sent" as sent
     state "failed" as failed
     state "held" as held
+    state "dropped" as dropped
     [*] --> sent : WhatsApp was opened
     [*] --> waiting : email queued
     waiting --> sent : the service took it, or simulated it
-    waiting --> failed : 10 minutes without leaving, or its purchase went on
+    waiting --> failed : 10 minutes without leaving
+    waiting --> dropped : its purchase went on, or its time to pay ended
     waiting --> held : test order, and an address outside the team
     sent --> [*] : "Não enviei", only WhatsApp
 ```
@@ -160,7 +162,7 @@ The team reads the message, changes it if it wants, and sends it.
     - text empty or over 2000 characters → 400; a `talk` by email that nobody wrote anything in → the button is off
 14. IF the same message is asked twice THEN one SHALL be recorded and one email SHALL leave
 15. IF the purchase is no longer in the situation of the message THEN the API SHALL refuse it with 409 `not_now`, record nothing, send nothing and open nothing; `talk` is accepted in every situation that has a contact
-16. IF an email did not leave in 10 minutes, or a reminder until the time to pay ended, or the order was paid or canceled meanwhile, or the sale of a link was completed or lost, THEN it SHALL never leave, and the card and the history SHALL say that it did not; in a test order, to an address outside the team, the history SHALL say that it was held back
+16. IF an email did not leave in 10 minutes, or a reminder until the time to pay ended, or the order was paid or canceled meanwhile, or the sale of a link was completed or lost, THEN it SHALL never leave, and the history SHALL say that it did not; the card SHALL say it too, while nothing was sent after it, but for one that no longer had to leave because of what happened; in a test order, to an address outside the team, the history SHALL say that it was held back
 17. IF whoever asks is not of the team THEN the routes SHALL answer 401 or 403
 
 ### S4: what was already sent, and what was already checked (P1)

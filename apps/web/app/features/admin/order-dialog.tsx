@@ -57,7 +57,7 @@ export function OrderDialog({ found }: { found: TeamOrder }) {
         )
       }
     >
-      <Notes current={current} />
+      <Notes current={current} act={act} busy={busy} />
       <Panel
         key={panel}
         current={current}
@@ -86,12 +86,20 @@ export function OrderDialog({ found }: { found: TeamOrder }) {
   );
 }
 
-function Notes({ current: { card } }: { current: TeamOrder }) {
+function Notes({ current: { card }, act, busy }: { current: TeamOrder; act: (name: Act) => Promise<void>; busy: boolean }) {
   const isHere = card.stage === "paid" || card.stage === "preparing";
   return (
     <>
       {card.sale?.changed && (
-        <Notice title="A venda mudou no CRM depois de paga" bad>
+        <Notice
+          title="A venda mudou no CRM depois de paga"
+          bad
+          action={
+            <Button variant="outline" size="sm" className="mt-1.5 h-11 border-input bg-card text-foreground lg:h-9" disabled={busy} onClick={() => void act("check")}>
+              Já conferi
+            </Button>
+          }
+        >
           {saleProblems.changed_after_order}
         </Notice>
       )}

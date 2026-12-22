@@ -474,3 +474,72 @@ describe("a sale that was lost and won again", () => {
     expect(await open(shop, sale.link)).toMatchObject(after);
   });
 });
+
+describe("a change that somebody looked at", () => {
+  const check = (shop: Shop, { number }: OrderAccess, version: unknown, checked: unknown = true) => shop.team(number, "checked", { version, checked });
+  const asks = async (shop: Shop, { number }: OrderAccess) => (await shop.teamOrder(number)).card;
+
+  it("leaves the board, with its line in the history, and can be taken back", async () => {
+    const { shop, access } = await paid();
+    await win(shop, 4, { discountCents: 100 });
+    expect(await asks(shop, access)).toMatchObject({ alert: true, sale: { changed: true, version: 4 } });
+    expect((await check(shop, access, 4)).status).toBe(200);
+    await check(shop, access, 4);
+    expect(await asks(shop, access)).toMatchObject({ alert: false, sale: { changed: false } });
+    // superbaileys still hears that they differ, as the contract says.
+    expect((await win(shop, 4)).sale.problem).toBe("changed_after_order");
+    await check(shop, access, 4, false);
+    const { card, history } = await shop.teamOrder(access.number);
+    expect(card.sale?.changed).toBe(true);
+    expect(history.map(({ by, changes }) => [by, changes[0]?.field, changes[0]?.to])).toEqual([["Bia", "saleChecked", false], ["Bia", "saleChecked", true]]);
+  });
+
+  it("asks again, with an email, only for something else", async () => {
+    const { shop, access } = await paid();
+    await win(shop, 4, { discountCents: 100 });
+    await check(shop, access, 4);
+    await win(shop, 5, { discountCents: 100, contact: bia });
+    expect((await asks(shop, access)).sale).toMatchObject({ changed: false, version: 5 });
+    expect(await warnings(shop)).toBe(1);
+    await win(shop, 6, { discountCents: 200 });
+    expect((await asks(shop, access)).sale?.changed).toBe(true);
+    expect(await warnings(shop)).toBe(2);
+    // Nobody looked at the last one, so the next is part of the same warning.
+    await win(shop, 7, { discountCents: 300 });
+    expect(await warnings(shop)).toBe(2);
+    await check(shop, access, 7);
+    await lose(shop, 8);
+    expect((await asks(shop, access)).sale?.changed).toBe(true);
+    expect(await warnings(shop)).toBe(3);
+  });
+
+  it("is forgotten once what was paid comes back", async () => {
+    const { shop, access } = await paid();
+    await win(shop, 4, { discountCents: 100 });
+    await check(shop, access, 4);
+    await win(shop, 5);
+    expect(await refusal(await check(shop, access, 5))).toEqual([409, "not_now"]);
+    await win(shop, 6, { discountCents: 100 });
+    expect((await asks(shop, access)).sale?.changed).toBe(true);
+    expect(await warnings(shop)).toBe(2);
+  });
+
+  it("is only of the version that was on the page", async () => {
+    const { shop, access } = await paid();
+    await win(shop, 4, { discountCents: 100 });
+    await win(shop, 5, { discountCents: 200 });
+    expect(await refusal(await check(shop, access, 4))).toEqual([409, "changed_elsewhere"]);
+    expect(await refusal(await check(shop, access, "5", 1))).toEqual([400, "invalid", { version: "invalid", checked: "invalid" }]);
+    expect((await asks(shop, access)).sale?.changed).toBe(true);
+    expect(await refusal(await check(shop, await shop.paidOrder(), 1))).toEqual([409, "not_now"]);
+  });
+
+  it("is possible for one that changed before the terms were kept", async () => {
+    const { shop, access } = await paid();
+    await win(shop, 4, { discountCents: 100 });
+    await shop.database.query("UPDATE won_sales SET late_terms = ''");
+    expect((await asks(shop, access)).sale?.changed).toBe(true);
+    await check(shop, access, 4);
+    expect(await asks(shop, access)).toMatchObject({ alert: false, sale: { changed: false } });
+  });
+});

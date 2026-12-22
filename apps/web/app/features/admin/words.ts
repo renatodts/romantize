@@ -118,6 +118,7 @@ function describeStep({ field, from, to }: LogChange) {
     refunded: `devolução de ${formatPrice(Number(to))} confirmada`,
     label: to === null ? "pediu o cancelamento da etiqueta" : `etiqueta pedida por ${formatPrice(Number(to))}`,
     returned: "o pacote voltou",
+    saleChecked: to ? "mudança da venda no CRM conferida" : "conferência da venda desfeita",
     gaveUp: to ? `cancelamento pedido pelo cliente em ${formatDay(String(to))}` : "o cliente vai ficar com o pedido",
   };
   return steps[field] ?? field;

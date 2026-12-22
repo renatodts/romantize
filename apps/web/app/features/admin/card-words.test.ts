@@ -133,6 +133,13 @@ test("each situation has one main button", () => {
   expect(button(sent({ stage: "undelivered" }))).toBe("Resolver");
   expect(button(delivered())).toBeNull();
   for (const card of [order(asked), preparing(asked), sent(asked), delivered(asked)]) expect(button(card)).toBe("Decidir");
+  const changed = { sale: { id: "2", externalId: "deal_1", createdAt: "2026-12-21T10:00:00Z", changed: true, version: 4 } };
+  for (const card of [order(changed), preparing({ ...changed, shipment: label() }), sent(changed), delivered(changed)]) {
+    expect(mainOf(card)).toEqual({ does: "act", label: "Já conferi", act: "check" });
+  }
+  expect(button(sent({ ...changed, stage: "undelivered" }))).toBe("Resolver");
+  expect(button(order({ ...changed, ...asked }))).toBe("Decidir");
+  expect(button(preparing({ ...changed, shipment: label({ canceling: true }) }))).toBeNull();
   expect(button(canceled({ refundByHand: true, parcelOut: true }))).toBe("Já devolvi");
   expect(button(canceled({ parcelOut: true, shipment: byHand }))).toBe("Pacote voltou");
   expect(button(canceled({ parcelOut: true, shipment: label({ canceling: true }) }))).toBeNull();
@@ -146,7 +153,9 @@ test("only starting and taking back the preparation change something without the
     (["customer", "paid", "preparing", "sent", "done", "canceling"] as const).filter((to) => moveOf(card, to).verdict === "now");
   expect(cards.map(at)).toEqual([[], [], ["preparing"], ["paid"], ["paid"], [], [], []]);
   const acts = Object.entries(doings);
-  expect(acts.map(([, { step }]) => step)).toEqual(["preparing", "preparing", "invoice", "invoice"]);
+  expect(acts.map(([, { step }]) => step)).toEqual(["preparing", "preparing", "invoice", "invoice", "checked", "checked"]);
+  const { body } = doings.check;
+  expect(typeof body === "function" && body(order({ sale: { id: "2", externalId: "deal_1", createdAt: "", changed: true, version: 4 } }))).toEqual({ checked: true, version: 4 });
   for (const [name, { undo }] of acts) expect(doings[undo].undo).toBe(name);
 });
 
@@ -174,7 +183,7 @@ describe("the line of a card", () => {
       sale({ problem: "refund_due", state: "canceled", itemsCents: 14000 }),
       order({ late: true }),
       order({ stockShort: true }),
-      order({ sale: { id: "2", externalId: "deal_1", createdAt: "2026-12-21T10:00:00Z", changed: true } }),
+      order({ sale: { id: "2", externalId: "deal_1", createdAt: "2026-12-21T10:00:00Z", changed: true, version: 4 } }),
       preparing({ shipment: label({ canceling: true }) }),
       sent({ stage: "undelivered" }),
       order(asked),
@@ -211,7 +220,7 @@ describe("a move", () => {
     expect(verdicts(sale())).toEqual(["received", no, no, no, no]);
     expect(verdicts(sale({ received: true }))).toEqual([no, no, no, no, no]);
     expect(verdicts(waiting())).toEqual([no, no, no, no, "cancel"]);
-    expect(verdicts(waiting({ sale: { id: "2", externalId: "deal_1", createdAt: "2026-12-21T10:00:00Z", changed: false } }))).toEqual(["received", no, no, no, "cancel"]);
+    expect(verdicts(waiting({ sale: { id: "2", externalId: "deal_1", createdAt: "2026-12-21T10:00:00Z", changed: false, version: 3 } }))).toEqual(["received", no, no, no, "cancel"]);
     expect(verdicts(order())).toEqual([no, "now", "send", no, "cancel"]);
     expect(verdicts(order({ pickup: true }))).toEqual([no, "now", no, "collect", "cancel"]);
     expect(verdicts(preparing())).toEqual(["now", no, "send", no, "cancel"]);
@@ -353,7 +362,7 @@ test("dates are the ones of São Paulo", () => {
 });
 
 test("a label being canceled is told before anything else is wrong", () => {
-  const changed = { id: "2", externalId: "deal_1", createdAt: "2026-12-21T10:00:00Z", changed: true };
+  const changed = { id: "2", externalId: "deal_1", createdAt: "2026-12-21T10:00:00Z", changed: true, version: 4 };
   for (const problem of [{ sale: changed }, { stockShort: true }]) {
     expect(statusOf(preparing({ shipment: label({ canceling: true }), ...problem }), new Date())).toMatchObject({
       text: "Etiqueta em cancelamento. Não poste com ela",

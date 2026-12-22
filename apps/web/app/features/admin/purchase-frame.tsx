@@ -184,12 +184,13 @@ export function SideBox({ title, children }: { title: string; children: ReactNod
 export const Hint = ({ children }: { children: ReactNode }) => <p className="text-sm text-muted-foreground">{children}</p>;
 
 /** Something to know before going on. */
-export function Notice({ title, children, bad = false }: { title: string; children: ReactNode; bad?: boolean }) {
+export function Notice({ title, children, bad = false, action }: { title: string; children: ReactNode; bad?: boolean; action?: ReactNode }) {
   return (
     <Alert role="note" className={cn("bg-card", bad && "border-l-4 border-l-destructive")}>
       <AlertTitle className="line-clamp-none">{title}</AlertTitle>
       <AlertDescription>
         <p>{children}</p>
+        {action}
       </AlertDescription>
     </Alert>
   );
