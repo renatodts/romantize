@@ -10,7 +10,7 @@ export function BagPage({ site }: { site: SiteCatalog }) {
     <SitePage site={site} isPurchase>
       <div className="bag-page">
         <h1>Sua sacola</h1>
-        <TestNotice />
+        {site.store?.test && <TestNotice />}
         <noscript>
           <p>Para comprar pelo site, ligue o JavaScript do navegador. Se preferir, peça pelo WhatsApp.</p>
         </noscript>

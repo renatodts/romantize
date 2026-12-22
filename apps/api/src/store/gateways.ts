@@ -3,12 +3,21 @@ import { type CardType, simulatedCards } from "@romantize/core";
 import type { Queries } from "../database.ts";
 import { callService, record, ServiceError } from "./outside.ts";
 
+/** Who pays, as the order has it. */
+export interface Payer {
+  name: string;
+  email: string;
+  /** Digits only. */
+  cpf: string;
+}
+
 export interface PixRequest {
   /** The order's id. It comes back in every answer about the payment. */
   reference: string;
   cents: number;
   /** Two requests with the same key make one Pix. */
   key: string;
+  payer: Payer;
 }
 
 export interface Pix {
@@ -22,6 +31,7 @@ export interface CardRequest {
   reference: string;
   cents: number;
   key: string;
+  payer: Payer;
   /** Stands for the card, once, and only at the gateway that made it. */
   token: string;
   /** The brand, as the gateway names it. */
@@ -75,8 +85,21 @@ export function wasRefused(error: unknown) {
 
 const over = ["canceled", "cancelled", "failed", "expired", "charged_back"];
 
-/** Mercado Pago, with the credential of a test account only. */
-export function mercadoPagoTest(token: string, base = "https://api.mercadopago.com"): Gateway {
+/** Mercado Pago approves the Pix of its own test payer by itself. */
+const testPayer = { email: "test_payer@example.com", first_name: "APRO" };
+
+function payerOf({ name, email, cpf }: Payer) {
+  const [first = "", ...others] = name.trim().split(/\s+/);
+  return {
+    email,
+    first_name: first,
+    ...(others.length > 0 ? { last_name: others.join(" ") } : {}),
+    identification: { type: "CPF", number: cpf },
+  };
+}
+
+/** Mercado Pago. In `test` every payment is of its test payer, and otherwise of the customer. */
+export function mercadoPago(token: string, { test, base = "https://api.mercadopago.com" }: { test: boolean; base?: string }): Gateway {
   const call = (path: string, method?: string, body?: unknown, key?: string) =>
     callService("Mercado Pago", base + path, {
       method,
@@ -85,7 +108,7 @@ export function mercadoPagoTest(token: string, base = "https://api.mercadopago.c
     });
   return {
     name: "mercado-pago",
-    async createPix({ reference, cents, key }) {
+    async createPix({ reference, cents, key, payer }) {
       const amount = (cents / 100).toFixed(2);
       const answer = await call(
         "/v1/orders",
@@ -95,8 +118,7 @@ export function mercadoPagoTest(token: string, base = "https://api.mercadopago.c
           processing_mode: "automatic",
           external_reference: reference,
           total_amount: amount,
-          // Mercado Pago's own test payer, whose Pix is approved by itself.
-          payer: { email: "test_payer@example.com", first_name: "APRO" },
+          payer: test ? testPayer : payerOf(payer),
           transactions: {
             payments: [
               { amount, payment_method: { id: "pix", type: "bank_transfer" }, expiration_time: `PT${pixMinutes}M` },
@@ -110,16 +132,19 @@ export function mercadoPagoTest(token: string, base = "https://api.mercadopago.c
       if (typeof id !== "string" || typeof method.qr_code !== "string") {
         throw new ServiceError("Mercado Pago", 200, "no_pix");
       }
-      return { id, code: method.qr_code, url: typeof method.ticket_url === "string" ? method.ticket_url : null };
+      const url = typeof method.ticket_url === "string" ? method.ticket_url : null;
+      // Some test credentials look like real ones, and only this address tells. Nobody could pay it for real.
+      if (!test && url && /sandbox/i.test(url)) throw new ServiceError("Mercado Pago", 200, "sandbox_pix");
+      return { id, code: method.qr_code, url };
     },
-    async chargeCard({ reference, cents, key, token: card, method, type, installments }) {
+    async chargeCard({ reference, cents, key, payer, token: card, method, type, installments }) {
       const amount = (cents / 100).toFixed(2);
       const body = {
         type: "online",
         processing_mode: "automatic",
         external_reference: reference,
         total_amount: amount,
-        payer: { email: "test_payer@example.com" },
+        payer: test ? { email: testPayer.email } : payerOf(payer),
         transactions: { payments: [{ amount, payment_method: { id: method, type, token: card, installments } }] },
       };
       try {

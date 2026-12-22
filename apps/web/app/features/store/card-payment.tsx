@@ -6,6 +6,9 @@ import { openCardForm } from "./mercado-pago";
 import { readKey } from "./order-key";
 import { codeOf } from "./use-shipping";
 
+/** Mercado Pago's own test payer, as in every payment of the test store. */
+const testPayer = "test_payer@example.com";
+
 interface CardPaymentProps {
   order: Order;
   cards: Cards;
@@ -45,7 +48,13 @@ export function CardPayment({ order, cards, onOrder, onReload }: CardPaymentProp
       {cards.publicKey === null ? (
         <SimulatedCard key={tries} cents={order.totalCents} onCard={send} />
       ) : (
-        <MercadoPagoCard key={tries} publicKey={cards.publicKey} cents={order.totalCents} onCard={send} />
+        <MercadoPagoCard
+          key={tries}
+          publicKey={cards.publicKey}
+          cents={order.totalCents}
+          email={order.test ? testPayer : order.email}
+          onCard={send}
+        />
       )}
     </>
   );
@@ -101,10 +110,11 @@ function SimulatedCard({ cents, onCard }: { cents: number; onCard: (card: CardFo
 interface MercadoPagoCardProps {
   publicKey: string;
   cents: number;
+  email: string;
   onCard: (card: CardForm) => Promise<void>;
 }
 
-function MercadoPagoCard({ publicKey, cents, onCard }: MercadoPagoCardProps) {
+function MercadoPagoCard({ publicKey, cents, email, onCard }: MercadoPagoCardProps) {
   const container = useId().replace(/\W/g, "");
   const [state, setState] = useState<"opening" | "ready" | "broken">("opening");
   // The page reads the order again every few seconds, and the form must not start over with it.
@@ -116,11 +126,12 @@ function MercadoPagoCard({ publicKey, cents, onCard }: MercadoPagoCardProps) {
         publicKey,
         container,
         cents,
+        email,
         onReady: () => setState("ready"),
         onCard: (card) => send.current(card),
         onBroken: () => setState("broken"),
       }),
-    [publicKey, container, cents],
+    [publicKey, container, cents, email],
   );
   return (
     <>

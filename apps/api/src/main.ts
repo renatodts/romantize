@@ -5,6 +5,7 @@ import { createApi } from "./app.ts";
 import { createDatabase } from "./database.ts";
 import { migrate } from "./migrate.ts";
 import { startJobs } from "./store/jobs.ts";
+import { orderKinds } from "./store/opening.ts";
 import { readStore } from "./store/store.ts";
 import { createAuth, readPanelSettings } from "./staff/auth.ts";
 
@@ -28,7 +29,8 @@ if (process.env.DATABASE_URL) {
 const settings = readPanelSettings(process.env);
 const staff = settings && { auth: createAuth(pool, settings), siteUrl: settings.siteUrl };
 const database = createDatabase(pool);
-const store = readStore(process.env, database);
+const kinds = process.env.DATABASE_URL ? await orderKinds(database) : { test: false, real: false };
+const store = readStore(process.env, database, kinds);
 // An account is only of use where one can buy.
 const accounts = settings && store && createAccounts(pool, settings, store);
 const api = createApi(database, { version: process.env.VERSION, staff, store, accounts });

@@ -221,6 +221,8 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
     database,
     siteUrl: "https://loja.test",
     test,
+    sells: true,
+    labelsUntil: null,
     findAddress: async (cep) =>
       cep === "01310100" ? { street: "Avenida Paulista", district: "Bela Vista", city: "São Paulo", state: "SP" } : null,
     quoteShipping: async (parcel) => {

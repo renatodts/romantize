@@ -24,8 +24,8 @@ type SentItem = PackedItem & { name: string; packed: boolean };
 
 /** What an order needs to go by the service that its customer chose, at today's price. */
 async function prepare(store: Store, order: Standing, labels: Labels): Promise<Sending> {
-  // Nothing would be sent to someone who paid for it.
-  if (!order.test && labels.name === "simulated") throw new Refusal("no_label");
+  // A real label is not spent on a test, and someone who paid for the sending gets no simulated one.
+  if (order.test !== store.test || (!order.test && labels.name === "simulated")) throw new Refusal("no_label");
   const { company, shipping } = await readSettings(store.database);
   // The label shows the company's address, and the carrier charges from it.
   if (company.cep !== shipping.originCep) throw new Refusal("other_origin");

@@ -73,19 +73,19 @@ To open the panel on your computer, start a Postgres, then run the API with `DAT
 
 ## The store
 
-The store sells only in test: nothing is charged, the stock does not go down, and emails go only to the store and the team. Its rules live in `apps/api/src/store`. The purchase pages are in `apps/web/app/features/store`.
+On beta the store works in test: nothing is charged, the stock does not go down, and emails go only to the store and the team. It can also charge for real, which nothing turns on yet: see "The store that charges". Its rules live in `apps/api/src/store`. The purchase pages are in `apps/web/app/features/store`.
 
 | Variable (API) | What it is |
 | --- | --- |
-| `STORE_MODE` | `test` turns the store on. Without it nothing is for sale. No value charges for real yet |
-| `MERCADO_PAGO_TOKEN` | The access token of a Mercado Pago **test** account. The token of a real account is not used and the Pix stays simulated. When the account cannot be read, no Pix is made until it can. The log says which |
+| `STORE_MODE` | `test` turns the store on in test. `live` turns on the one that charges. Without it nothing is for sale |
+| `MERCADO_PAGO_TOKEN` | In test, the access token of a Mercado Pago **test** account. The token of a real account is not used there and the Pix stays simulated. When the account cannot be read, no Pix is made until it can. The log says which |
 | `MERCADO_PAGO_WEBHOOK_SECRET` | Checks the notices sent to `/api/webhooks/mercado-pago`. Without it they are refused, and the payment is found out by asking |
 | `MERCADO_PAGO_PUBLIC_KEY` | The public key of the same test account. It opens the card form in the browser and is not a secret. Without it, only Pix is offered with that account |
-| `MELHOR_ENVIO_TOKEN` | The token of a Melhor Envio **sandbox** account |
+| `MELHOR_ENVIO_TOKEN` | In test, the token of a Melhor Envio **sandbox** account. Its real address has other accounts and tokens. The team gets an email 7 days before the token ends |
 | `MELHOR_ENVIO_WEBHOOK_SECRET` | Optional. The secret of the Melhor Envio application, which signs the notices sent to `/api/webhooks/melhor-envio`. Without it they are refused, and each parcel is asked about every 30 minutes |
 | `RESEND_KEY`, `EMAIL_FROM` | Sends the emails. Without a domain verified at Resend, it delivers only to the owner of the account, from `onboarding@resend.dev` |
 
-Each service whose variable is missing is simulated: two made-up shipping options, labels that are posted after 2 minutes and delivered after 4, a Pix that pays itself after 30 seconds, a card whose answer is chosen on the page, and emails that are recorded in `outbox_emails` and not sent. The log names what is simulated when the API starts. The address of a CEP always comes from ViaCEP.
+In test, each service whose variable is missing is simulated: two made-up shipping options, labels that are posted after 2 minutes and delivered after 4, a Pix that pays itself after 30 seconds, a card whose answer is chosen on the page, and emails that are recorded in `outbox_emails` and not sent. The log names what is simulated when the API starts. The address of a CEP always comes from ViaCEP.
 
 "Adicionar" appears on a candle when the panel has the company data, the origin CEP and the preparation time, and that size has its weight, measures, price and stock. "Início" in the panel lists what is missing.
 
@@ -110,9 +110,19 @@ A parcel is a row of `shipments`, sent by hand or with a label (`labels.ts`, `pa
 
 - An order has one live parcel. A label goes on being it until the carrier confirms that it was canceled.
 - Only a person pays for a label, with the price that was on the page. The label's id is saved before it is paid, so a lost answer never pays twice. The job finishes, follows and cancels labels, and never pays.
-- The only address of Melhor Envio in the code is its sandbox. A simulated label is refused for an order that is not a test.
+- A label is refused for an order that is not of the store's kind, test or real, and a simulated one is never for a real order.
 - What the carrier answers moves the order and writes the emails, unless someone already said by hand how it was sent.
 - The CPF is on the order's page in the panel, and never in the list, the history or an email.
+
+### The store that charges
+
+`STORE_MODE=live` is set only by the owner's decision, with the steps in [opening.md](opening.md). It sells when it is at `https://romantize.com`, has every variable of the table above except `MELHOR_ENVIO_WEBHOOK_SECRET`, has `AUTH_SECRET`, and its database has no test order. With anything missing it **sells nothing new and goes on serving the orders it has**; the log names what is missing when the API starts.
+
+- It never simulates. What has no credential fails and is tried again, and its emails wait.
+- A database with a real order always brings up this store, whatever `STORE_MODE` says, so that a wrong setting never hides the order of someone who paid. Away from `romantize.com` it uses no credential, so a copy of the database elsewhere acts on nothing.
+- A Mercado Pago token of a test account, or of an account that cannot be read, makes no payment, and neither does a Pix of the sandbox. Some test credentials cannot be told from real ones: only a real purchase, with the money seen in the account, proves them.
+- To stop selling for a while, empty the preparation time in "Envio" in the panel. Do not change `STORE_MODE`.
+- An order of the other kind gets no payment and no label. `orders.test` never changes.
 
 ## Customer accounts
 

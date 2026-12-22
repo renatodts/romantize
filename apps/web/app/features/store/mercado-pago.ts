@@ -48,6 +48,8 @@ interface CardFormOptions {
   publicKey: string;
   container: string;
   cents: number;
+  /** The customer's. */
+  email: string;
   onReady: () => void;
   onCard: (card: CardForm) => Promise<void>;
   onBroken: () => void;
@@ -57,7 +59,7 @@ interface CardFormOptions {
  * Opens Mercado Pago's own form. What is typed there stays in their frames, and the site gets a token.
  * Answers how to close it.
  */
-export function openCardForm({ publicKey, container, cents, onReady, onCard, onBroken }: CardFormOptions) {
+export function openCardForm({ publicKey, container, cents, email, onReady, onCard, onBroken }: CardFormOptions) {
   let brick: Brick | undefined;
   let closed = false;
   let ready = false;
@@ -72,8 +74,7 @@ export function openCardForm({ publicKey, container, cents, onReady, onCard, onB
       if (!MercadoPago) throw new Error("no card form in the script");
       if (closed) return;
       brick = await new MercadoPago(publicKey, { locale: "pt-BR" }).bricks().create("cardPayment", container, {
-        // Mercado Pago's own test payer, as in every payment of the test store.
-        initialization: { amount: cents / 100, payer: { email: "test_payer@example.com" } },
+        initialization: { amount: cents / 100, payer: { email } },
         customization: { paymentMethods: { minInstallments: 1, maxInstallments: mostInstallments } },
         callbacks: {
           onReady() {

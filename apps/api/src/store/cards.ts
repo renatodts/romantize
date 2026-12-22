@@ -1,7 +1,7 @@
 import { type CardForm, cardTypes, mostInstallments, type Order, type OrderStatus } from "@romantize/core";
 import { Fields } from "../admin/fields.ts";
 import type { Queries } from "../database.ts";
-import { wasRefused } from "./gateways.ts";
+import { type Payer, wasRefused } from "./gateways.ts";
 import { openOrder, readOrder } from "./orders.ts";
 import { logged } from "./outside.ts";
 import { endPix, recordAnswer } from "./payments.ts";
@@ -39,8 +39,8 @@ export async function chargeCard(store: Store, number: string, key: string, body
   await endPix(store, orderId);
 
   const charge = await store.database.transaction(async (queries) => {
-    const { rows } = await queries.query<{ status: OrderStatus; over: boolean; total_cents: number }>(
-      "SELECT status, expires_at <= now() AS over, total_cents FROM orders WHERE id = $1 FOR UPDATE",
+    const { rows } = await queries.query<Payer & { status: OrderStatus; over: boolean; total_cents: number; test: boolean }>(
+      "SELECT status, expires_at <= now() AS over, total_cents, test, name, email, cpf FROM orders WHERE id = $1 FOR UPDATE",
       [orderId],
     );
     const order = rows[0];
@@ -52,6 +52,7 @@ export async function chargeCard(store: Store, number: string, key: string, body
     // Paid meanwhile, or the same card sent twice. The order says how it is.
     if (order?.status === "paid" || current?.method === "card") return null;
     if (order?.status !== "awaiting_payment" || order.over) throw new Refusal("not_awaiting");
+    if (order.test !== store.test) throw new Refusal("unavailable");
     // A Pix asked for just now, after the last one ended.
     if (current) throw new Refusal("unavailable");
     if ((await refusedCards(queries, orderId)) >= mostRefused) throw new Refusal("too_many_cards");
@@ -60,14 +61,14 @@ export async function chargeCard(store: Store, number: string, key: string, body
        RETURNING id, idempotency_key AS key`,
       [orderId, gateway.name, card.installments],
     );
-    return { id: made.rows[0]?.id ?? "", key: made.rows[0]?.key ?? "", cents: order.total_cents };
+    return { id: made.rows[0]?.id ?? "", key: made.rows[0]?.key ?? "", cents: order.total_cents, payer: { name: order.name, email: order.email, cpf: order.cpf } };
   });
 
   if (charge) {
-    const { id, key: chargeKey, cents } = charge;
+    const { id, key: chargeKey, cents, payer } = charge;
     const payment = { id, order_id: orderId, method: "card" as const, total_cents: cents };
     try {
-      const answer = await gateway.chargeCard({ ...card, reference: id, cents, key: chargeKey });
+      const answer = await gateway.chargeCard({ ...card, reference: id, cents, key: chargeKey, payer });
       await recordAnswer(store, payment, answer);
     } catch (error) {
       logged(error);
