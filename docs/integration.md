@@ -206,6 +206,7 @@ With `Authorization: Bearer <INTEGRATION_READ_KEY>`.
 | Field | Values |
 | --- | --- |
 | `saleId`, `contactId` | `null` for an order that began on the site |
+| `customer.whatsapp` | Only digits, always with the 55, however the customer typed it: 13 digits for a cell phone, 12 for a landline. `null` when it is missing or not valid |
 | `status` | `awaiting_payment`, `paid`, `expired` (not paid in an hour), `canceled` |
 | `stage` | Only while paid: `paid`, `preparing`, `sent`, `undelivered`, `delivered` |
 | `payment` | `pix`, `card`, `outside` (received without the site). `null` until it is paid |
