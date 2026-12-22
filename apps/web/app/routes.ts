@@ -36,8 +36,11 @@ export default [
     route("duas-etapas", "routes/admin/second-step.tsx"),
     layout("routes/admin/shell.tsx", [
       index("routes/admin/overview.tsx"),
-      route("pedidos", "routes/admin/orders.tsx"),
-      route("pedidos/:number", "routes/admin/order.tsx"),
+      // The numbers and the ids are in emails of the team.
+      route("pedidos", "routes/admin/orders.tsx", [
+        route(":number", "routes/admin/order.tsx"),
+        route("venda/:id", "routes/admin/sale.tsx"),
+      ]),
       route("vendas", "routes/admin/sales.tsx"),
       route("produtos", "routes/admin/products.tsx"),
       route("produtos/:id", "routes/admin/product.tsx"),

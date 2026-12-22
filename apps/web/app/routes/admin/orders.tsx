@@ -1,18 +1,24 @@
-import type { TeamOrders } from "@romantize/core";
-import { api } from "../../features/admin/api";
+import { boardFilters, listFilters } from "@romantize/core";
 import { LoadError, load } from "../../features/admin/load";
-import { OrdersPage } from "../../features/admin/orders-page";
+import { PurchasesPage } from "../../features/admin/purchases-page";
+import { readShown } from "../../features/admin/use-purchases";
 import type { Route } from "./+types/orders";
 
 export const clientLoader = ({ request }: Route.ClientLoaderArgs) =>
   load(async () => {
     const { searchParams } = new URL(request.url);
-    const [show, q] = [searchParams.get("show") ?? "todo", searchParams.get("q")?.trim() ?? ""];
-    return { show, q, first: await api.get<TeamOrders>(`/admin/orders?${new URLSearchParams({ show, q })}`) };
+    const q = searchParams.get("q")?.trim() ?? "";
+    const asked = searchParams.get("show");
+    const onBoard = boardFilters.find((filter) => filter === asked);
+    const show = onBoard ?? listFilters.find((filter) => filter === asked) ?? "all";
+    // A search, and what only the list can show, are never on the board.
+    const view = q || searchParams.get("view") === "list" || (asked && !onBoard && show !== "all") ? "list" : "board";
+    const query = new URLSearchParams(view === "list" ? { show, q } : { show });
+    return { query, show, q, first: await readShown(view, query) };
   });
 export { LoadError as ErrorBoundary };
 
 export default function Page({ loaderData }: Route.ComponentProps) {
-  const { show, q } = loaderData;
-  return <OrdersPage key={`${show} ${q}`} {...loaderData} />;
+  const { first, query } = loaderData;
+  return <PurchasesPage key={`${first.view} ${query}`} {...loaderData} />;
 }

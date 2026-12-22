@@ -1,0 +1,102 @@
+import type { TeamShipment } from "./panel.ts";
+import type { TeamSale } from "./sales.ts";
+import type { Order, OrderStage, OrderStatus } from "./store.ts";
+
+/** The columns of "Pedidos", in the order they are shown. */
+export const boardColumns = ["customer", "paid", "preparing", "sent", "done", "canceling"] as const;
+
+/** Where a purchase is, computed from its dates and never stored. */
+export type BoardColumn = (typeof boardColumns)[number];
+
+export interface BoardPlace {
+  /** Null for one that is only in the list. */
+  column: BoardColumn | null;
+  /** Something in it does not go on without a person looking. */
+  alert: boolean;
+}
+
+/** An order as the board and the list show it. It never has the CPF. */
+export interface BoardOrder extends BoardPlace {
+  kind: "order";
+  id: string;
+  number: number;
+  test: boolean;
+  /** ISO 8601, as every other time here. */
+  createdAt: string;
+  name: string;
+  /** Digits only, or empty. */
+  whatsapp: string;
+  email: string;
+  items: Pick<Order["items"][number], "name" | "size" | "quantity">[];
+  totalCents: number;
+  pickup: boolean;
+  /** In lines, as on an envelope. None for a pickup. */
+  address: string[];
+  status: OrderStatus;
+  stage: OrderStage | null;
+  /** When the customer asked to cancel it, while the team did not decide. */
+  askedAt: string | null;
+  /** Whether a parcel ever left, or the order was handed over. */
+  wasSent: boolean;
+  /** Of an order that was canceled: its parcel or its label did not come back. */
+  parcelOut: boolean;
+  /** Of an order that was canceled: someone has to return the money, or say that they did. */
+  refundByHand: boolean;
+  /** Of an order that was canceled: the gateway did not return the money in a day. */
+  refundLate: boolean;
+  refundCents: number | null;
+  /** Null for an order that was never paid. */
+  invoiceIssued: boolean | null;
+  /** Paid when the units had ended. */
+  stockShort: boolean;
+  /** Somebody started to prepare it. A pickup that is taken back returns there. */
+  prepared: boolean;
+  /** The day it has to leave by, as `2026-12-31`. Null once it left, or without a time of preparation. */
+  dueDay: string | null;
+  /** That day is over. */
+  late: boolean;
+  deliveredAt: string | null;
+  /** Until when an unpaid order is reserved. */
+  expiresAt: string;
+  /** Null when it can no longer be paid, or while a card is in review. */
+  payLink: string | null;
+  /** A card is in review, so nothing else can be paid. */
+  checking: boolean;
+  shipment: TeamShipment | null;
+  /** The sale of the CRM it came from. `changed`: it changed there after it was paid. */
+  sale: { id: string; externalId: string; createdAt: string; changed: boolean } | null;
+}
+
+/** A sale of the CRM that no order paid. */
+export interface BoardSale extends BoardPlace, TeamSale {
+  kind: "sale";
+}
+
+export type BoardCard = BoardOrder | BoardSale;
+
+export const boardFilters = ["all", "problem", "site", "crm", "pickup"] as const;
+export type BoardFilter = (typeof boardFilters)[number];
+
+/** Answer of `GET /api/admin/board?show=`. */
+export interface Board {
+  /** At most `mostCards` of each column. */
+  cards: BoardCard[];
+  /** Of everything in each column. */
+  counts: Record<BoardColumn, number>;
+  /** How many of the board need someone to look at them, whatever is shown. */
+  problems: number;
+  /** How many purchases wait for the team, whatever is shown. */
+  waiting: number;
+}
+
+/** How many cards of a column the board brings. */
+export const mostCards = 200;
+
+export const listFilters = [...boardFilters, "todo", "done", "canceled", "unpaid"] as const;
+export type ListFilter = (typeof listFilters)[number];
+
+/** Answer of `GET /api/admin/board/list?show=&q=&after=`, the newest first. */
+export interface BoardList {
+  cards: BoardCard[];
+  more: boolean;
+}

@@ -15,6 +15,7 @@ import type { Integration } from "../integration/settings.ts";
 import { teamIntegrationRoutes } from "../integration/team-routes.ts";
 import type { Outcome } from "./outcome.ts";
 import type { Store } from "../store/store.ts";
+import { boardRoutes } from "../store/board.ts";
 import { teamOrderRoutes } from "../store/team-routes.ts";
 import { teamSaleRoutes } from "../store/team-sales.ts";
 import { readOverview } from "./overview.ts";
@@ -102,6 +103,7 @@ export function adminRoutes(database: Database, staff: Staff, store: Store | nul
     answer(c, await saveShipping(database, c.get("staff"), await jsonBody(c))),
   );
 
+  admin.route("/board", boardRoutes(store));
   admin.route("/orders", teamOrderRoutes(store));
   admin.route("/sales", teamSaleRoutes(store));
   admin.route("/", teamIntegrationRoutes(store, integration));

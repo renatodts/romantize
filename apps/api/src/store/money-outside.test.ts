@@ -25,6 +25,9 @@ const keys = async (shop: Shop) =>
   (await shop.database.query<{ key: string }>("SELECT key FROM outbox_emails ORDER BY created_at, key")).rows.map(
     ({ key }) => key.split(":")[0] ?? "",
   ).sort();
+/** The email that tells the team of a sale. */
+const warning = async ({ database }: Shop) =>
+  (await database.query<{ text: string }>("SELECT text FROM outbox_emails WHERE key LIKE 'sale-%-team:%'")).rows[0]?.text ?? "";
 /** What the customer was told when the order that waited for payment ended. */
 const told = async ({ database }: Shop) =>
   (await database.query<{ text: string }>("SELECT text FROM outbox_emails WHERE key LIKE 'order-canceled:%'")).rows.map(({ text }) => text);
@@ -225,6 +228,7 @@ describe("a sale that was lost", () => {
       });
     }
     expect((await keys(shop)).filter((key) => key === "sale-changed_after_order-team")).toHaveLength(1);
+    expect(await warning(shop)).toContain(`/admin/pedidos/${second.number}`);
   });
 
   it("asks a person to give back what was received, once, until they say so", async () => {
@@ -236,6 +240,8 @@ describe("a sale that was lost", () => {
     }
     expect(await keys(shop)).toEqual(["sale-refund_due-team"]);
     const [{ id = "" } = {}] = await shop.teamSales();
+    expect(await warning(shop)).toContain(`/admin/pedidos/venda/${id}`);
+    expect(await warning(shop)).not.toMatch(/superbaileys/i);
     expect(await refusal(await shop.teamSale(`${id}/received`))).toEqual([409, "not_now"]);
     expect((await shop.teamSale(`${id}/returned`)).status).toBe(200);
     expect(await shop.teamSales()).toEqual([]);
@@ -256,7 +262,7 @@ describe("an order received outside that is canceled", () => {
     await returnMoney(shop.store);
     expect(asked(shop)).toEqual([0, 0, 0, 0]);
     expect(await shop.show(access)).toMatchObject({ status: "canceled", refund: { state: "waiting", cents: 6500 } });
-    expect((await shop.teamList("show=todo")).orders).toMatchObject([{ number, refundByHand: true }]);
+    expect((await shop.teamList("show=todo"))).toMatchObject([{ number, refundByHand: true }]);
     const texts = async (key: string) =>
       (await shop.database.query<{ text: string }>("SELECT text FROM outbox_emails WHERE key LIKE $1", [`${key}:%`])).rows[0]?.text;
     expect(await texts("order-canceled")).toContain("todo o valor, como combinarmos com você pelo WhatsApp.");
@@ -264,7 +270,7 @@ describe("an order received outside that is canceled", () => {
 
     expect(await shop.teamOrder(number, "refunded", {})).toMatchObject({ refundByHand: false, order: { refund: { state: "done" } } });
     expect(await texts("payment-returned")).toContain("como combinamos");
-    expect((await shop.teamList("show=todo")).orders).toEqual([]);
+    expect((await shop.teamList("show=todo"))).toEqual([]);
     expect(await refusal(await shop.team(number, "refunded", {}))).toEqual([409, "not_now"]);
   });
 

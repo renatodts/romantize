@@ -244,4 +244,4 @@ Every 10 minutes the store asks what it may have missed: `GET <INTEGRATION_FEED_
 
 ## What people see
 
-The panel has "Vendas do WhatsApp" with each sale, and "Integração" with what is on, the last 30 days of messages, what stopped and "Tentar de novo". A message is listed without what it said. In test, "Simular uma venda" brings one without superbaileys.
+The panel has each sale in "Pedidos", with the orders, and "Integração" with what is on, the last 30 days of messages, what stopped and "Tentar de novo". A message is listed without what it said. In test, "Simular uma venda" brings one without superbaileys.

@@ -96,7 +96,7 @@ async function fail(store: Store, { order_id: id, version, late }: Due, problem:
     if (!rows[0]?.stopped) return;
     const { company } = await readSettings(queries);
     if (!company.email) return;
-    const title = "O superbaileys não recebe os pedidos há 3 dias";
+    const title = "O CRM não recebe os pedidos há 3 dias";
     const day = new Date().toISOString().slice(0, 10);
     await queueEmail(
       queries,

@@ -156,7 +156,16 @@ Money follows these rules, in `payments.ts`, `cards.ts`, `cancel.ts` and `refund
 - A paid order that its customer asked to cancel is "Em cancelamento" (`gaveUp`, in `orders.ts`). The team also records there a request that came by email or WhatsApp, with the day of the message, which must be within the legal period.
 - Canceling returns to the stock only what the order took from it, and nothing once a parcel left. A refund made at Mercado Pago itself cancels the order and leaves the stock for the team to count.
 
-The team follows orders in `/admin/pedidos`: `team-orders.ts` lists them and `progress.ts` moves them. `orders.status` says only how the payment is. Where a paid order is, its `stage`, comes from its dates. The invoice is issued elsewhere, and the order keeps only whether it was.
+The team follows every purchase in `/admin/pedidos`: a board, a list with everything, and a dialog over them with its own address, `/admin/pedidos/<number>` for an order and `/admin/pedidos/venda/<id>` for a sale. Those addresses are in emails.
+
+- A won sale and the order that comes from it are one card: the sale, until its order is made.
+- The column of a card is computed (`columnOf`, in `team-orders.ts`) and never stored, so it cannot disagree with the dates that the emails, the customer's page and the CRM read. So are the deadline, what has a problem and what waits for the team, which is the number in the menu.
+- `board.ts` answers the board and the list. `progress.ts`, `labels.ts`, `cancel.ts` and `sales.ts` move things, each with its own rules, whatever the page offers.
+- In the site, `card-words.ts` says from the facts of a card what its line, its main button and each move are. No component decides that.
+- After a customer asks to cancel, nothing is prepared, labelled or sent until someone decides: `asked_to_cancel`. A parcel that had already left is recorded with `despite`.
+- On screen and in the emails to the team, superbaileys is "CRM".
+
+`orders.status` says only how the payment is. Where a paid order is, its `stage`, comes from its dates. The invoice is issued elsewhere, and the order keeps only whether it was.
 
 A parcel is a row of `shipments`, sent by hand or with a label (`labels.ts`, `parcels.ts`, `carrier-labels.ts`):
 
@@ -164,7 +173,7 @@ A parcel is a row of `shipments`, sent by hand or with a label (`labels.ts`, `pa
 - Only a person pays for a label, with the price that was on the page. The label's id is saved before it is paid, so a lost answer never pays twice. The job finishes, follows and cancels labels, and never pays.
 - A label is refused for an order that is not of the store's kind, test or real, and a simulated one is never for a real order.
 - What the carrier answers moves the order and writes the emails, unless someone already said by hand how it was sent.
-- The CPF is on the order's page in the panel, and never in the list, the history or an email.
+- The CPF is on the order's page in the panel, and never in the board, the list, the history or an email.
 
 ### The store that charges
 

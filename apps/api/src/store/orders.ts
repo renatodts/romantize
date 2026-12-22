@@ -79,6 +79,19 @@ const shipmentOf = (row: { service: string; tracking: string; provider: string }
       : null,
 });
 
+type Destination = Pick<OrderRow, "pickup" | "street" | "street_number" | "complement" | "district" | "city" | "state" | "cep">;
+
+/** Where an order goes, in lines, as on an envelope. */
+export const addressLines = (row: Destination) =>
+  row.pickup
+    ? []
+    : [
+        [row.street, row.street_number, row.complement].filter(Boolean).join(", "),
+        row.district,
+        `${row.city}, ${row.state}`,
+        `CEP ${formatCep(row.cep)}`,
+      ];
+
 /** The order as its page and its emails show it. */
 export async function readOrder(queries: Queries, id: string) {
   const { rows } = await queries.query<OrderRow>(
@@ -138,14 +151,7 @@ export async function readOrder(queries: Queries, id: string) {
     totalCents: row.total_cents,
     shipping: { name: row.shipping_name, days: row.shipping_days },
     pickup: row.pickup,
-    address: row.pickup
-      ? []
-      : [
-          [row.street, row.street_number, row.complement].filter(Boolean).join(", "),
-          row.district,
-          `${row.city}, ${row.state}`,
-          `CEP ${formatCep(row.cep)}`,
-        ],
+    address: addressLines(row),
     tracking: row.status === "paid" && parcel ? shipmentOf(parcel, row.test) : null,
     canCancel: row.status === "awaiting_payment" && !checking,
     canWithdraw: row.status === "paid" && !row.gave_up_at && row.in_period,

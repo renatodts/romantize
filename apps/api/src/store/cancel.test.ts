@@ -370,7 +370,7 @@ describe("giving up", () => {
       canWithdraw: false,
       withdrawalAskedAt: expect.stringMatching(/^20/),
     });
-    expect((await shop.teamList()).orders[0]).toMatchObject({ number: access.number, gaveUp: true });
+    expect((await shop.teamList())[0]).toMatchObject({ number: access.number, askedAt: expect.stringMatching(/^20/) });
     expect((await end(access, (await shop.teamOrder(access.number)).order.stage ?? "")).refund?.state).toBe("done");
   });
 
@@ -491,7 +491,7 @@ describe("the label of a canceled order", () => {
     shop.labels.silent = true;
     const after = await shop.teamOrder(number, "cancel", { stage: "paid" });
     expect(after).toMatchObject({ parcelOut: true, shipment: { status: "ready", canceling: true } });
-    expect((await shop.teamList()).orders[0]?.number).toBe(number);
+    expect((await shop.teamList())[0]?.number).toBe(number);
     shop.labels.silent = false;
     await followParcels(shop.store);
     expect(shop.labels.labels.get("me-1")?.state).toBe("canceled");
@@ -513,9 +513,9 @@ describe("the label of a canceled order", () => {
     shop.labels.silent = false;
     await posted();
     expect((await emails()).filter((key) => /sent|parcelOut|delivered/.test(key))).toEqual(["parcelOut-team"]);
-    expect((await shop.teamList()).orders[0]).toMatchObject({ number, parcelOut: true });
+    expect((await shop.teamList())[0]).toMatchObject({ number, parcelOut: true });
     await shop.teamOrder(number, "returned", {});
-    expect((await shop.teamList()).orders).toEqual([]);
+    expect((await shop.teamList())).toEqual([]);
     expect((await shop.teamOrder(number)).order.status).toBe("canceled");
   });
 

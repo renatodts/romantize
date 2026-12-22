@@ -1,7 +1,7 @@
 import { type CompanyForm, type Missing, type Overview, type PanelSettings, type ShippingForm, sizeGaps } from "@romantize/core";
 import type { Queries } from "../database.ts";
 import { readLog } from "./log.ts";
-import { countWaiting } from "../store/team-orders.ts";
+import { countWaiting } from "../store/waiting.ts";
 import { listProducts } from "./products.ts";
 import { readSettings } from "./settings.ts";
 

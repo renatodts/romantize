@@ -171,7 +171,7 @@ describe("a part asked for at the gateway", () => {
     const after = await shop.teamOrder(number, "cancel", delivery);
     expect(after).toMatchObject({ refundByHand: true, order: { refund: { state: "waiting" } } });
     expect(keys()).toEqual([]);
-    expect((await shop.teamList()).orders[0]).toMatchObject({ number, refundByHand: true });
+    expect((await shop.teamList())[0]).toMatchObject({ number, refundByHand: true });
     expect(await text("refund-by-hand-team")).toHaveLength(1);
     expect(await text("payment-returned")).toEqual([]);
     const answers = await Promise.all([shop.team(number, "refunded", {}), shop.team(number, "refunded", {})]);

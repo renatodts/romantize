@@ -15,10 +15,10 @@ export function OverviewPage({ missing, changes, orders }: Overview) {
         <ReceiptText className="size-5 shrink-0" />
         <span className="underline-offset-4 group-hover:underline">
           {orders === 0 ? (
-            "Nenhum pedido espera por vocês."
+            "Nenhum pedido ou venda espera por vocês."
           ) : (
             <strong className="font-medium">
-              {orders === 1 ? "1 pedido espera por vocês" : `${orders} pedidos esperam por vocês`}
+              {orders === 1 ? "1 compra espera por vocês" : `${orders} compras esperam por vocês`}
             </strong>
           )}
         </span>

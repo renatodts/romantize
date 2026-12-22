@@ -1,0 +1,85 @@
+import type { BoardCard, BoardColumn } from "@romantize/core";
+import {
+  Ban,
+  Check,
+  CircleX,
+  ClipboardList,
+  Copy,
+  FileCheck,
+  FileX,
+  Package,
+  PencilLine,
+  Truck,
+  Undo2,
+  UserPen,
+} from "lucide-react";
+import type { MenuItem } from "./card-menu";
+import { askOf, type Move, moveOf, movesOf, othersOf, type Panel } from "./card-words";
+import { copyText } from "./send-button";
+
+const icons: Partial<Record<BoardColumn, typeof Ban>> = { paid: ClipboardList, preparing: Package, sent: Truck, done: Check, canceling: CircleX };
+
+/** What a menu does with a purchase: a step at once, or the dialog where it is asked. */
+export interface Tools {
+  open: (panel: Panel) => void;
+  act: (step: "preparing" | "invoice", body: object, done: string) => void;
+}
+
+function moveItem(move: Move, { open, act }: Tools): MenuItem {
+  const { to, verdict, title, detail, panel } = move;
+  const Icon = verdict === "refused" ? Ban : title.startsWith("Voltar") ? Undo2 : (icons[to] ?? Check);
+  return {
+    key: to,
+    icon: <Icon />,
+    title,
+    detail,
+    off: verdict === "refused",
+    danger: to === "canceling" && verdict !== "refused",
+    onSelect: () => (panel ? open(panel) : act("preparing", {}, "Pedido em preparo.")),
+  };
+}
+
+/** The other columns, and what going to each one does. */
+export const moveItems = (card: BoardCard, tools: Tools) => movesOf(card).map((move) => moveItem(move, tools));
+
+/** Everything else that fits, with "Cancelamento" at the end. */
+export function menuItems(card: BoardCard, tools: Tools): MenuItem[] {
+  const items = moveItems(card, tools);
+  const link = askOf(card)?.link;
+  if (card.kind === "sale") {
+    if (card.state === "waiting" && !card.erased) {
+      items.push({ key: "fill", icon: <UserPen />, title: "Preencher pelo cliente", detail: "Abre a página da venda", href: card.link });
+    }
+  } else {
+    if (othersOf(card).includes("correct")) {
+      items.push({ key: "correct", icon: <PencilLine />, title: "Corrigir o envio", detail: "Transportadora e código", onSelect: () => tools.open("correct") });
+    }
+    if (card.invoiceIssued !== null) {
+      const issued = !card.invoiceIssued;
+      items.push({
+        key: "invoice",
+        icon: issued ? <FileCheck /> : <FileX />,
+        title: issued ? "Marcar nota emitida" : "Desmarcar nota emitida",
+        detail: "Muda na hora",
+        onSelect: () => tools.act("invoice", { issued }, issued ? "Nota marcada como emitida." : "Nota marcada como não emitida."),
+      });
+    }
+    if (card.address.length > 0) {
+      items.push({
+        key: "address",
+        icon: <Copy />,
+        title: "Copiar endereço",
+        detail: "Para colar onde precisar",
+        onSelect: () => void copyText(card.address.join("\n"), "Endereço copiado."),
+      });
+    }
+  }
+  if (link) {
+    items.push({ key: "link", icon: <Copy />, title: "Copiar o link", detail: "Para mandar do seu jeito", onSelect: () => void copyText(link, "Link copiado.") });
+  }
+  if (card.column !== "canceling" || (card.kind === "order" && card.askedAt)) {
+    const cancel = moveOf(card, "canceling");
+    if (cancel.verdict !== "refused" || card.kind === "sale") items.push(moveItem(cancel, tools));
+  }
+  return items;
+}

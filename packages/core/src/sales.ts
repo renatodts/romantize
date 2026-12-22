@@ -1,3 +1,5 @@
+import type { BoardSale } from "./board.ts";
+import type { LogEntry } from "./panel.ts";
 import type { Order, OrderAccess } from "./store.ts";
 
 /** Where a sale won in superbaileys is. `ordered`: it was paid, and its order goes on by itself. */
@@ -51,10 +53,6 @@ export interface SaleAnswer {
   problem: SaleProblem | null;
 }
 
-export const saleViews = ["open", "ordered", "lost"] as const;
-/** `open`: no order was paid yet, or money has to be given back. */
-export type SaleView = (typeof saleViews)[number];
-
 /** A sale for the team. */
 export interface TeamSale extends Omit<SaleAnswer, "id" | "version"> {
   id: string;
@@ -66,16 +64,18 @@ export interface TeamSale extends Omit<SaleAnswer, "id" | "version"> {
   name: string;
   /** Digits only, or empty. */
   whatsapp: string;
+  email: string;
   items: AgreedItem[];
   /** Null: the customer chooses and pays. */
   shippingCents: number | null;
+  /** Until when its prices and its link hold, in ISO 8601. */
+  linkUntil: string;
   /** Its customer asked to be erased. */
   erased: boolean;
 }
 
-/** Answer of `GET /api/admin/sales?show=`, the newest first. */
-export interface TeamSales {
-  sales: TeamSale[];
-  /** There are older ones, not listed. */
-  more: boolean;
+/** Answer of `GET /api/admin/sales/:id`. */
+export interface TeamSaleDetail {
+  card: BoardSale;
+  history: LogEntry[];
 }

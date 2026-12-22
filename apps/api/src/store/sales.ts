@@ -247,7 +247,7 @@ export async function tieOrder(store: Store, queries: Queries, saleId: string, o
        late_at = CASE WHEN $6 THEN now() END, latest = CASE WHEN $6 THEN $7::jsonb ELSE latest END WHERE id = $1`,
     [saleId, orderId, JSON.stringify(paid.items), paid.discountCents, paid.shippingCents, late, JSON.stringify(now)],
   );
-  if (late) await warnOfSale(store, queries, row, "changed_after_order");
+  if (late) await warnOfSale(store, queries, { ...row, order_id: orderId }, "changed_after_order");
 }
 
 const termsIn = ({ items, discountCents, shippingCents, received, at }: Terms): Terms => ({

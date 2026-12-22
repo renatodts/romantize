@@ -30,7 +30,7 @@ Write code, identifiers, comments, and docs in English. Write visitor-facing cop
 | `/natal-2026/belem/` | `features/natal` | `candles/belem.tsx`, colors in `candles/belem.css` |
 | `/natal-2026/grande-alegria/` | `features/natal` | `candles/grande-alegria.tsx`, colors in `candles/grande-alegria.css` |
 | `/natal-2026/tesouros/` | `features/natal` | `candles/tesouros.tsx`, colors in `candles/tesouros.css` |
-| `/admin` | `features/admin` | The team panel: see [Development](development.md#the-team-panel). It has its own design system and stylesheet, and no Google tag |
+| `/admin` | `features/admin` | The team panel: see [Development](development.md#the-team-panel). It has its own design system and stylesheet, and no Google tag. `/admin/vendas` leads to `/admin/pedidos` |
 
 `/privacidade` describes what the code does with data: when that changes, change the page too. Texts that wait for the owner are in [copy-todo.md](dev/copy-todo.md).
 

@@ -15,76 +15,7 @@ const emails = async (start: string) =>
     subject: string;
     text: string;
   }[];
-const numbers = async (query?: string) => (await shop.teamList(query)).orders.map(({ number }) => number);
 const code = "AA123456789BR";
-
-describe("the list", () => {
-  test("shows what waits for the team first, and each order in one place", async () => {
-    const waiting = await shop.order();
-    const paid = await shop.paidOrder();
-    const sent = await shop.paidOrder();
-    const pickup = await shop.paidOrder({ delivery: "pickup", expected: { itemsCents: 6500, shippingCents: 0 } });
-    const undelivered = await shop.paidOrder();
-    const delivered = await shop.paidOrder();
-    const gaveUp = await shop.paidOrder();
-    const canceled = await shop.paidOrder();
-    const lost = await shop.paidOrder();
-    await shop.teamOrder(sent.number, "sent", { carrier: "PAC", tracking: "" });
-    await shop.database.query("UPDATE orders SET undelivered_at = now(), sent_at = now() WHERE number = $1", [undelivered.number]);
-    await shop.database.query("UPDATE orders SET delivered_at = now() WHERE number = ANY($1)", [[delivered.number, gaveUp.number]]);
-    await shop.database.query("UPDATE orders SET withdrawal_asked_at = now() WHERE number = $1", [gaveUp.number]);
-    await shop.teamOrder(lost.number, "sent", { carrier: "PAC", tracking: "" });
-    await shop.database.query("UPDATE orders SET status = 'canceled' WHERE number = ANY($1)", [[canceled.number, lost.number]]);
-
-    const { orders } = await shop.teamList();
-    expect(orders.map(({ number }) => number)).toEqual(
-      [paid, pickup, undelivered, gaveUp, lost].map(({ number }) => number),
-    );
-    expect(orders[0]).toMatchObject({
-      name: "Ana Souza",
-      items: [{ name: "Calma", size: "170 g", quantity: 1 }],
-      totalCents: 8390,
-      stage: "paid",
-      invoiceIssued: false,
-    });
-    expect(orders.at(-1)).toMatchObject({ status: "canceled", parcelOut: true });
-    expect(await numbers("show=sent")).toEqual([sent.number]);
-    expect(await numbers("show=done")).toEqual([canceled.number, delivered.number]);
-    expect(await numbers("show=unpaid")).toEqual([waiting.number]);
-    expect(await numbers("show=all")).toHaveLength(9);
-    expect(JSON.stringify(orders)).not.toContain("52998224725");
-  });
-
-  test("finds an order by number, name or email, however it is typed, in every state", async () => {
-    const ana = await shop.order({ name: "Ângela Conceição", email: "angela@example.com" });
-    const other = await shop.paidOrder({ name: "José 100% Lima" });
-    expect(await numbers("q=ANGELA")).toEqual([ana.number]);
-    expect(await numbers("q=conceicao")).toEqual([ana.number]);
-    expect(await numbers("q=jos%C3%A9&show=sent")).toEqual([other.number]);
-    expect(await numbers("q=angela@")).toEqual([ana.number]);
-    expect(await numbers(`q=%23${other.number}`)).toEqual([other.number]);
-    expect(await numbers("q=%25")).toEqual([other.number]);
-    expect(await numbers("q=_")).toEqual([]);
-  });
-
-  test("brings the next ones, none twice, with what waits longest first", async () => {
-    await shop.paidOrder();
-    await shop.database.query(
-      `INSERT INTO orders OVERRIDING SYSTEM VALUE SELECT (jsonb_populate_record(orders, jsonb_build_object('id', gen_random_uuid(),
-         'number', 2000 + n, 'request_key', gen_random_uuid(), 'access_key_hash', gen_random_uuid()::text))).*
-       FROM orders, generate_series(1, 34) AS n`,
-    );
-    const first = await shop.teamList();
-    expect(first.orders).toHaveLength(30);
-    expect(first.more).toBe(true);
-    const next = await shop.teamList(`after=${first.orders.at(-1)?.number}`);
-    expect(next.more).toBe(false);
-    const all = [...first.orders, ...next.orders].map(({ number }) => number);
-    expect(new Set(all).size).toBe(35);
-    expect(all).toEqual([...all].sort((a, b) => a - b));
-    expect((await numbers("show=all"))[0]).toBe(2034);
-  });
-});
 
 test("the page of an order has what the team needs, and its history", async () => {
   const { number } = await shop.paidOrder();
@@ -110,7 +41,7 @@ describe("the invoice", () => {
     expect(await refusal(await shop.team(paid.number, "invoice", {}))).toEqual([400, "invalid", { issued: "invalid" }]);
     await shop.teamOrder(paid.number, "cancel", { stage: "paid" });
     expect((await shop.teamOrder(paid.number, "invoice", { issued: true })).invoiceIssued).toBe(true);
-    expect((await shop.teamList("show=done")).orders[0]?.invoiceIssued).toBe(true);
+    expect((await shop.teamList("show=canceled"))[0]?.invoiceIssued).toBe(true);
     const back = await shop.teamOrder(paid.number, "invoice", { issued: false });
     expect(back.invoiceIssued).toBe(false);
     expect(back.history).toHaveLength(3);
