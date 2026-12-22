@@ -96,13 +96,13 @@ test("banners start as the site had them, and each photo changes its own place",
   expect(collections[1]).toMatchObject({
     slug: "natal-2026",
     text: "para celebrar",
-    home: { wide: { src: "/assets/placeholders/home-natal-wide.jpg", width: 1920, height: 1080 } },
-    page: { tall: { src: "/assets/placeholders/colecao-natal-tall.jpg", width: 1080, height: 1350 } },
+    home: { wide: { src: "/assets/banners/home-natal-wide.jpg", width: 2400, height: 1350 } },
+    page: { tall: { src: "/assets/banners/colecao-natal-tall.jpg", width: 1080, height: 1350 } },
   });
   expect(banners.historia).toMatchObject({
     title: "Nossa história",
     text: "Não vendemos velas. Criamos pausas.",
-    tall: { src: "/assets/placeholders/home-historia-tall.jpg", width: 1080, height: 1920 },
+    tall: { src: "/assets/banners/home-historia-tall.jpg", width: 1080, height: 1920 },
   });
 
   const [velas, historia] = await json<PanelBanner[]>(ana.get("/admin/banners"));
@@ -111,7 +111,7 @@ test("banners start as the site had them, and each photo changes its own place",
   expect((await catalog()).banners.velas).toEqual({
     title: "Velas",
     text: "",
-    wide: { src: "/assets/placeholders/home-historia-wide.jpg", width: 1920, height: 1080 },
+    wide: { src: "/assets/banners/home-historia-wide.jpg", width: 2400, height: 1350 },
     tall: null,
   });
   expect((await catalog()).banners.historia).toEqual(banners.historia);
@@ -130,7 +130,7 @@ test("banners start as the site had them, and each photo changes its own place",
   const next = { ...formOf(natal), homeWideId: historia!.wide!.id, pageTallId: null };
   expect((await ana.put(path, next)).status).toBe(200);
   const shown = (await catalog()).collections[1]!;
-  expect(shown.home.wide?.src).toBe("/assets/placeholders/home-historia-wide.jpg");
+  expect(shown.home.wide?.src).toBe("/assets/banners/home-historia-wide.jpg");
   expect(shown.page.tall).toBeNull();
   expect(shown.home.tall).toEqual(collections[1]!.home.tall);
   expect((await lastChange())?.changes.map(({ field }) => field)).toEqual(["homeWide", "pageTall"]);
