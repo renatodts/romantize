@@ -3,7 +3,7 @@
 **Approved**: not given for this plan, which the owner has not read. He approved the design it builds ("Ficou muito bom", 2026-12-22) and its construction, on the condition that Claude approved the other side's answers, which happened on 2026-12-22: "Se você aprovar tudo, comece a construir com a TLC Spec Lean em fases, bem planejado". It is built under that and his standing mandate, quoted in Sources
 **Settled mid-build:** none by him. S1 to S5 went in one commit: taking the old lists away breaks the old pages, so the board, the dialogs and the phone could not land apart
 **Review:** sent at a42a065
-**Fix pass:** not made yet
+**Fix pass:** done - the eight findings: the link to pay ends with the time or the sale (6), every open page of the list is read again (16), "Não poste com ela" comes first (9), a begun label can be canceled without its price (12), the invoice mark is on every paid order (12), "Já recebi" of an order names no amount (19), every button that writes says to whom (18), a sale with a problem offers "Já recebi" (19). The rows of the captures: spacing, shade, radio, menu of the arrow, phone boxes, tabs and short texts. The rest is in Differences from the source
 **Break the plan:** round 1 - critical: 1, high: 6 - an order whose customer asked to cancel could still be prepared, labelled and sent from an old page: now the API refuses it (31). A sale whose order was canceled had no column (2). A refund that is stuck was nowhere: now it is in Cancelamento and counted (3, 30). A label being canceled offered to be printed, and a canceled order with a label offered "Pacote voltou" (9). "Lembrar" and "Enviar link" were offered when the link cannot be used (9). The oldest sales were cut from the board, and forgotten ones never left it (2, 4). A label taken over by hand looked automatic (9)
 
 ## Problem
@@ -225,6 +225,11 @@ The phases of the design, which the owner approved, leave these for later:
 | The arrow beside the number, "Ver conversa" and "pelo CRM" | nothing; WhatsApp opens as today | y - phase 4 of the approved design, AD-056 |
 | "Link enviado hoje, 10:32" and its line in the history | "Falta completar" | y - phase 3 of the approved design, AD-056 |
 | "Voltar para A preparar" in the menu | the destination off | y - phase 3 of the approved design, AD-056 |
+| "Email, pela loja" | only the address; it opens the email program | y - phase 3 of the approved design, AD-056 |
+| Orange and red as brown | `#a8573c` and `#b3261e` | y - the source of the design, `mock.html`, has these two; the image lost them when it was saved with few colors, AD-057 |
+| The menu of the arrow pushes the next box | it opens over it | y - AD-057 |
+| "Cancelamento" drawn alone, 300 px wide | with six columns in 1280 px, long words break and a long button has its own row | y - AD-057 |
+| The order open on a phone without email and CPF | with them, because the page of the order had them | y - AD-057 |
 | Cards of a column newest first, in the sample | oldest first | y - the text of the design: "problemas primeiro, depois o mais antigo", AD-056 |
 
 ## Sources
