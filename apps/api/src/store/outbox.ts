@@ -1,5 +1,6 @@
 import type { Database, Queries } from "../database.ts";
 import type { Email } from "./emails.ts";
+import { gaveUp, stageOf } from "./orders.ts";
 import { callService } from "./outside.ts";
 
 export interface Message extends Email {
@@ -51,11 +52,13 @@ export const isDone = (chosen: string) => `EXISTS (SELECT 1 FROM purchase_messag
   LEFT JOIN won_sales ON won_sales.id = message.sale_id
   WHERE ${chosen} AND (won_sales.erased_at IS NOT NULL OR CASE message.kind
     WHEN 'link' THEN won_sales.order_id IS NOT NULL OR won_sales.lost_at IS NOT NULL
+      -- The CRM says that it sent the link after this was asked of it.
+      OR (message.channel = 'crm' AND won_sales.link_sent_to = won_sales.whatsapp AND won_sales.link_sent_at > message.created_at)
       OR EXISTS (SELECT 1 FROM orders AS made WHERE made.sale_id = won_sales.id AND made.status = 'awaiting_payment')
     WHEN 'pay' THEN orders.status <> 'awaiting_payment'
     WHEN 'expired' THEN orders.status <> 'expired'
     WHEN 'talk' THEN false
-    ELSE orders.status <> 'paid' OR orders.delivered_at IS NOT NULL END))`;
+    ELSE ${gaveUp} OR ${stageOf} IS DISTINCT FROM CASE message.kind WHEN 'pickup' THEN 'preparing' ELSE message.kind END END))`;
 
 /**
  * Sends the emails whose time has come, those of orders before those of accounts. A failure waits 1, 2, 4...

@@ -83,6 +83,8 @@ const reasons = new Map(Object.entries({
   not_ready: "O CRM ainda não envia mensagens pela loja.",
   busy: "O CRM recebeu pedidos demais. Espere um minuto e tente de novo.",
   unavailable: "O CRM está fora do ar agora.",
+  store_changed: "O CRM está conectado a outra loja. Veja a página Integração.",
+  store_unavailable: "O CRM não conseguiu ler a loja agora.",
   store_off: "A loja está desligada no CRM.",
   whatsapp_disconnected: "O WhatsApp da loja está desconectado no CRM.",
   no_whatsapp: "O CRM não achou o WhatsApp do cliente.",

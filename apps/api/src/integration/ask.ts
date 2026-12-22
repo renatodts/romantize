@@ -12,14 +12,15 @@ const answerTime = 16_000;
 export function crmAt(database: Database, { url, key }: NonNullable<Integration["send"]>, waits = answerTime): Crm {
   return {
     host: new URL(url).host,
-    async ask({ type, id, at, data }) {
+    async ask({ type, id, at, data, wrong }) {
       const messageId = `${type.split(".")[0]}_${id}`;
       const answer = await send(messageId, JSON.stringify({ type, timestamp: at.toISOString(), data }));
       const { status, body } = answer;
-      const code = codeOf(body?.error);
+      const code = status === 200 ? wrong(body) : codeOf(body?.error);
       const problem = status === 0 ? "sem resposta" : `resposta ${status}${code && `: ${code}`}`;
+      const isGood = status === 200 && !code;
       const note = { direction: "out" as const, id: messageId, type, subject: id };
-      await noteMessage(database, { ...note, ...(status === 200 ? { result: "sent" } : { result: "failed", problem }) }).catch(
+      await noteMessage(database, { ...note, ...(isGood ? { result: "sent" } : { result: "failed", problem }) }).catch(
         (error: Error) => console.error("a request to the CRM was not listed:", error.name),
       );
       return answer;
@@ -42,7 +43,10 @@ export function crmAt(database: Database, { url, key }: NonNullable<Integration[
         redirect: "manual",
         signal: AbortSignal.timeout(waits),
       });
-      return { status: response.status, body: parse(await response.text()) };
+      const text = await response.text();
+      const said = parse(text);
+      // Of a 200 that was cut, or that something on the way wrote, nothing is known.
+      return response.status === 200 && text && !said ? { status: 0, body: null } : { status: response.status, body: said };
     } catch {
       return { status: 0, body: null };
     }

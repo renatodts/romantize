@@ -96,7 +96,7 @@ async function readTeamSale(store: Store, id: string): Promise<TeamSaleDetail> {
   return {
     card,
     history: await readLog(database, 100, { area: "sale", subject: card.externalId }),
-    messages: await readMessages(database, card),
+    messages: await readMessages(store, card),
   };
 }
 

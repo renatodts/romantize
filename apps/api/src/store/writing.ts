@@ -95,7 +95,8 @@ async function checkLast(queries: Queries, { crm }: Store, card: BoardCard, desp
   const last = await lastOf(queries, card);
   if (last?.holds) {
     if (!last.free || (crm && despite !== last.id)) throw new Refusal("message_unsure");
-  } else if (despite && (last?.id !== despite || last.state === "sent")) {
+  } else if (despite && (last?.state === "sent" || last?.state === "waiting")) {
+    // It left after all, or a colleague already wrote another.
     throw new Refusal("message_sent");
   }
 }

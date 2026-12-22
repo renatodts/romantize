@@ -106,6 +106,8 @@ function Box<T extends Written>({ current, now, channel: chosen, onDone, onFail,
       return onFail(refused);
     }
     last.current = { id: "", of: "" };
+    // Whoever looked, looked for the message of before.
+    setLooked(undefined);
     if (channel === "crm") {
       const state = after.messages.find((message) => message.id === id)?.state;
       // What happened is said in the box, with what to do about it.

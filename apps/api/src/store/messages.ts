@@ -41,21 +41,25 @@ export const linkSent = `(SELECT max(purchase_messages.created_at) ${fromMessage
  * Null where the store does not write by the CRM.
  */
 export function conversationOf({ crm, test }: Store, whatsapp: string, contactId: string) {
-  if (!crm) return "NULL";
+  // It goes into the text of the query, and no address has anything else in its host.
+  if (!crm || !/^[\w.:-]+$/.test(crm.host)) return "NULL";
   const chosen = (which: string) =>
-    `(SELECT conversation_url FROM contacts WHERE ${which} AND conversation_url <> '' AND contacts.test = ${test}
+    `(SELECT conversation_url FROM contacts WHERE ${which} AND lower(split_part(conversation_url, '/', 3)) = '${crm.host}' AND contacts.test = ${test}
        AND deleted_at IS NULL AND erased_at IS NULL ORDER BY updated_at DESC, external_id LIMIT 1)`;
   return `COALESCE(${chosen(`contacts.whatsapp <> '' AND contacts.whatsapp = ${whatsapp}`)}, ${chosen(`external_id = ${contactId}`)})`;
 }
 
-/** What a card says of the conversation with its customer. An address that is not of the CRM is not shown. */
+/**
+ * What a card says of the conversation with its customer. An address that is not of the CRM is not shown, and neither is
+ * the one of a real person for a test.
+ */
 export function talkOf(store: Store, card: Pick<BoardCard, "test" | "whatsapp">, found: { conversation: string | null; trouble: BoardTalk["crmTrouble"] }): BoardTalk {
   const { conversation, trouble } = found;
-  const isThere = conversation !== null && store.crm !== null && new URL(conversation).host === store.crm.host;
+  const isThere = conversation !== null && store.crm !== null && card.test === store.test && new URL(conversation).host === store.crm.host;
   return {
     whatsappBy: goesByCrm(store, card) ? "crm" : "app",
     conversationUrl: isThere ? conversation : null,
-    crmTrouble: trouble,
+    crmTrouble: store.crm && trouble,
   };
 }
 
@@ -72,12 +76,13 @@ export async function lastOf(queries: Queries, card: BoardCard) {
 }
 
 /** What the team wrote about a purchase, the newest first. */
-export async function readMessages(queries: Queries, card: BoardCard) {
+export async function readMessages({ database: queries, crm }: Store, card: BoardCard) {
   const { rows } = await queries.query<Omit<TeamMessage, "at" | "freeAt"> & { at: Date; free_at: Date | null }>(
     `SELECT purchase_messages.id, kind, channel, ${stateOf} AS state, purchase_messages.created_at AS at,
-       (SELECT "name" FROM "user" WHERE "id" = user_id) AS by, purchase_messages.problem, said, CASE WHEN ${holds} THEN ${freeAt} END AS free_at
+       (SELECT "name" FROM "user" WHERE "id" = user_id) AS by, purchase_messages.problem, said, -- Where the CRM is off nobody can look at a conversation, so only the time counts.
+       CASE WHEN ${holds} AND ($3 OR ${freeAt} > now()) THEN ${freeAt} END AS free_at
      ${fromMessages} WHERE order_id = $1 OR sale_id = $2 ORDER BY purchase_messages.created_at DESC LIMIT 100`,
-    purchaseOf(card),
+    [...purchaseOf(card), crm !== null],
   );
   return rows.map(({ at, free_at, ...message }): TeamMessage => ({ ...message, at: at.toISOString(), freeAt: free_at?.toISOString() ?? null }));
 }

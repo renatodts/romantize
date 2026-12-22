@@ -92,6 +92,13 @@ async function settle(queries: Queries, id: string, { outcome, problem = "", sai
   return rows.length > 0;
 }
 
+/** What is wrong with a 200, for "Integração". */
+function wrong(body: CrmAnswer["body"]) {
+  const how = body?.status;
+  if (how === "sent" || how === "queued") return "";
+  return how === "failed" ? codeOf(body?.error) || "não saiu" : "sem o estado da mensagem";
+}
+
 interface Asked {
   id: string;
   at: Date;
@@ -100,7 +107,7 @@ interface Asked {
 
 async function ask({ database, crm }: Store, { id, at, request }: Asked, again: boolean) {
   if (!crm) return true;
-  const answer = await crm.ask({ type: "message.requested", id, at, data: request });
+  const answer = await crm.ask({ type: "message.requested", id, at, data: request, wrong });
   await settle(database, id, endingOf(answer, again));
   return answer.status !== 0;
 }

@@ -176,8 +176,11 @@ describe("a message that the CRM is asked for", () => {
 
   test("of a test purchase does not leave by the store that is real", async () => {
     const { number } = await shop.paidOrder();
-    await sql("UPDATE orders SET test = NOT test");
-    expect((await shop.teamOrder(number)).card.whatsappBy).toBe("app");
+    await shop.event("contact.changed", { ...ana, version: 1, conversationUrl: `https://${shop.store.crm?.host}/conversas/1` });
+    await sql("UPDATE contacts SET test = NOT test");
+    shop.store.test = false;
+    await sql("UPDATE orders SET test = true");
+    expect((await shop.teamOrder(number)).card).toMatchObject({ whatsappBy: "app", conversationUrl: null });
     expect(await refused(number, "talk")).toEqual([409, "not_now"]);
     expect(crm.received).toEqual([]);
   });
@@ -194,6 +197,12 @@ describe("a message that the CRM is asked for", () => {
     crm.answer = { body: { status: "sent" } };
     await writes(number, "talk");
     expect((await readStatus(shop.store, shop.integration)).messages[0]).toMatchObject({ result: "sent", problem: "" });
+    // A 200 is not enough.
+    for (const [body, problem] of [[{}, "resposta 200: sem o estado da mensagem"], [{ status: "failed", error: "send_error" }, "resposta 200: send_error"]] as const) {
+      crm.answer = { body };
+      await writes(number, "talk");
+      expect((await readStatus(shop.store, shop.integration)).messages[0]).toMatchObject({ result: "failed", problem });
+    }
     expect(JSON.stringify([await sql("SELECT * FROM integration_messages"), log.mock.calls])).not.toMatch(/Segredo|Ana/);
   });
 });
@@ -211,6 +220,7 @@ describe("a message that nobody knows if it left", () => {
     ["an error", 500],
     ["an error on the way", { status: 502, body: "<html>" }],
     ["an answer that was cut", { body: { status: "sent" }, cut: true }],
+    ["one that ends in the middle", { body: '{"status":"se' }],
   ])("is asked for again after %s, as it was, and sends no other", async (_, answer) => {
     const { number, message } = await unsure(answer);
     expect(message).toMatchObject({ state: "unsure" });
@@ -315,6 +325,24 @@ describe("a message that nobody knows if it left", () => {
     expect(await writes(paid.number, "talk")).toMatchObject({ state: "sent" });
   });
 
+  test("that an order is ready is not repeated once its preparation was taken back, or its customer gave up", async () => {
+    crm.answer = 0;
+    const orders = [];
+    for (const email of ["a@example.com", "b@example.com"]) {
+      const access = await shop.paidOrder({ email, delivery: "pickup", expected: { itemsCents: 6500, shippingCents: 0 } });
+      await shop.teamOrder(access.number, "preparing", { started: true });
+      await writes(access.number, "pickup");
+      orders.push(access);
+    }
+    const [first, second] = orders;
+    if (!first || !second) throw new Error("no orders");
+    await shop.teamOrder(first.number, "preparing", { started: false });
+    await shop.withdraw(second);
+    await wait("31 seconds");
+    await round();
+    expect(crm.received).toHaveLength(2);
+  });
+
   test("stays unknown after a day, and what it said goes away", async () => {
     await unsure();
     await wait("25 hours");
@@ -361,11 +389,15 @@ describe("a message that nobody knows if it left", () => {
     // And when a colleague already wrote another.
     await writes(number, "talk", { channel: "whatsapp" });
     expect(await refused(number, "talk", { despite: message.id })).toEqual([409, "message_sent"]);
-    // One that did not leave is free.
+    // One that did not leave is free, also when it came after the one that the person looked for.
     crm.answer = 0;
     const other = await writes(number, "talk");
     await shop.event("message.changed", { requestId: other.id, status: "failed", error: "send_error" });
-    expect(await writes(number, "talk", { channel: "whatsapp", despite: other.id })).toMatchObject({ state: "sent" });
+    for (const despite of [message.id, other.id]) {
+      crm.answer = 503;
+      expect(await writes(number, "talk", { despite })).toMatchObject({ state: "failed" });
+    }
+    expect(await writes(number, "talk", { channel: "whatsapp", despite: message.id })).toMatchObject({ state: "sent" });
   });
 });
 
@@ -427,6 +459,9 @@ describe("where it is off", () => {
     await round();
     expect(crm.received).toHaveLength(1);
     expect(await kept()).toMatchObject([{ outcome: "unsure", asks: false, waits: false }]);
+    // As it was before the CRM sent any.
+    const { card, messages } = await shop.teamOrder(number);
+    expect([card.crmTrouble, messages[0]?.freeAt]).toEqual([null, null]);
     expect(await writes(number, "talk", { channel: "email" })).toMatchObject({ state: "waiting" });
   });
 });
@@ -450,6 +485,9 @@ describe("the conversation of a purchase", () => {
     expect(await card()).toMatchObject({ conversationUrl: url() });
     await shop.event("sale.won", shop.won({ version: 4, contact: { ...ana, whatsapp: "5548999990000" } }));
     expect(await card()).toMatchObject({ conversationUrl: url("2") });
+    // An address that cannot be shown does not hide the one that can.
+    await contact({ id: "ct_2", version: 2, whatsapp: "5548999990000", conversationUrl: url("2", "outro.example.com") });
+    expect(await card()).toMatchObject({ conversationUrl: url() });
   });
 
   test.each<[string, () => unknown]>([
@@ -479,6 +517,18 @@ describe("a link that the CRM sent by itself", () => {
     expect(await seen(card)).toEqual([time, time]);
     const { messages } = await write("link");
     expect(await seen(card)).toEqual([messages[0]?.at, time]);
+  });
+
+  test.each<[string, Answered]>([
+    ["did not leave", { status: 503, body: { error: "whatsapp_disconnected" } }],
+    ["may not have left", { body: { status: "failed", error: "unknown" } }],
+  ])("ends the warning of one of the store that %s before", async (_, answer) => {
+    crm.answer = answer;
+    const { card, write } = await sale();
+    expect((await write("link")).card.crmTrouble).not.toBeNull();
+    const sentAt = new Date(Date.now() + 1000).toISOString();
+    await shop.event("sale.won", shop.won({ version: 4, contact: ana, linkSentAt: sentAt }));
+    expect(await card()).toMatchObject({ linkSentAt: sentAt, crmTrouble: null });
   });
 
   test("does not count for a number that its customer no longer has", async () => {

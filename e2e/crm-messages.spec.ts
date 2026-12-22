@@ -84,9 +84,13 @@ test("while nobody knows if it left, no other goes, until someone looks at the c
   await sale().getByRole("button", { name: "Enviar link" }).click();
   const before = await received();
   await dialog().getByRole("button", { name: "Já conferi, enviar outra" }).click();
+  // One that does not leave now holds nothing.
+  await post("answer", { status: 503 });
+  await sendButton().click();
+  await expect(dialog()).toContainText("O CRM está fora do ar agora.");
   await post("answer", { body: { status: "sent" } });
   await sendButton().click();
   await expect(page.getByText("Mensagem enviada.")).toBeVisible();
   await expect(sale()).not.toContainText("Não sabemos");
-  expect((await received()) - before).toBe(1);
+  expect((await received()) - before).toBe(2);
 });

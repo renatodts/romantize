@@ -37,13 +37,22 @@ export interface CrmAnswer {
   body: Record<string, unknown> | null;
 }
 
+export interface CrmRequest {
+  type: string;
+  id: string;
+  at: Date;
+  data: object;
+  /** What is wrong with a 200, to be listed: a code, or a few words. Empty when nothing is. */
+  wrong: (body: CrmAnswer["body"]) => string;
+}
+
 /** Asks the CRM for something. */
 export interface Crm {
   /**
    * Never throws. The CRM may read the store before it answers, so never call it inside a transaction. The same `id`
    * and `at` make it the same request, however many times it is asked.
    */
-  ask(request: { type: string; id: string; at: Date; data: object }): Promise<CrmAnswer>;
+  ask(request: CrmRequest): Promise<CrmAnswer>;
   /** Where its pages are, such as `crm.example.com`. */
   host: string;
 }

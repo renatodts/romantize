@@ -187,6 +187,6 @@ export async function readTeamOrder(store: Store, number: string): Promise<TeamO
     parcelOut: card.parcelOut,
     shipment: card.shipment,
     history: await readLog(database, 100, { area: "order", subject: String(order.number) }),
-    messages: await readMessages(database, card),
+    messages: await readMessages(store, card),
   };
 }

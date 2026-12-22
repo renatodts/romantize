@@ -315,7 +315,7 @@ export function Customer({ card, whatsapp, email, cpf, address = [], onWrite }: 
             </Button>
           </div>
         )}
-      <div className="flex flex-wrap gap-2 max-lg:hidden">
+      <div className="mt-2 flex flex-wrap gap-2 empty:hidden max-lg:hidden">
         {onWrite && <TalkButton card={card} onWrite={onWrite} label="Escrever" className="flex-1" />}
         {card.conversationUrl && <ConversationLink url={card.conversationUrl} label={onWrite ? "Ver conversa" : "Ver conversa no CRM"} className="flex-1" />}
       </div>
