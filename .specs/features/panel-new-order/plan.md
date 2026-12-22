@@ -25,7 +25,7 @@ When this is turned on, a purchase is made, changed and given up in "Pedidos", w
 | CPF is shown to whoever has the link | the page gets only its middle digits, and the API fills it in when the field comes empty | 8 |
 | A change overwrites what somebody else did in the CRM | `saleVersion` is the version that was on the screen, and superbaileys refuses `sale_changed` | 15 |
 | A customer who is paying, or paid, has the sale changed or given up by a retry | a retry first looks for an order of the sale, and with one it ends without asking | 17 |
-| An order is born paid when nobody received money | only a sale that somebody said was received, in the form, is completed by itself, and once: its order has the id of the request as `request_key` | 7 |
+| An order is born paid when nobody received money | only a sale that somebody said was received, in the form, is completed by itself, and once: its order has the id of the sale as `request_key` | 7 |
 | A loss that waits ends a sale that was agreed again meanwhile | a `sale.won` that changes the terms ends it without asking, and anybody can call it off | 19 |
 | Something changes for the team before superbaileys is ready | `INTEGRATION_SALES=on` is the only thing that turns it on, by itself, and without it no route asks and no button is there | 1 |
 
@@ -159,7 +159,7 @@ Somebody types what was agreed, and the sale is in the CRM and on the board.
 4. WHEN the same `id` comes twice, also at the same time, THEN one request SHALL be recorded and superbaileys SHALL be asked once by the page; the second answer says how the first is
    - with anything else in the form → 409 `request_reused`, and the page says that the first one was sent and leads to the board
 5. IF the form is wrong THEN nothing SHALL be recorded or sent, and each field SHALL say why
-   - no candle; neither WhatsApp nor email; a WhatsApp, email, CPF, CEP or UF that does not exist; more than 20 units or sizes than `bagLimits`; a discount over half of the candles; a total that is not the one of the prices of now → 409 `price_changed`, and the form shows the new prices
+   - no candle; neither WhatsApp nor email; a WhatsApp, email, CPF, CEP or UF that does not exist; more units or sizes than `bagLimits`; a discount over half of the candles; a total that is not the one of the prices of now → 409 `price_changed`, and the form shows the new prices
    - not received: a candle that is off or without enough units → `not_for_sale`, `sold_out`; received: the stock is not looked at
    - everything but the candles and one contact may be empty, and part of an address too
 6. WHEN the sale comes, by the answer or by the queue, THEN it SHALL have the prices that were on the form, also if they changed meanwhile, for the 30 days of today; and the request SHALL be finished once, whichever came first, with "Venda criada no painel" and who did it in the history

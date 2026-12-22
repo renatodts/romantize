@@ -68,6 +68,8 @@ export interface Store extends Services {
   labelsUntil: Date | null;
   /** Sends the messages of the team by WhatsApp. Null leaves them to the WhatsApp of each person. */
   crm: Crm | null;
+  /** Makes and changes the sales that the team types. Null leaves them to be made in the CRM. */
+  crmSales: Crm | null;
 }
 
 /**
@@ -98,6 +100,7 @@ function common(env: NodeJS.ProcessEnv, database: Database, siteUrl: string) {
     labelSecret: env.MELHOR_ENVIO_WEBHOOK_SECRET || null,
     // Its settings are read after the store: `main.ts`.
     crm: null,
+    crmSales: null,
   };
 }
 

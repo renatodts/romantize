@@ -9,7 +9,8 @@ export interface OrderKinds {
 export async function orderKinds(queries: Queries): Promise<OrderKinds> {
   const { rows } = await queries.query<OrderKinds>(
     `SELECT EXISTS (SELECT 1 FROM orders WHERE test UNION ALL SELECT 1 FROM won_sales WHERE test
-       UNION ALL SELECT 1 FROM contacts WHERE test) AS test, EXISTS (SELECT 1 FROM orders WHERE NOT test) AS real`,
+       UNION ALL SELECT 1 FROM contacts WHERE test
+       UNION ALL SELECT 1 FROM sale_requests WHERE test) AS test, EXISTS (SELECT 1 FROM orders WHERE NOT test) AS real`,
   );
   return rows[0] ?? { test: false, real: false };
 }

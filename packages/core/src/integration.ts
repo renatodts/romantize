@@ -24,6 +24,8 @@ export interface IntegrationStatus {
   feeds: boolean;
   /** Messages to customers leave by the CRM. */
   writes: boolean;
+  /** Sales are made and changed in the panel, by the CRM. */
+  asks: boolean;
   /** ISO 8601, or null when it never happened. */
   lastIn: string | null;
   lastOut: string | null;

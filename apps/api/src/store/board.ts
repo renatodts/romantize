@@ -10,15 +10,18 @@ import {
   type ListFilter,
   listFilters,
   mostCards,
+  type RequestCard,
 } from "@romantize/core";
 import { Hono } from "hono";
 import { failure } from "../failure.ts";
 import type { StaffEnv } from "../staff/routes.ts";
 import { stageOf } from "./orders.ts";
 import { answer } from "./routes.ts";
+import { readRequests } from "./sale-requests.ts";
 import { isUuid } from "./sale.ts";
 import type { Store } from "./store.ts";
-import { columnOf, foldedColumn, foldText, needsLook, readOrderCards, waits } from "./team-orders.ts";
+import { foldedColumn, foldText } from "./folding.ts";
+import { columnOf, needsLook, readOrderCards, waits } from "./team-orders.ts";
 import { isAlone, isOnBoard, readSaleCards } from "./team-sales.ts";
 import { countWaiting, moneyBack } from "./waiting.ts";
 
@@ -52,6 +55,10 @@ const saleFilters: Record<ListFilter, string> = {
 
 const withProblem = (show: ListFilter, sales: BoardSale[]) => (show === "problem" ? sales.filter(({ alert }) => alert) : sales);
 
+/** The purchases that the CRM did not confirm, for a filter. They are no sale and no order yet. */
+const ofFilter = (show: ListFilter, requests: RequestCard[]) =>
+  ["all", "crm", "unpaid"].includes(show) ? requests : show === "problem" ? requests.filter(({ alert }) => alert) : [];
+
 /** What needs a person first, and then the oldest. */
 const byNeed = (a: BoardCard, b: BoardCard) =>
   Number(b.alert) - Number(a.alert) || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
@@ -75,15 +82,18 @@ export async function readBoard(store: Store, asked = ""): Promise<Board> {
     `SELECT count(*)::integer AS count FROM orders WHERE ${needsLook} AND ${columnOf} IS NOT NULL`,
   );
   const everySale = show === "all" ? sales : await readSaleCards(store, database, `WHERE ${isOnBoard}`, []);
-  const problems = (looks[0]?.count ?? 0) + withProblem("problem", everySale).length;
+  const everyRequest = await readRequests(store);
+  const requests = ofFilter(show, everyRequest);
+  const problems = (looks[0]?.count ?? 0) + withProblem("problem", everySale).length + ofFilter("problem", everyRequest).length;
   const cards: BoardCard[] = [...orders, ...sales];
   const counts = {} as Board["counts"];
   for (const column of boardColumns) {
     const ofSales = sales.filter((sale) => sale.column === column).length;
     counts[column] = (rows.find((row) => row.column === column)?.count ?? 0) + ofSales;
   }
+  counts.customer += requests.length;
   const shown = boardColumns.flatMap((column) => cards.filter((card) => card.column === column).sort(byNeed).slice(0, mostCards));
-  return { cards: shown, counts, problems, waiting: await countWaiting(database) };
+  return { cards: shown, counts, problems, waiting: await countWaiting(database), requests, asks: store.crmSales !== null };
 }
 
 /** The digits of a text that can only be a telephone, or an empty text. */
@@ -127,7 +137,10 @@ export async function listPurchases(
     ...(await readOrderCards(store, database, "WHERE id = ANY($1)", [ids])),
     ...(await readSaleCards(store, database, "WHERE id = ANY($1)", [ids])),
   ];
-  return { cards: cards.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)), more: rows.length > pageSize };
+  const isFound = ({ name, email, whatsapp }: RequestCard) =>
+    foldText(name).includes(text) || email.includes(text) || (phoneIn(text) !== "" && whatsapp.includes(phoneIn(text)));
+  const requests = isUuid(after) ? [] : ofFilter(show, await readRequests(store)).filter((card) => !text || isFound(card));
+  return { requests, cards: cards.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)), more: rows.length > pageSize };
 }
 
 /** The board and the list, for `/api/admin/board`, behind the panel's guard. */

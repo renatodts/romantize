@@ -1,5 +1,5 @@
-import { bagLimits } from "@romantize/core";
-import { mostDiscount, saleDays } from "../store/sales.ts";
+import { bagLimits, mostDiscount } from "@romantize/core";
+import { saleDays } from "../store/sales.ts";
 import type { Store } from "../store/store.ts";
 
 /** What superbaileys asks before it connects, and the limits that a sale has to respect here. */

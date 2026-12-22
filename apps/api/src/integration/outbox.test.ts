@@ -268,7 +268,20 @@ describe("the settings", () => {
     expect(readIntegration(weak, { test: true })).toMatchObject({ readKey: null, feed: null, receiveKey: null });
     expect(JSON.stringify(warn.mock.calls)).not.toMatch(/crm\.test|c2hvcnQ|: "short/);
     warn.mockRestore();
-    expect(readIntegration({}, { test: true })).toEqual({ receiveKey: null, readKey: null, send: null, feed: null, messages: false });
+    expect(readIntegration({}, { test: true })).toEqual({ receiveKey: null, readKey: null, send: null, feed: null, messages: false, sales: false });
+  });
+
+  it("asks for sales only when that is turned on by itself", () => {
+    const { INTEGRATION_URL, INTEGRATION_SEND_SECRET } = all;
+    const read = (env: NodeJS.ProcessEnv) => {
+      const { sales, messages } = readIntegration({ INTEGRATION_URL, INTEGRATION_SEND_SECRET, ...env }, { test: true });
+      return [sales, messages];
+    };
+    expect([read({}), read({ INTEGRATION_SALES: "on" }), read({ INTEGRATION_MESSAGES: "on" })]).toEqual([[false, false], [true, false], [false, true]]);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(readIntegration({ INTEGRATION_SALES: "on" }, { test: true }).sales).toBe(false);
+    expect(warn.mock.calls.flat().join()).toContain("INTEGRATION_SALES");
+    warn.mockRestore();
   });
 
   it("sends messages only when that is turned on by itself, and what it needs works", () => {

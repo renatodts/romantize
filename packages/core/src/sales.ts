@@ -1,6 +1,7 @@
 import type { BoardSale } from "./board.ts";
 import type { TeamMessage } from "./messages.ts";
 import type { LogEntry } from "./panel.ts";
+import type { KnownBuyer } from "./sale-requests.ts";
 import type { Order, OrderAccess } from "./store.ts";
 
 /** Where a sale won in superbaileys is. `ordered`: it was paid, and its order goes on by itself. */
@@ -35,6 +36,8 @@ export interface AgreedSale {
   name: string;
   whatsapp: string;
   email: string;
+  /** What the team already knows of who buys, to be filled in. Null when nothing is. */
+  known: KnownBuyer | null;
   /** The order that is being paid, or that was. */
   order: OrderAccess | null;
 }
@@ -73,6 +76,10 @@ export interface TeamSale extends Omit<SaleAnswer, "id" | "version"> {
   linkUntil: string;
   /** Its customer asked to be erased. */
   erased: boolean;
+  /** The last one that came, also while it waits for a payment to end. */
+  version: number;
+  /** What the CRM can be asked about it now. */
+  can: { edit: boolean; lose: boolean };
 }
 
 /** Answer of `GET /api/admin/sales/:id`. */

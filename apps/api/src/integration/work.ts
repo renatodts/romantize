@@ -1,4 +1,6 @@
 import { askAgain } from "../store/crm-messages.ts";
+import { completeSales } from "../store/purchase.ts";
+import { askSalesAgain, forgetBuyers } from "../store/sale-requests.ts";
 import { settleSales } from "../store/sales.ts";
 import type { Store } from "../store/store.ts";
 import { readFeed } from "./feed.ts";
@@ -33,8 +35,11 @@ export async function work(store: Store, integration: Integration) {
   await attempt("settleSales", () => settleSales(store));
   const answered = await attempt("sendOrders", () => sendOrders(store, integration, Date.now() + roundTime));
   await attempt("askAgain", () => askAgain(store, Date.now() + roundTime));
+  await attempt("askSalesAgain", () => askSalesAgain(store, Date.now() + roundTime));
+  await attempt("completeSales", () => completeSales(store));
   await attempt("readFeed", () => readFeed(store, integration, Date.now() + roundTime));
   await attempt("forgetMessages", () => forgetMessages(store));
+  await attempt("forgetBuyers", () => forgetBuyers(store));
   return answered !== false;
 }
 

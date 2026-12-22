@@ -45,15 +45,16 @@ const store: Store = {
   webhookSecret: null,
   labelSecret: null,
   crm: null,
+  crmSales: null,
 };
 const crm = CRM ? await simulatedCrm() : null;
-if (crm) store.crm = crmAt(database, { url: crm.url, key: secretKey(sendSecret) as Buffer });
+if (crm) store.crm = store.crmSales = crmAt(database, { url: crm.url, key: secretKey(sendSecret) as Buffer });
 if (STORE) await fillStore(database, 50);
 const api = createApi(database, {
   staff: { auth, siteUrl },
   store: STORE ? store : null,
   accounts: STORE ? createAccounts(pool as never, settings, store) : null,
-  integration: STORE ? { receiveKey: secretKey(crmSecret), readKey: crmReadKey, send: null, feed: null, messages: false } : null,
+  integration: STORE ? { receiveKey: secretKey(crmSecret), readKey: crmReadKey, send: null, feed: null, messages: false, sales: false } : null,
 });
 
 const app = new Hono();

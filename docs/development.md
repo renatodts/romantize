@@ -201,6 +201,7 @@ superbaileys is the owner's CRM. Contacts and won sales come from it, and orders
 | `INTEGRATION_READ_KEY` | At least 24 characters. superbaileys shows it to read products, orders and sales. Without it nothing is shown |
 | `INTEGRATION_URL`, `INTEGRATION_SEND_SECRET` | Where the orders go, in `https`, and what signs them. A store in test without them records each message as simulated |
 | `INTEGRATION_MESSAGES` | `on` makes the WhatsApp messages of the team leave by superbaileys, and shows where its conversations are. It needs the two above. Anything else is off, and the panel opens WhatsApp in another tab. Turn it on only once superbaileys takes `message.requested`, and restart the API |
+| `INTEGRATION_SALES` | `on` makes "Novo pedido", "Editar venda" and "O cliente desistiu" ask superbaileys for each sale. It needs `INTEGRATION_URL` and `INTEGRATION_SEND_SECRET`, and does not depend on `INTEGRATION_MESSAGES`. Anything else is off, and the panel only follows the sales that come. Turn it on only once superbaileys takes `sale.requested` and `sale.loss_requested`, and restart the API |
 | `INTEGRATION_FEED_URL`, `INTEGRATION_FEED_KEY` | Where the store reads again what changed in superbaileys, every 10 minutes, and the key it shows |
 
 - Each pair works without the others. A value that is wrong is left off and the log says which. A store that charges sends and reads nothing away from `romantize.com`.

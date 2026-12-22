@@ -13,12 +13,14 @@ import { Fields, parseCep } from "../admin/fields.ts";
 import { readSettings } from "../admin/settings.ts";
 import type { Queries } from "../database.ts";
 import { announce } from "./announce.ts";
+import { sureOf } from "./buyers.ts";
 import { readCustomer } from "./customer.ts";
 import { pixMinutes } from "./gateways.ts";
+import { logged } from "./outside.ts";
 import { payOutside, startPix } from "./payments.ts";
 import { Refusal, unavailable } from "./refusal.ts";
 import { type Item, isSelling, isUuid, readItem } from "./sale.ts";
-import { agreementOf, lockSale, openSale, type Sale, stateOf } from "./sales.ts";
+import { agreementOf, lockSale, openSale, type Sale, saleCents, stateOf } from "./sales.ts";
 import type { Store } from "./store.ts";
 import { refuseHoarding, type Visitor } from "./visitors.ts";
 
@@ -27,7 +29,7 @@ interface BoughtItem extends Item {
 }
 
 /** The items of a request in one fixed order, or null when they are not a bag. */
-function parseItems(value: unknown): BagItem[] | null {
+export function parseItems(value: unknown): BagItem[] | null {
   if (!Array.isArray(value) || value.length === 0 || value.length > bagLimits.sizes) return null;
   const items: BagItem[] = [];
   for (const entry of value) {
@@ -89,11 +91,11 @@ async function shippingOptions(store: Store, items: BoughtItem[], toCep: string)
     .sort((a, b) => a.priceCents - b.priceCents || a.days - b.days);
 }
 
-/** What a sale agreed with is the cheapest way, at the agreed price. */
-function agreedShipping(options: ShippingOption[], { received, shipping_cents: agreed }: Sale) {
-  const [cheapest] = options;
-  if (!cheapest || (agreed === null && !received)) return options;
-  return [{ ...cheapest, priceCents: agreed ?? 0 }];
+/** What a sale agreed with is the way that the team chose, or else the cheapest, at the agreed price. */
+function agreedShipping(options: ShippingOption[], { received, shipping_cents: agreed, buyer }: Sale) {
+  const chosen = options.find(({ id }) => id === sureOf(buyer)?.shippingId) ?? options[0];
+  if (!chosen || (agreed === null && !received)) return options;
+  return [{ ...chosen, priceCents: agreed ?? 0 }];
 }
 
 /** Whoever has the link asks how the candles of the sale can be sent. */
@@ -114,7 +116,77 @@ export async function orderSale(store: Store, id: string, key: string, body: Rec
   const sale = await store.database.transaction((queries) => openSale(store, queries, id, key));
   if (sale.order) return { number: sale.order.number, key: sale.order.key };
   if (sale.lost || (sale.over && !sale.received)) throw new Refusal("sale_over");
-  return createOrder(store, { ...body, items: sale.items, account: false }, null, sale);
+  // The page shows only a part of a CPF that the team already knows.
+  const cpf = body.cpf || sureOf(sale.buyer)?.cpf;
+  return createOrder(store, { ...body, cpf, items: sale.items, account: false }, null, sale);
+}
+
+/** How the candles of a form of the team can be sent, whatever is left of them. */
+export async function quoteForTeam(store: Store, body: Record<string, unknown>): Promise<ShippingQuote> {
+  const fields = new Fields();
+  const cep = fields.parsed("cep", body.cep, parseCep);
+  if (!cep) throw new Refusal("invalid", { cep: fields.problems.cep ?? "required" });
+  const wanted = parseItems(body.items);
+  if (!wanted) throw new Refusal("invalid", { items: "invalid" });
+  const items: BoughtItem[] = [];
+  for (const { sizeId, quantity } of wanted) {
+    const item = await readItem(store.database, sizeId, store.test, true);
+    if (!item || item.sale === "off") throw new Refusal("not_for_sale");
+    items.push({ ...item, quantity });
+  }
+  return { itemsCents: totalOf(items), options: await shippingOptions(store, items, cep) };
+}
+
+/**
+ * Makes the paid order of a sale that was received with everything that an order needs, as its link would. Answers the
+ * one it already has. While no carrier answers it is tried again, and when it is refused the link completes it.
+ */
+export async function completeSale(store: Store, id: string) {
+  const sale = isUuid(id) ? await store.database.transaction((queries) => lockSale(store, queries, "id", id)) : null;
+  if (!sale) throw new Refusal("not_found");
+  if (sale.order) return { order: sale.order.number };
+  if (!sale.completes) throw new Refusal("not_now");
+  const buyer = sureOf(sale.buyer);
+  const stop = () => store.database.query("UPDATE won_sales SET complete_at = NULL WHERE id = $1", [id]);
+  try {
+    if (!buyer || !sale.received || stateOf(sale) !== "waiting") throw new Refusal("not_now");
+    const { name, whatsapp, email, items } = sale;
+    const option = buyer.pickup
+      ? await pickupOption(store.database)
+      : agreedShipping(await shippingOptions(store, await itemsPaidFor(store, store.database, sale), buyer.cep), sale)[0];
+    const { number } = await createOrder(
+      store,
+      {
+        ...buyer,
+        name,
+        whatsapp,
+        email,
+        items,
+        delivery: buyer.pickup ? "pickup" : "carrier",
+        shippingId: option?.id,
+        requestKey: id,
+        expected: { itemsCents: saleCents(sale), discountCents: sale.discount_cents, shippingCents: option?.priceCents },
+      },
+      null,
+      sale,
+    );
+    return { order: number };
+  } catch (error) {
+    if (!(error instanceof Refusal)) throw error;
+    const isLate = !buyer?.until || Date.parse(buyer.until) < Date.now();
+    if (error.problem !== "unavailable" || isLate) await stop();
+    throw error;
+  }
+}
+
+/** Makes the orders that no page made. */
+export async function completeSales(store: Store) {
+  const { rows } = await store.database.query<{ id: string }>(
+    `UPDATE won_sales SET complete_at = now() + interval '1 minute'
+     WHERE id IN (SELECT id FROM won_sales WHERE complete_at <= now() AND test = $1 LIMIT 10 FOR UPDATE SKIP LOCKED) RETURNING id`,
+    [store.test],
+  );
+  for (const { id } of rows) await completeSale(store, id).catch(logged);
 }
 
 /** What a pickup is, in the place of what a carrier offers. */

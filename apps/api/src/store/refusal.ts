@@ -28,6 +28,7 @@ export type StoreProblem =
   | "too_many_waiting"
   | "message_unsure"
   | "message_sent"
+  | "crm_waiting"
   | "unavailable";
 
 /** Why something was not done. Inside a transaction, it also undoes it. */

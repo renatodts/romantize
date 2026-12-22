@@ -54,13 +54,6 @@ const labelRefused = `(${stageOf} IN ('paid', 'preparing') AND EXISTS (SELECT 1 
 export const needsLook = `COALESCE(${stageOf} = 'undelivered' OR (${stageOf} IN ('paid', 'preparing') AND orders.stock_short)
   OR ${labelRefused} OR ${saleChanged}, false)`;
 
-const accents = "ÁÀÂÃÄáàâãäÉÈÊËéèêëÍÌÎÏíìîïÓÒÔÕÖóòôõöÚÙÛÜúùûüÇçÑñ";
-const plain = accents.normalize("NFD").replace(/\p{M}/gu, "");
-/** A text to look for, as `foldedColumn` compares it: without accents, in lower case. */
-export const foldText = (text: string) =>
-  text.trim().replace(/\s+/g, " ").slice(0, 100).normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-export const foldedColumn = (column: string) => `lower(translate(${column}, '${accents}', '${plain}'))`;
-
 /**
  * The day an order has to leave by: `days` working days after `paidOn`, both as `2026-12-31`. Without any day to
  * prepare it is the same day, or the Monday after a weekend.

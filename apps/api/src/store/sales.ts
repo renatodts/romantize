@@ -1,12 +1,23 @@
 import { randomBytes } from "node:crypto";
-import type { AgreedItem, AgreedSale, FieldProblem, OrderAccess, SaleAnswer, SaleProblem, SaleState } from "@romantize/core";
+import {
+  type AgreedItem,
+  type AgreedSale,
+  type FieldProblem,
+  mostDiscount,
+  type OrderAccess,
+  type SaleAnswer,
+  type SaleProblem,
+  type SaleState,
+} from "@romantize/core";
 import { type Author, writeLog } from "../admin/log.ts";
 import type { Queries } from "../database.ts";
+import { type Buyer, hintOf, isReplaced } from "./buyers.ts";
 import { cancelWaiting } from "./cancel.ts";
 import { sameKey } from "./orders.ts";
 import { logged } from "./outside.ts";
 import { lockOrder, logOrder, orderNumber } from "./progress.ts";
 import { Refusal } from "./refusal.ts";
+import { endLoss, finishAsked, finishLost, lockAsked, refuseWaiting } from "./request-ends.ts";
 import { warnOfSale } from "./sale-emails.ts";
 import { isSelling, isUuid, readItem } from "./sale.ts";
 import type { Store } from "./store.ts";
@@ -88,6 +99,10 @@ export interface SaleRow {
   /** The terms of the last `sale.won`, when they are not the ones above. */
   latest: Terms | null;
   order_id: string | null;
+  /** What the team knows of who buys. Null once an order pays it. */
+  buyer: Buyer | null;
+  /** Its order is about to be made without a person. */
+  completes: boolean;
 }
 
 /** For how long the prices of a sale hold, and its link with them. */
@@ -97,7 +112,7 @@ export const saleColumns = `id, external_id, version::float8 AS version, access_
   shipping_cents, received OR received_by_team_at IS NOT NULL AS received,
   received_by_team_at IS NOT NULL AS received_by_team, agreed_at, renewed_at, lost_at IS NOT NULL AS lost,
   erased_at IS NOT NULL AS erased, late_at IS NOT NULL AS late, late_terms, checked_terms, agreed_at < now() - interval '${saleDays} days' AS over,
-  next, latest, order_id`;
+  next, latest, order_id, buyer, complete_at IS NOT NULL AS completes`;
 
 /** SQL: whether the version that waits for a payment says that nobody should pay: it was lost, or its money came. */
 export const isOver = "(won_sales.next->>'lost' = 'true' OR won_sales.next->>'received' = 'true')";
@@ -261,7 +276,7 @@ export async function tieOrder(store: Store, queries: Queries, saleId: string, o
   await queries.query(
     `UPDATE won_sales SET order_id = $2, items = $3, discount_cents = $4, shipping_cents = $5,
        late_at = CASE WHEN $6 THEN now() END, latest = CASE WHEN $6 THEN $7::jsonb ELSE latest END,
-       late_terms = CASE WHEN $6 THEN $8 END, checked_terms = NULL WHERE id = $1`,
+       late_terms = CASE WHEN $6 THEN $8 END, checked_terms = NULL, buyer = NULL, complete_at = NULL WHERE id = $1`,
     [saleId, orderId, JSON.stringify(paid.items), paid.discountCents, paid.shippingCents, late, JSON.stringify(now), says],
   );
   if (late) await warnOfSale(store, queries, { ...row, order_id: orderId }, "changed_after_order");
@@ -275,10 +290,7 @@ const termsIn = ({ items, discountCents, shippingCents, received, at }: Terms): 
   at,
 });
 
-/** The most that a discount takes from the candles. A wrong number in a message costs no more than this. */
-export const mostDiscount = 0.5;
-
-/** The terms of a message, with the prices of now, except for the candles in `kept`, which were already paid for. */
+/** The terms of a message, with the prices of now, except for the candles in `kept`, whose prices were already agreed. */
 async function termsOf(queries: Queries, sale: WonSale, kept: AgreedItem[]): Promise<Terms> {
   const items: AgreedItem[] = [];
   for (const [index, { sizeId, quantity }] of sale.items.entries()) {
@@ -317,7 +329,7 @@ function asksForPrices(sale: Sale, { renewedAt, contact }: WonSale) {
  * What a newer `sale.won` changes in the terms, compared with the last one that was taken. Null when it changes
  * nothing in them: then no limit is checked, and the prices and the link stay.
  */
-async function newTerms(queries: Queries, sale: Sale, message: WonSale): Promise<Terms | null> {
+async function newTerms(queries: Queries, sale: Sale, message: WonSale, agreed: AgreedItem[] | undefined): Promise<Terms | null> {
   const last = sale.latest ?? inForce(sale);
   const received = message.receivedCents !== null || sale.received_by_team;
   const says = (terms: Terms) =>
@@ -330,11 +342,13 @@ async function newTerms(queries: Queries, sale: Sale, message: WonSale): Promise
     const renews = sale.over && !sale.next && asksForPrices(sale, message);
     if (says(last) && !lost && !renews) return null;
   }
-  return termsOf(queries, message, received ? last.items : []);
+  return termsOf(queries, message, agreed ?? (received ? last.items : []));
 }
 
 /** Keeps who the sale is of. It applies at once, even during a payment, because it changes nothing that is paid. */
 async function keepContact(queries: Queries, sale: Sale, { contact }: WonSale) {
+  // The address of somebody is not of whoever took their place.
+  if (sale.buyer && isReplaced(sale, contact)) await queries.query("UPDATE won_sales SET buyer = NULL, complete_at = NULL WHERE id = $1", [sale.id]);
   await queries.query("UPDATE won_sales SET contact_id = $2, name = $3, whatsapp = $4, email = $5, updated_at = now() WHERE id = $1", [
     sale.id,
     contact.id,
@@ -356,8 +370,11 @@ async function keepMarks(queries: Queries, { id }: Sale, { requestId, renewedAt,
   );
 }
 
-/** Takes what superbaileys says of a sale, unless something as new is already here. */
-export async function takeSale(store: Store, message: WonSale | LostSale) {
+/**
+ * Takes what superbaileys says of a sale, unless something as new is already here. `requestId` is the request that it
+ * answers, when it came as an answer: a later one may already be written in the sale.
+ */
+export async function takeSale(store: Store, message: WonSale | LostSale, requestId?: string) {
   let ending = "";
   const applied = await store.database.transaction(async (queries) => {
     await queries.query(
@@ -367,12 +384,24 @@ export async function takeSale(store: Store, message: WonSale | LostSale) {
       [message.id, store.test, randomBytes(32).toString("base64url")],
     );
     const sale = await lockSale(store, queries, "external_id", message.id);
-    if (!sale || (sale.erased && !sale.order_id) || message.version <= Math.max(sale.version, sale.next?.version ?? 0)) return false;
+    if (!sale) return false;
+    const asked = "lost" in message ? null : await lockAsked(queries, requestId ?? message.requestId);
+    const finish = async () => {
+      if (asked && !("lost" in message)) await finishAsked(queries, sale, asked, { contact: message.contact, received: message.receivedCents !== null });
+    };
+    if ((sale.erased && !sale.order_id) || message.version <= Math.max(sale.version, sale.next?.version ?? 0)) {
+      await finish();
+      return false;
+    }
     let version: Version = { version: message.version, lost: true };
-    if (!("lost" in message)) {
-      const terms = await newTerms(queries, sale, message);
+    if ("lost" in message) {
+      await finishLost(queries, sale);
+    } else {
+      const terms = await newTerms(queries, sale, message, asked?.agreed);
       if (!sale.erased) await keepContact(queries, sale, message);
       await keepMarks(queries, sale, message);
+      await finish();
+      await endLoss(queries, sale.id, terms !== null);
       if (!terms && sale.next) {
         version = { ...sale.next, version: message.version };
       } else if (!terms) {
@@ -469,6 +498,7 @@ export async function showSale(store: Store, id: string, key: string): Promise<A
       name: sale.name,
       whatsapp: sale.whatsapp,
       email: sale.email,
+      known: hintOf(sale.buyer),
       order: sale.order && { number: sale.order.number, key: sale.order.key },
     };
   });
@@ -490,7 +520,12 @@ export async function markReceived(store: Store, author: Author, id: string) {
     if (sale.erased || !["waiting", "paying"].includes(stateOf(sale))) throw new Refusal("not_now");
     return sale;
   };
-  const { order } = await store.database.transaction(async (queries) => payable(await ofTeam(store, queries, id)));
+  const { order } = await store.database.transaction(async (queries) => {
+    const sale = payable(await ofTeam(store, queries, id));
+    // The change could be of a sale that nobody received yet.
+    await refuseWaiting(queries, sale.id);
+    return sale;
+  });
   if (order) {
     await cancelWaiting(store, order.id, { received: true }).catch((error: unknown) => {
       throw error instanceof Refusal && error.problem === "card_checking" ? new Refusal("not_now") : error;
@@ -501,6 +536,7 @@ export async function markReceived(store: Store, author: Author, id: string) {
     // Confirmed again in the meantime.
     if (sale.order) throw new Refusal("not_now");
     if (sale.received) return;
+    await refuseWaiting(queries, sale.id);
     await queries.query(
       "UPDATE won_sales SET received_by_team_at = now(), returned_at = NULL, updated_at = now() WHERE id = $1",
       [sale.id],

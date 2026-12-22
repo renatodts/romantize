@@ -37,7 +37,11 @@ const store = readStore(process.env, database, kinds);
 // An account is only of use where one can buy.
 const accounts = settings && store && createAccounts(pool, settings, store);
 const integration = store && readIntegration(process.env, store);
-if (store && integration?.messages && integration.send) store.crm = crmAt(database, integration.send);
+if (store && integration?.send) {
+  const crm = crmAt(database, integration.send);
+  if (integration.messages) store.crm = crm;
+  if (integration.sales) store.crmSales = crm;
+}
 const api = createApi(database, { version: process.env.VERSION, staff, store, accounts, integration });
 const stopJobs = store && startJobs(store);
 const stopIntegration = store && integration && startIntegration(store, integration);

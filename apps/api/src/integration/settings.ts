@@ -14,6 +14,8 @@ export interface Integration {
   feed: { url: string; key: string } | null;
   /** Asks superbaileys to send the messages of the team. It needs `send`. */
   messages: boolean;
+  /** Asks superbaileys for the sales that the team makes and changes. It needs `send` too. */
+  sales: boolean;
 }
 
 /** Reads the settings. What is wrong is left off, and the log says so without its value. */
@@ -58,5 +60,6 @@ export function readIntegration(env: NodeJS.ProcessEnv, store: Pick<Store, "test
     send,
     feed: feedUrl && feedKey ? { url: feedUrl, key: feedKey } : null,
     messages: isOn("INTEGRATION_MESSAGES"),
+    sales: isOn("INTEGRATION_SALES"),
   };
 }
