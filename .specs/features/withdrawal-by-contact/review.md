@@ -1,4 +1,5 @@
 verified_sha: a41ffb2d19cc8e3fa1433595adc149b295057c4e
+fix_pass_sha: 244cdd87dd3ac20390617e04af581ab5271037e5
 
 **Verdict:** the change does what the request and the reply ask, except for one text. No path was found by which a customer's request cancels a paid order or returns its money. An order in cancellation whose delivery failed still tells the customer to arrange a new delivery.
 
