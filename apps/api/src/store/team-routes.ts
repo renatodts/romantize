@@ -2,6 +2,7 @@ import { type Context, Hono } from "hono";
 import type { Author } from "../admin/log.ts";
 import { failure } from "../failure.ts";
 import { jsonBody, type StaffEnv } from "../staff/routes.ts";
+import { cancelByTeam } from "./cancel.ts";
 import { buyLabel, cancelLabel, labelFile, offerLabel } from "./labels.ts";
 import { keepOrder, markDelivered, markInvoice, markBack, markSent, startPreparing } from "./progress.ts";
 import { answer } from "./routes.ts";
@@ -17,6 +18,7 @@ const steps: Record<string, Step> = {
   delivered: markDelivered,
   returned: markBack,
   kept: keepOrder,
+  cancel: cancelByTeam,
   label: buyLabel,
   "label/cancel": cancelLabel,
 };

@@ -7,19 +7,20 @@ const steps = (order: Partial<Order>, shipment?: Partial<TeamShipment>) =>
   stepsOf({ order: { status: "paid", stage: "paid", pickup: false, ...order }, shipment: shipment ?? null } as TeamOrder);
 
 test("offers only what fits where the order is", () => {
-  expect(steps({})).toEqual(["preparing", "label", "sent"]);
-  expect(steps({ stage: "preparing" })).toEqual(["label", "sent"]);
-  expect(steps({ stage: "preparing", pickup: true })).toEqual(["delivered"]);
-  expect(steps({ stage: "preparing" }, { status: "ready" })).toEqual(["print", "sent", "unlabel"]);
-  expect(steps({ stage: "preparing" }, { status: "buying" })).toEqual(["label", "sent", "unlabel"]);
-  expect(steps({ stage: "preparing" }, { status: "ready", canceling: true })).toEqual(["sent"]);
-  expect(steps({ stage: "sent" }, { status: "posted" })).toEqual(["delivered", "correct", "returned"]);
-  expect(steps({ stage: "undelivered" }, { status: "undelivered" })).toEqual(["delivered", "returned"]);
+  expect(steps({})).toEqual(["preparing", "label", "sent", "cancel"]);
+  expect(steps({ stage: "preparing" })).toEqual(["label", "sent", "cancel"]);
+  expect(steps({ stage: "preparing", pickup: true })).toEqual(["delivered", "cancel"]);
+  expect(steps({ stage: "preparing" }, { status: "ready" })).toEqual(["print", "sent", "unlabel", "cancel"]);
+  expect(steps({ stage: "preparing" }, { status: "buying" })).toEqual(["label", "sent", "unlabel", "cancel"]);
+  expect(steps({ stage: "preparing" }, { status: "ready", canceling: true })).toEqual(["sent", "cancel"]);
+  expect(steps({ stage: "sent" }, { status: "posted" })).toEqual(["delivered", "correct", "returned", "cancel"]);
+  expect(steps({ stage: "undelivered" }, { status: "undelivered" })).toEqual(["delivered", "returned", "cancel"]);
   expect(steps({ stage: "delivered", withdrawalAskedAt: "2026-12-22T10:00:00Z" }, { status: "delivered" })).toEqual([
     "undelivered",
     "kept",
+    "cancel",
   ]);
-  expect(steps({ status: "awaiting_payment", stage: null })).toEqual([]);
+  expect(steps({ status: "awaiting_payment", stage: null })).toEqual(["cancel"]);
   expect(steps({ status: "canceled", stage: null })).toEqual([]);
   expect(steps({ status: "canceled", stage: null }, { status: "posted" })).toEqual(["returned"]);
   expect(steps({ status: "canceled", stage: null }, { status: "ready" })).toEqual([]);

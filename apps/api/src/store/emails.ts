@@ -1,4 +1,4 @@
-import { formatPrice, type Order, orderQuestion, paidWith, readyIn, refundTime, whatsappUrl, workingDays } from "@romantize/core";
+import { formatDay, formatPrice, type Order, orderQuestion, paidWith, readyIn, refundTime, whatsappUrl, workingDays } from "@romantize/core";
 
 export interface Email {
   subject: string;
@@ -23,7 +23,7 @@ export interface Letter {
 }
 
 /** `no_units`: the payment came when the candles had ended. `outside`: the money was returned at the gateway. */
-export type CanceledWhy = "unpaid" | "asked" | "no_units" | "outside";
+export type CanceledWhy = "unpaid" | "asked" | "team" | "no_units" | "outside";
 
 function write(order: Order, subject: string, blocks: Block[]): Email {
   if (!order.test) return compose(subject, blocks);
@@ -63,9 +63,6 @@ function summary(order: Order) {
     ...(order.status === "paid" ? [`Pago com ${paidWith(order)}`] : []),
   ].join("\n");
 }
-
-/** `17/12/2026`, from `2026-12-17`. */
-const dayOf = (date: string) => date.split("-").reverse().join("/");
 
 /** How the candles reach the customer, once the order is paid. */
 function delivery({ pickup, shipping, address }: Order) {
@@ -129,6 +126,7 @@ export const teamEmail = (letter: Letter, stockShort: boolean) =>
 const money = {
   unpaid: "Nada foi cobrado.",
   asked: `Vamos devolver todo o valor, pelo mesmo meio do pagamento. ${refundTime()}`,
+  team: `Cancelamos o seu pedido e vamos devolver todo o valor, pelo mesmo meio do pagamento. ${refundTime()}`,
   no_units: `O pagamento chegou depois do prazo, quando as velas já tinham acabado. Vamos devolver todo o valor, pelo mesmo meio do pagamento. ${refundTime()}`,
   outside: "O valor pago já foi devolvido, pelo mesmo meio do pagamento.",
 } satisfies Record<CanceledWhy, string>;
@@ -181,7 +179,7 @@ export const deliveredEmail = (letter: Letter) => {
         : "A entrega foi concluída. Se o pacote não chegou até você, fale com a gente.",
     },
     ...(withdrawUntil
-      ? [{ text: `Se mudar de ideia, você pode desistir da compra na página do pedido até ${dayOf(withdrawUntil)}.` }]
+      ? [{ text: `Se mudar de ideia, você pode desistir da compra na página do pedido até ${formatDay(withdrawUntil)}.` }]
       : []),
     { link: "Ver o pedido", url: letter.link },
     ...contact(letter),
@@ -244,6 +242,7 @@ export const teamNoticeEmail = (letter: Letter, notice: TeamNotice, panel: strin
 const teamReasons = {
   unpaid: "",
   asked: "O cliente cancelou pela página do pedido. A loja já pediu a devolução de todo o valor.",
+  team: "",
   no_units: "O pagamento chegou depois do prazo e não havia mais unidades. A loja já pediu a devolução de todo o valor.",
   outside: "O valor foi devolvido direto no Mercado Pago. O estoque ficou como estava: confira a contagem.",
 } satisfies Record<CanceledWhy, string>;

@@ -7,7 +7,7 @@ import { WhatsappButton } from "../../components/whatsapp-button";
 import type { SiteCatalog } from "../site/catalog-reader";
 import { Notice } from "../site/notice";
 import { SitePage } from "../site/site-page";
-import { CancelOrder } from "./cancel-order";
+import { EndOrder } from "./end-order";
 import { CardPayment } from "./card-payment";
 import { readKey } from "./order-key";
 import { TestNotice } from "./test-notice";
@@ -151,11 +151,7 @@ function OrderView({ order, question, hasAccounts, ...paying }: OrderViewProps) 
             </>
           )}
           {order.status === "canceled" && <Refund order={order} />}
-          {order.canCancel ? (
-            <CancelOrder order={order} onOrder={paying.onOrder} onReload={paying.onReload} />
-          ) : (
-            order.status === "paid" && <p>Para cancelar este pedido, fale com a gente no WhatsApp.</p>
-          )}
+          <EndOrder order={order} onOrder={paying.onOrder} onReload={paying.onReload} />
           {hasAccounts && (
             <a className="text-link" href="/conta">
               Todos os seus pedidos

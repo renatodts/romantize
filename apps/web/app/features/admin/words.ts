@@ -109,6 +109,7 @@ function describeStep({ field, from, to }: LogChange) {
     invoiceIssued: to ? "nota marcada como emitida" : "nota marcada como não emitida",
     sent: from === null ? `enviado: ${to}` : `envio corrigido: ${to}`,
     delivered: to ? "marcado como entregue" : "entrega desfeita",
+    canceled: "pedido cancelado",
     label: to === null ? "pediu o cancelamento da etiqueta" : `etiqueta pedida por ${formatPrice(Number(to))}`,
     returned: "o pacote voltou",
     gaveUp: "o cliente vai ficar com o pedido",
@@ -201,6 +202,9 @@ export function errorMessage(error: unknown) {
       "A transportadora escolhida pelo cliente não faz esta entrega com uma etiqueta daqui. Envie por fora e marque como enviado.",
     other_origin:
       "O CEP de origem do envio é diferente do CEP da empresa, e a etiqueta sairia com o endereço errado. Iguale os dois, ou envie por fora e marque como enviado.",
+    refund_over:
+      "Este pedido foi pago há mais de 180 dias, e o Mercado Pago não devolve mais. Combine a devolução com o cliente por fora.",
+    card_checking: "O pagamento com o cartão ainda está sendo conferido. Espere a resposta para cancelar.",
     price_changed: "O preço da etiqueta mudou, e nada foi pago. Confira o novo valor.",
     label_refused: "O Melhor Envio recusou a etiqueta.",
     unavailable: "O serviço não respondeu. Tente de novo em instantes. O que já foi pago não é pago de novo.",

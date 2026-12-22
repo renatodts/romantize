@@ -284,6 +284,7 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
   /** `paid`: whether the page showed the order as paid. */
   const cancel = ({ number, key }: OrderAccess, paid = true) =>
     post(`/orders/${number}/cancel`, { paid }, { "x-order-key": key });
+  const withdraw = ({ number, key }: OrderAccess) => post(`/orders/${number}/withdraw`, {}, { "x-order-key": key });
   const panel = new Hono<StaffEnv>();
   panel.use(async (c, next) => {
     c.set("staff", member);
@@ -319,5 +320,5 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
   };
   const count = async (table: string) =>
     Number((await database.query<{ count: string }>(`SELECT count(*) FROM ${table}`)).rows[0]?.count);
-  return { api, store, database, pool, gateway, labels, sent, carriers, size, sizeId, post, form, order, paidOrder, team, teamOrder, teamList, show, pay, cancel, expire, notice, count };
+  return { api, store, database, pool, gateway, labels, sent, carriers, size, sizeId, post, form, order, paidOrder, team, teamOrder, teamList, show, pay, cancel, withdraw, expire, notice, count };
 }

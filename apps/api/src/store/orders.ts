@@ -67,8 +67,9 @@ export const isLoose = `(orders.status = 'paid' AND COALESCE(orders.paid_at > no
 const zone = "AT TIME ZONE 'America/Sao_Paulo'";
 /** The law gives 7 days after the day of the delivery. A withdrawal that was set aside gives them again. */
 const lastDay = `((greatest(orders.delivered_at, orders.withdrawal_closed_at) ${zone})::date + 7)`;
-/** SQL: whether the customer can still give up. Without a delivery the period does not end. */
-export const inPeriod = `(orders.delivered_at IS NULL OR now() < (${lastDay} + 1)::timestamp ${zone})`;
+/** SQL: whether the customer can still give up at some time. Without a delivery the period does not end. */
+export const periodLasts = (at: string) => `(orders.delivered_at IS NULL OR ${at} < (${lastDay} + 1)::timestamp ${zone})`;
+export const inPeriod = periodLasts("now()");
 
 const shipmentOf = (row: { service: string; tracking: string; provider: string }, test: boolean) => ({
   carrier: row.service,

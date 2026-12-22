@@ -35,7 +35,7 @@ export function placeName({ status, stage, pickup }: Place) {
   return stageNames[stage ?? "paid"];
 }
 
-export type Step = "preparing" | "label" | "print" | "unlabel" | "sent" | "correct" | "delivered" | "undelivered" | "returned" | "kept";
+export type Step = "preparing" | "label" | "print" | "unlabel" | "sent" | "correct" | "delivered" | "undelivered" | "returned" | "kept" | "cancel";
 
 /** What the team can do with an order now, the most likely first. */
 export function stepsOf({ order: { status, stage, pickup, withdrawalAskedAt }, shipment }: TeamOrder): Step[] {
@@ -55,11 +55,9 @@ export function stepsOf({ order: { status, stage, pickup, withdrawalAskedAt }, s
   if (stage === "delivered") steps.push("undelivered");
   if (isOut && (status === "canceled" || stage === "sent" || stage === "undelivered")) steps.push("returned");
   if (withdrawalAskedAt) steps.push("kept");
+  if (status === "paid" || status === "awaiting_payment") steps.push("cancel");
   return steps;
 }
-
-/** `17/12/2026`, from `2026-12-17`. */
-export const dayName = (day: string) => day.split("-").reverse().join("/");
 
 /** Where a label bought here is. */
 export function labelName({ status, provider, canceling }: TeamShipment) {

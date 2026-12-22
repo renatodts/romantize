@@ -92,6 +92,18 @@ export function OrderSteps({ current, act, onChange, saving }: StepsProps) {
       />
     ),
   };
+  const isPaid = order.status === "paid";
+  buttons.cancel = (
+    <Ask
+      button={isPaid ? "Cancelar e devolver o dinheiro" : "Cancelar pedido"}
+      variant="destructive"
+      title={`Cancelar o pedido ${order.number}?`}
+      text={isPaid ? <CancelNotes current={current} /> : "Nada foi cobrado, e as velas deixam de ficar reservadas. O cliente recebe um email."}
+      confirm={isPaid ? "Sim, cancelar e devolver" : "Sim, cancelar"}
+      disabled={saving}
+      onConfirm={() => send("cancel", { stage: order.stage ?? order.status }, "Pedido cancelado.")}
+    />
+  );
   const shown = steps.filter((step) => buttons[step]);
   if (shown.length === 0 && !shipment) return null;
 
@@ -121,6 +133,27 @@ export function OrderSteps({ current, act, onChange, saving }: StepsProps) {
         ))}
       </div>
     </Part>
+  );
+}
+
+/** What happens to the money, to the candles and to the label. */
+function CancelNotes({ current: { order, wasSent, shipment } }: { current: TeamOrder }) {
+  return (
+    <div className="grid gap-2">
+      <p>
+        O cliente recebe de volta {formatPrice(order.totalCents)}
+        {order.payment === "card" ? ", mais os juros se parcelou," : ""} pelo mesmo meio do pagamento, e um email. Isso não
+        pode ser desfeito.
+      </p>
+      <p>
+        {order.test
+          ? "É um pedido de teste, então o estoque não muda."
+          : wasSent
+            ? "As velas já saíram, então não voltam ao estoque sozinhas. Conte quando chegarem."
+            : "As velas voltam ao estoque."}
+      </p>
+      {(shipment?.status === "buying" || shipment?.status === "ready") && <p>A etiqueta também é cancelada.</p>}
+    </div>
   );
 }
 

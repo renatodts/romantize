@@ -157,3 +157,42 @@ test("a simulated label is bought only after its price is shown, and can be canc
   await expect(page.getByText("A chave tem 44 números.")).toBeVisible();
   await page.keyboard.press("Escape");
 });
+
+test("a customer gives up after the preparation started, and the team returns the money", async ({ request }) => {
+  const access = await buy(request, "Elisa Prado");
+  const site = await customerSees(access, "Pagamento confirmado");
+  await expect(site.getByRole("button", { name: "Cancelar e receber o dinheiro de volta" })).toBeVisible();
+  await page.goto(`/admin/pedidos/${access.number}`);
+  await button("Começar o preparo").click();
+  await expect(page.getByText("Pedido em preparo.")).toBeVisible();
+
+  // The customer's page is older than the change.
+  await site.setViewportSize({ width: 390, height: 812 });
+  await site.getByRole("button", { name: "Cancelar e receber o dinheiro de volta" }).click();
+  await site.getByRole("button", { name: "Sim, cancelar" }).click();
+  await expect(site.getByRole("alert")).toContainText("não pode mais ser cancelado sozinho");
+  await site.getByRole("button", { name: "Desistir da compra" }).click();
+  await site.getByRole("button", { name: "Sim, desistir" }).click();
+  await expect(site.getByText("Você desistiu desta compra")).toBeVisible();
+  expect(await site.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+
+  await page.reload();
+  await expect(page.getByText("O cliente desistiu da compra em")).toBeVisible();
+  await button("O cliente vai ficar com o pedido").click();
+  await button("Sim, vai ficar").click();
+  await expect(page.getByText("O cliente desistiu da compra em")).toHaveCount(0);
+  await site.reload();
+  await site.getByRole("button", { name: "Desistir da compra" }).click();
+  await site.getByRole("button", { name: "Sim, desistir" }).click();
+  await expect(site.getByText("Você desistiu desta compra")).toBeVisible();
+
+  await page.reload();
+  await button("Cancelar e devolver o dinheiro").click();
+  await expect(page.getByRole("alertdialog")).toContainText("Isso não pode ser desfeito");
+  await fits();
+  await button("Sim, cancelar e devolver").click();
+  await expect(part("Velas e valores")).toContainText("Devolvido");
+  await site.reload();
+  await expect(site.getByRole("heading", { level: 1 })).toHaveText("Pedido cancelado");
+  await site.close();
+});

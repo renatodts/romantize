@@ -56,7 +56,7 @@ export async function announce(store: Store, queries: Queries, orderId: string) 
     parcelOut: (parcel: string) => notice("parcelOut", parcel),
     async canceled(why: CanceledWhy) {
       await customer(`order-canceled:${orderId}`, canceledEmail(letter, why));
-      if (why !== "unpaid") await team(`order-canceled-team:${orderId}`, teamCanceledEmail(letter, why));
+      if (why !== "unpaid" && why !== "team") await team(`order-canceled-team:${orderId}`, teamCanceledEmail(letter, why));
     },
     returned: (paymentId: string, cents: number) =>
       customer(`payment-returned:${paymentId}`, returnedEmail(letter, cents)),
