@@ -2,7 +2,7 @@
 
 **Approved**: not given for this plan, which the owner has not read. He approved the design it builds ("Ficou muito bom", 2026-12-22) and its construction in phases ("Se você aprovar tudo, comece a construir com a TLC Spec Lean em fases, bem planejado"). It is built under that and his standing mandate, quoted in Sources
 **Settled mid-build:** nothing by the owner. Claude, under the mandate: an email that was no longer needed, such as a reminder of an order that was paid, is told in the history and does not mark the card (16)
-**Review:**
+**Review:** sent at 7580d5d
 **Fix pass:**
 **Break the plan:** round 1 - critical: 0, high: 5 - a reminder by email could leave after the payment, because only the queue was checked: what it is about is looked at again when it leaves (16). The refusal of a WhatsApp message came after WhatsApp was open: an empty tab opens with the click and goes there only after the API agreed (13, 15). Warnings from before this version were lost or could not be checked: the migration marks them (20). A change that was checked, went back and came again was silent: going back forgets what was checked (21). "Link enviado" stayed after the telephone was corrected: the record keeps to whom it went (18)
 
