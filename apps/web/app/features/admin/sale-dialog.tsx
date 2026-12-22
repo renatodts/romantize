@@ -70,18 +70,18 @@ export function SaleDialog({ found }: { found: TeamSaleDetail }) {
       footer={
         isWaiting && (
           <>
-            <Button asChild variant="outline" className="h-10 border-input bg-card">
+            <Button asChild variant="outline" className="h-10 gap-[7px] border-input bg-card px-[11px]! tracking-[-0.01em]">
               <a href={card.link} target="_blank" rel="noreferrer">
-                <UserPen /> Preencher pelo cliente
+                <UserPen className="size-[18px]" /> Preencher pelo cliente
               </a>
             </Button>
             {card.can.edit && (
-              <Button variant="outline" className="h-10 border-input bg-card" onClick={edit}>
-                <Pencil /> Editar venda
+              <Button variant="outline" className="h-10 gap-[7px] border-input bg-card px-[11px]! tracking-[-0.01em]" onClick={edit}>
+                <Pencil className="size-[18px]" /> Editar venda
               </Button>
             )}
             {card.can.lose && panel !== "lose" && (
-              <Button variant="outline" className="ml-auto h-10 border-destructive bg-card text-destructive hover:text-destructive" onClick={() => open("lose")}>
+              <Button variant="outline" className="ml-auto h-10 px-[11px] tracking-[-0.01em] border-destructive bg-card text-destructive hover:text-destructive" onClick={() => open("lose")}>
                 O cliente desistiu…
               </Button>
             )}

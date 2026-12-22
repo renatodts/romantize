@@ -5,6 +5,7 @@ import { crmAt } from "../integration/ask.ts";
 import { forgetPerson } from "../integration/contacts.ts";
 import { type Answered, type Received, sendSecret, simulatedCrm, simulatedSales } from "../integration/crm.testing.ts";
 import { secretKey } from "../integration/signature.ts";
+import { ServiceError } from "./outside.ts";
 import { completeSales } from "./purchase.ts";
 import { askSalesAgain, forgetBuyers } from "./sale-requests.ts";
 import { createTestStore, crmReadKey, refusal } from "./store.testing.ts";
@@ -719,4 +720,73 @@ test("the ways to send are told to the team for what is sold out too", async () 
   const items = [{ sizeId: shop.sizeId, quantity: 1 }];
   expect(await (await quote({ cep: "01310-100", items })).json()).toMatchObject({ itemsCents: 6500, options: [{ id: "1", days: 8 }, { id: "2" }] });
   expect(await refusal(await quote({ cep: "1", items }))).toEqual([400, "invalid", { cep: "invalid" }]);
+});
+
+describe("what a reviewer found", () => {
+  const as = (contact: object) => {
+    crm.answer = (message) => does(message, { contact: { id: "ct_9", name: "Olga Nery", whatsapp: "5548999990031", email: "olga@exemplo.com", conversationUrl: null, ...contact } });
+  };
+
+  test("a sale that may be of somebody else is not changed before the team says who it is", async () => {
+    as({ name: "Pedro Nery" });
+    const { sale } = await create(whole());
+    expect((await detail(sale)).card).toMatchObject({ typed: { name: "Olga Nery" }, can: { edit: false, lose: true } });
+    expect(await refusal(await shop.panel.request(`/sales/form?sale=${sale}`))).toEqual([409, "not_now"]);
+    expect(await refusal(await shop.teamSale(`${sale}/change`, whole({ version: 1 })))).toEqual([409, "not_now"]);
+    expect((await buyerOf())?.held).toMatchObject({ name: "Olga Nery" });
+  });
+
+  test("one that is being given up does not become a paid order by itself, and its link ends once the CRM did it", async () => {
+    const quotes = shop.store.quoteShipping;
+    shop.store.quoteShipping = async () => {
+      throw new ServiceError("Melhor Envio", 0);
+    };
+    const { sale } = await create(whole({ received: true }));
+    expect((await complete(sale)).status).toBe(503);
+    shop.store.quoteShipping = quotes;
+    crm.answer = 503;
+    await answered(shop.teamSale(`${sale}/loss`, { id: randomUUID() }));
+    expect((await complete(sale)).status).toBe(503);
+    crm.answer = { body: { applied: true } };
+    await wait("2 minutes");
+    await round();
+    expect((await detail(sale)).card.request?.state).toBe("told");
+    await sql("UPDATE won_sales SET complete_at = now()");
+    await completeSales(shop.store);
+    expect(await shop.count("orders")).toBe(0);
+  });
+
+  test("erasing who was typed takes their data from a sale that is with somebody else", async () => {
+    as({ name: "Pedro Nery", email: "pedro@x.com" });
+    await create(whole());
+    await shop.database.transaction((queries) => forgetPerson(queries, "olga@exemplo.com", true));
+    expect(await buyerOf()).toBeNull();
+  });
+
+  test("what was asked keeps no private data after the order is paid", async () => {
+    const { sale } = await create(form());
+    const { card } = await detail(sale);
+    crm.answer = 0;
+    await answered(shop.teamSale(`${sale}/change`, whole({ email: "", version: card.version, discountCents: 500, totalCents: 15500 })));
+    const { items: _, ...order } = shop.form({ expected: { itemsCents: 13000, discountCents: 1000, shippingCents: 3000 } });
+    expect((await shop.saleCall(card.link, "/order", order)).status).toBe(201);
+    await wait("2 minutes");
+    await round();
+    expect((await rows()).at(-1)).toMatchObject({ state: "refused", problem: "ordered" });
+    shop.gateway.last.payment.state = "paid";
+    await sql("UPDATE payments SET checked_at = now() - interval '1 hour'");
+    const [access] = await sql<{ number: number; key: string }>("SELECT number, access_key AS key FROM orders");
+    await shop.show(access as never);
+    expect((await sql("SELECT status FROM orders"))[0]).toEqual({ status: "paid" });
+    expect((await rows()).at(-1)).toMatchObject({ state: "done", buyer: null, request: null });
+  });
+
+  test("a loss that waited and no longer fits is not asked again by hand", async () => {
+    const { sale } = await create(form());
+    crm.answer = 0;
+    await answered(shop.teamSale(`${sale}/loss`, { id: randomUUID() }));
+    const [made] = [...sales.there.values()] as { id: string }[];
+    await shop.taken(shop.event("sale.won", { ...made, version: 9, discountCents: 700, requestId: null } as never));
+    expect((await detail(sale)).card.request).toMatchObject({ state: "refused", problem: "sale_changed", inDoubt: false });
+  });
 });

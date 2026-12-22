@@ -127,7 +127,7 @@ export function RequestCard({ card, asks, onDone, wide }: RequestProps) {
             <AlertDialogDescription>
               {request.inDoubt
                 ? "O CRM não respondeu, e a venda pode existir por lá. Confira no CRM antes: se ela existir, ela ainda chega aqui, sem o CPF e o endereço que você digitou."
-                : "Ele sai do quadro, e o que foi digitado é apagado. A venda não foi criada no CRM."}
+                : "Ele sai do quadro, e o que foi digitado é apagado."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

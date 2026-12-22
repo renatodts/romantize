@@ -17,7 +17,7 @@ import { sameKey } from "./orders.ts";
 import { logged } from "./outside.ts";
 import { lockOrder, logOrder, orderNumber } from "./progress.ts";
 import { Refusal } from "./refusal.ts";
-import { endLoss, finishAsked, finishLost, lockAsked, refuseWaiting } from "./request-ends.ts";
+import { endLoss, finishAsked, finishLost, forgetAsked, lockAsked, refuseWaiting } from "./request-ends.ts";
 import { warnOfSale } from "./sale-emails.ts";
 import { isSelling, isUuid, readItem } from "./sale.ts";
 import type { Store } from "./store.ts";
@@ -279,6 +279,7 @@ export async function tieOrder(store: Store, queries: Queries, saleId: string, o
        late_terms = CASE WHEN $6 THEN $8 END, checked_terms = NULL, buyer = NULL, complete_at = NULL WHERE id = $1`,
     [saleId, orderId, JSON.stringify(paid.items), paid.discountCents, paid.shippingCents, late, JSON.stringify(now), says],
   );
+  await forgetAsked(queries, saleId);
   if (late) await warnOfSale(store, queries, { ...row, order_id: orderId }, "changed_after_order");
 }
 

@@ -81,7 +81,7 @@ export function PurchasesPage({ first, query, show, q }: PurchasesProps) {
 
   return (
     <main className="flex min-h-svh min-w-0 flex-col lg:h-svh lg:gap-3.5 lg:px-5 lg:pt-5">
-      <header className="flex items-center gap-1 border-b px-2 py-[15px] lg:gap-3 lg:border-0 lg:p-0">
+      <header className={cn("flex items-center gap-1 border-b px-2 py-[15px] lg:gap-3 lg:border-0 lg:p-0", asks && "max-lg:pr-4")}>
         <Button variant="ghost" size="icon" className="size-10 md:hidden" aria-label="Abrir o menu" onClick={toggleSidebar}>
           <Menu className="size-[18px]" />
         </Button>
@@ -117,7 +117,7 @@ export function PurchasesPage({ first, query, show, q }: PurchasesProps) {
           ))}
         </nav>
         {asks && (
-          <Button asChild className="h-10 text-[15px] max-lg:ml-1 max-lg:size-10 lg:h-[38px]">
+          <Button asChild className="h-10 gap-[7px] text-sm tracking-[-0.01em] max-lg:ml-1 max-lg:size-10 lg:h-[38px] lg:px-3!">
             <Link to={{ pathname: "/admin/pedidos/novo", search }} state={{ fromBoard: true } satisfies OpenedBy} preventScrollReset aria-label="Novo pedido">
               <Plus className="size-[18px]" />
               <span className="max-lg:hidden">Novo pedido</span>

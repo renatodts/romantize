@@ -295,13 +295,13 @@ export async function askSalesAgain(store: Store, until: number) {
   return true;
 }
 
-/** Ends, without asking, what no longer fits: the customer is paying, or the sale was given up. */
+/** Ends, without asking, what no longer fits: the customer is paying, or the sale was paid or given up. */
 async function isOvertaken({ database }: Store, id: string) {
   const { rows } = await database.query(
-    `UPDATE sale_requests SET state = CASE WHEN lost THEN 'done' ELSE 'refused' END, problem = CASE WHEN lost THEN '' ELSE 'ordered' END, said = '', next_at = NULL
-     FROM (SELECT won_sales.id AS sale, lost_at IS NOT NULL AS lost, order_id IS NOT NULL
-             OR EXISTS (SELECT 1 FROM orders WHERE sale_id = won_sales.id AND status = 'awaiting_payment') AS ordered FROM won_sales) AS now
-     WHERE sale_requests.id = $1 AND sale_requests.sale_id = now.sale AND state = 'asking' AND (lost OR ordered) RETURNING 1`,
+    `UPDATE sale_requests SET state = CASE WHEN over THEN 'done' ELSE 'refused' END, problem = CASE WHEN over THEN '' ELSE 'ordered' END, said = '', next_at = NULL
+     FROM (SELECT won_sales.id AS sale, lost_at IS NOT NULL OR order_id IS NOT NULL AS over,
+             EXISTS (SELECT 1 FROM orders WHERE sale_id = won_sales.id AND status = 'awaiting_payment') AS ordered FROM won_sales) AS now
+     WHERE sale_requests.id = $1 AND sale_requests.sale_id = now.sale AND state = 'asking' AND (over OR ordered) RETURNING 1`,
     [id],
   );
   await database.query(`UPDATE sale_requests SET ${emptied} WHERE id = $1 AND state = 'done'`, [id]);

@@ -19,6 +19,7 @@ import { pixMinutes } from "./gateways.ts";
 import { logged } from "./outside.ts";
 import { payOutside, startPix } from "./payments.ts";
 import { Refusal, unavailable } from "./refusal.ts";
+import { lossOf } from "./request-ends.ts";
 import { type Item, isSelling, isUuid, readItem } from "./sale.ts";
 import { agreementOf, lockSale, openSale, type Sale, saleCents, stateOf } from "./sales.ts";
 import type { Store } from "./store.ts";
@@ -250,6 +251,10 @@ export async function createOrder(
       if (!latest || latest.lost || agreementOf(latest) !== agreementOf(sale)) {
         throw new Refusal("price_changed");
       }
+      const loss = await lossOf(queries, sale.id);
+      if (loss === "told") throw new Refusal("sale_over");
+      // A customer who goes on did not give up. Nobody goes on by themselves.
+      if (loss === "asking" && requestKey === sale.id) throw new Refusal("unavailable");
     }
     // Whoever wants one of these sizes waits here, so the units counted next are the ones left. Everyone
     // takes them in the same order, so that two orders never wait for each other.

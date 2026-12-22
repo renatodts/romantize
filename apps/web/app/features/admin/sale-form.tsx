@@ -67,7 +67,7 @@ interface SaleFormProps {
 /** Fields side by side on a computer, each row its own way, and in one grid on a phone. */
 const row = "max-lg:contents lg:grid lg:gap-2.5";
 const look =
-  "[&_[data-slot=input]]:h-11 [&_[data-slot=input]]:bg-card lg:[&_[data-slot=input]]:h-[38px] lg:[&_[data-slot=input]]:text-[15px] [&_[data-slot=field]]:gap-1.5 [&_[data-slot=field-label]]:text-sm [&_[data-slot=field-label]]:font-normal";
+  "[&_[data-slot=input]]:h-11 [&_[data-slot=input]]:bg-card lg:[&_[data-slot=input]]:h-[38px] lg:[&_[data-slot=input]]:text-[14.5px] [&_[data-slot=field]]:gap-1.5 [&_[data-slot=field-label]]:text-sm [&_[data-slot=field-label]]:font-normal";
 const heading = "text-[15px] font-semibold";
 
 const questionOf = ({ sale, request }: SaleFormProps) => new URLSearchParams({ ...(sale && { sale }), ...(request && { request }) });
@@ -290,11 +290,11 @@ export function SaleFormDialog(props: SaleFormProps) {
         onInteractOutside={(event) => {
           if (event.target instanceof Element && event.target.closest("[data-sonner-toaster]")) event.preventDefault();
         }}
-        className="flex h-dvh max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 p-0 leading-[1.4] sm:max-w-none lg:h-auto lg:max-h-[calc(100svh-2.5rem)] lg:w-[calc(100%-3rem)] lg:max-w-[1100px] lg:rounded-[14px]"
+        className="flex h-dvh max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 p-0 leading-[1.4] sm:max-w-none lg:h-auto lg:max-h-[calc(100svh-2.5rem)] lg:w-[calc(100%-3rem)] lg:max-w-[1100px] lg:rounded-[14px] lg:shadow-[0_20px_60px_#0005]"
       >
         <LeaveGuard when={isDirty && !leave} />
         <form ref={form} onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
-          <header className="flex items-center gap-2.5 border-b max-lg:px-2 max-lg:py-2.5 lg:px-6 lg:pt-5 lg:pb-4">
+          <header className="flex items-center gap-2.5 border-b max-lg:px-2 max-lg:py-2.5 lg:px-6 lg:pt-4 lg:pb-[13px]">
             <Button type="button" variant="ghost" size="icon" className="size-10 shrink-0 lg:hidden" onClick={close} aria-label="Voltar para os pedidos">
               <ArrowLeft className="size-[18px]" />
             </Button>
@@ -312,7 +312,7 @@ export function SaleFormDialog(props: SaleFormProps) {
           <fieldset disabled={sending !== undefined} className={cn("min-h-0 min-w-0 flex-1 overflow-y-auto lg:grid lg:grid-cols-[1.25fr_1fr]", look)}>
             <div className="grid content-start gap-3.5 p-4 lg:px-6 lg:py-5">
               <h3 className={heading}>Cliente</h3>
-              <div className="grid gap-3 max-lg:grid-cols-6">
+              <div className="grid gap-3 max-lg:grid-cols-6 lg:gap-4">
                 <div className={cn(row, "lg:grid-cols-[1fr_1.3fr]")}>
                   <ContactField
                     {...text("whatsapp")}
@@ -346,7 +346,7 @@ export function SaleFormDialog(props: SaleFormProps) {
               {isPickup ? (
                 <Hint>O cliente retira em Florianópolis, sem pagar frete.</Hint>
               ) : (
-                <div className="grid gap-3 max-lg:grid-cols-6">
+                <div className="grid gap-3 max-lg:grid-cols-6 lg:gap-4">
                   <div className={cn(row, "lg:grid-cols-[1fr_2fr_0.8fr]")}>
                     <TextField {...text("cep")} label="CEP" inputMode="numeric" hint={cepNote} className="max-lg:col-span-3" />
                     <TextField {...text("street")} label="Rua" className="max-lg:col-span-6" />
@@ -380,12 +380,12 @@ export function SaleFormDialog(props: SaleFormProps) {
                   </div>
                 </div>
               )}
-              <Hint>O que ficar vazio, o cliente completa pelo link. CPF e endereço ficam só na loja.</Hint>
+              <p className="text-[13.5px] text-muted-foreground">O que ficar vazio, o cliente completa pelo link. CPF e endereço ficam só na loja.</p>
             </div>
             <div className="grid content-start gap-3.5 border-t p-4 lg:border-t-0 lg:bg-muted lg:px-6 lg:py-5">
               <h3 className={heading}>Velas</h3>
               <Candles start={start} draft={draft} isChange={isChange} problem={problemOf("items")} onChange={(items) => change({ items })} />
-              <dl className="grid gap-2.5 border-t pt-3 text-[15px]">
+              <dl className="grid gap-2.5 border-t lg:gap-[9px] pt-3 text-[15px]">
                 <div className="flex items-center justify-between gap-3">
                   <dt className="text-muted-foreground">Desconto</dt>
                   <dd className="flex min-w-0 items-center gap-1">
@@ -408,7 +408,7 @@ export function SaleFormDialog(props: SaleFormProps) {
               {!isChange && (
                 <>
                   <h3 className={cn(heading, "mt-1.5")}>Pagamento</h3>
-                  <div role="radiogroup" aria-label="Pagamento" className="grid gap-3">
+                  <div role="radiogroup" aria-label="Pagamento" className="grid gap-3 lg:gap-[17px]">
                     <Choice name="received" checked={!draft.received} onCheck={() => change({ received: false })} title="Enviar o link para pagar" detail="Pix ou cartão, pela loja" />
                     <Choice name="received" checked={draft.received} onCheck={() => change({ received: true })} title="Já recebi por fora" detail="O pedido nasce pago" />
                   </div>
@@ -421,7 +421,7 @@ export function SaleFormDialog(props: SaleFormProps) {
                   )}
                 </>
               )}
-              {isChange && <Hint>Ao salvar, o link do cliente mostra os novos valores e vale por mais 30 dias.</Hint>}
+              {isChange && <Hint>Ao salvar uma mudança, o link do cliente mostra os novos valores e vale por mais 30 dias.</Hint>}
             </div>
           </fieldset>
           {failure && (
@@ -439,7 +439,7 @@ export function SaleFormDialog(props: SaleFormProps) {
             </div>
           )}
           <footer className={cn("flex gap-2.5 bg-card px-4 pt-3 pb-5 lg:px-6 lg:py-3.5", !failure && "border-t")}>
-            <Button type="button" variant="outline" className="h-10 border-input bg-card max-lg:hidden" disabled={sending !== undefined} onClick={close}>
+            <Button type="button" variant="outline" className="h-10 border-input bg-card px-[11px] tracking-[-0.01em] max-lg:hidden" disabled={sending !== undefined} onClick={close}>
               Cancelar
             </Button>
             <span className="flex min-w-0 flex-1 lg:ml-auto lg:flex-none">
@@ -497,14 +497,14 @@ interface CarrierProps {
 function Carrier({ options, chosen, onChoose, waits, isFailed, onRetry }: CarrierProps) {
   const id = useId();
   return (
-    <Field className="max-lg:col-span-6 [&_[data-slot=native-select-wrapper]]:w-full">
+    <Field className="max-lg:col-span-6 [&_[data-slot=native-select-wrapper]]:w-full [&_svg]:text-foreground [&_svg]:opacity-100">
       <FieldLabel htmlFor={id}>Envio</FieldLabel>
       <NativeSelect
         id={id}
         value={waits ? "" : chosen}
         disabled={waits !== undefined}
         onChange={(event) => onChoose(event.target.value)}
-        className="h-11 bg-card text-base lg:h-[38px] lg:text-[15px]"
+        className="h-11 bg-card text-base lg:h-[38px] lg:text-[14.5px]"
       >
         <NativeSelectOption value="">{waits ?? "O cliente escolhe"}</NativeSelectOption>
         {options.map(({ id: value, name, priceCents }) => (
@@ -531,7 +531,7 @@ function Discount({ onValue, problem, ...input }: { value: string; onValue: (val
       aria-invalid={Boolean(problem)}
       placeholder="R$ 0"
       onChange={(event) => onValue(event.target.value)}
-      className="field-sizing-content min-w-12 rounded-sm border-b border-input bg-transparent py-1.5 text-right text-base outline-none placeholder:text-muted-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive lg:py-0.5 lg:text-[15px]"
+      className="field-sizing-content min-w-12 rounded-sm border-b border-input bg-transparent py-1.5 text-right text-base outline-none placeholder:text-muted-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive lg:h-[21px] lg:py-0 lg:text-[15px]"
     />
   );
 }
@@ -565,7 +565,7 @@ function Candles({ start, draft: { items, received }, isChange, problem, onChang
   return (
     <>
       {items.length > 0 && (
-        <ul className="grid gap-3">
+        <ul className="grid gap-3 lg:gap-4">
           {items.map(({ sizeId, quantity }) => {
             const candle = candleOf(start, sizeId);
             const name = `${candle.name}, ${candle.size}`;
@@ -600,7 +600,7 @@ function Candles({ start, draft: { items, received }, isChange, problem, onChang
           variant="outline"
           aria-invalid={Boolean(problem)}
           disabled={others.length === 0 || items.length >= bagLimits.sizes}
-          className="h-11 w-full border-input bg-card text-[15px] font-normal lg:h-[34px]"
+          className="h-11 w-full border-input bg-card text-[15px] font-normal lg:h-[34px] lg:text-sm"
         >
           <Plus /> Adicionar vela
         </Button>

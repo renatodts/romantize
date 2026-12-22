@@ -211,9 +211,9 @@ async function ofSale(store: Store, id: string) {
   };
 }
 
-/** Whether a sale waits for a customer who paid nothing. */
-export const mayEdit = (sale: Pick<Sale, "order" | "order_id" | "lost" | "erased" | "received">) =>
-  !sale.order && !sale.order_id && !sale.lost && !sale.erased && !sale.received;
+/** Whether a sale waits for a customer who paid nothing, and nobody has to say who that is before. */
+export const mayEdit = (sale: Pick<Sale, "order" | "order_id" | "lost" | "erased" | "received" | "buyer">) =>
+  !sale.buyer?.held && !sale.order && !sale.order_id && !sale.lost && !sale.erased && !sale.received;
 
 async function ofRequest(store: Store, id: string) {
   const { rows } = isUuid(id)

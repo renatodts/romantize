@@ -79,12 +79,27 @@ export async function finishLost(queries: Queries, sale: Pick<Won, "id" | "exter
 export const noteLoss = (queries: Queries, author: { id: string }, externalId: string) =>
   writeLog(queries, author, "sale", externalId, [{ field: "givenUp", from: false, to: true }]);
 
+/** How giving a sale up is, while the CRM did not end it. */
+export async function lossOf(queries: Queries, saleId: string) {
+  const { rows } = await queries.query<{ state: "asking" | "told" }>(
+    "SELECT state FROM sale_requests WHERE sale_id = $1 AND kind = 'lose' AND state IN ('asking', 'told')",
+    [saleId],
+  );
+  return rows[0]?.state ?? null;
+}
+
+/** An order paid the sale. What was asked before is of no more use, and an answer that is still to come finds no private data. */
+export async function forgetAsked(queries: Queries, saleId: string) {
+  await queries.query("UPDATE sale_requests SET buyer = NULL WHERE sale_id = $1", [saleId]);
+  await queries.query(`UPDATE sale_requests SET ${emptied} WHERE sale_id = $1 AND state = 'refused'`, [saleId]);
+}
+
 /** A newer version of a sale came. One given up is won again, and one that waits to be is no longer what somebody gave up. */
 export async function endLoss(queries: Queries, saleId: string, changed: boolean) {
   await queries.query(`UPDATE sale_requests SET ${emptied} WHERE sale_id = $1 AND kind = 'lose' AND state = 'told'`, [saleId]);
   if (!changed) return;
   await queries.query(
-    `UPDATE sale_requests SET state = 'refused', problem = 'sale_changed', said = '', next_at = NULL
+    `UPDATE sale_requests SET state = 'refused', in_doubt = false, problem = 'sale_changed', said = '', next_at = NULL
      WHERE sale_id = $1 AND kind = 'lose' AND state = 'asking'`,
     [saleId],
   );
