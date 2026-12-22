@@ -7,7 +7,8 @@
 }
 
 /* 16 px, so that phones do not zoom in when it is touched. */
-.field input {
+.field input,
+.field select {
   width: 100%;
   min-height: 2.75rem;
   border: 0;

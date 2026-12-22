@@ -12,11 +12,13 @@ import { fillStore } from "./store/store.testing.ts";
 
 // The API on a new in-memory database, for the browser tests. With SITE, it also stands in front of
 // the site, as the server's proxy does, so the panel works at one address. With STORE, it sells, with
-// the same simulations that the test address uses before it has the services' accounts.
-const { PORT, SITE, STORE } = process.env;
+// the same simulations that the test address uses before it has the services' accounts. With CARD_KEY, the
+// order page opens Mercado Pago's form instead of the simulated one.
+const { PORT, SITE, STORE, CARD_KEY } = process.env;
 const { database, pool } = await createTestDatabase();
 const siteUrl = `http://localhost:${PORT}`;
 const auth = createAuth(pool as never, { siteUrl, secret: "k3Jd9".repeat(8) });
+const simulation = simulatedGateway(database);
 const store: Store = {
   database,
   siteUrl,
@@ -24,7 +26,9 @@ const store: Store = {
   findAddress: async (cep) =>
     cep === "01310100" ? { street: "Avenida Paulista", district: "Bela Vista", city: "São Paulo", state: "SP" } : null,
   quoteShipping: simulatedCarriers,
-  gateway: async () => simulatedGateway,
+  gateway: async () => simulation,
+  simulation,
+  cards: { publicKey: CARD_KEY ?? null },
   sendEmail: null,
   webhookSecret: null,
 };

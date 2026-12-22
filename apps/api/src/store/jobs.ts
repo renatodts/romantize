@@ -1,6 +1,6 @@
-import { tendOrders } from "./orders.ts";
 import { sendEmails } from "./outbox.ts";
 import type { Store } from "./store.ts";
+import { tendOrders } from "./tending.ts";
 
 /** Runs what the store does by itself, one round at a time. Two copies of the API can do it at once. */
 export function startJobs(store: Store, everyMs = 30_000) {

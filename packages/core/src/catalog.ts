@@ -1,4 +1,4 @@
-import type { Sale } from "./store.ts";
+import type { Cards, Sale } from "./store.ts";
 
 export interface Image {
   src: string;
@@ -71,6 +71,8 @@ export interface CatalogStore {
   selling: boolean;
   /** Working days until an order can be picked up in Florianópolis. Null when that is not offered. */
   pickupDays: number | null;
+  /** Null when no card is accepted. */
+  cards: Cards | null;
 }
 
 /** Answer of `GET /api/catalog`: only what is published. */

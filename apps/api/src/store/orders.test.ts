@@ -1,11 +1,11 @@
-import { createHmac, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import type { Catalog, ShippingQuote } from "@romantize/core";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { createApi } from "../app.ts";
 import { sendEmails } from "./outbox.ts";
-import { tendOrders } from "./orders.ts";
+import { tendOrders } from "./tending.ts";
 import { ServiceError } from "./outside.ts";
-import { createTestStore } from "./store.testing.ts";
+import { createTestStore, refusal } from "./store.testing.ts";
 
 let shop: Awaited<ReturnType<typeof createTestStore>>;
 beforeEach(async () => {
@@ -14,10 +14,6 @@ beforeEach(async () => {
   return () => vi.restoreAllMocks();
 });
 
-const refusal = async (response: Response) => {
-  const { error } = (await response.json()) as { error: { code: string; fields?: Record<string, string> } };
-  return [response.status, error.code, ...(error.fields ? [error.fields] : [])];
-};
 const calma = async () => {
   const { store, products } = (await (await shop.api.request("/api/catalog")).json()) as Catalog;
   const sizes = products.find(({ slug }) => slug === "calma")?.sizes;
@@ -25,17 +21,8 @@ const calma = async () => {
 };
 const stock = async () =>
   (await shop.database.query("SELECT stock FROM product_sizes WHERE id = $1", [shop.sizeId])).rows[0]?.stock;
-const past = (interval = "1 second") =>
-  shop.database.query(
-    `UPDATE orders SET expires_at = now() - interval '${interval}' WHERE status = 'awaiting_payment'`,
-  );
-const notice = (id: string, { secret = "segredo", requestId = "r-1" } = {}) => {
-  const v1 = createHmac("sha256", secret).update(`id:${id};request-id:${requestId};ts:1700000000;`).digest("hex");
-  return shop.post(`/webhooks/mercado-pago?data.id=${id}&type=order`, { action: "order.processed" }, {
-    "x-signature": `ts=1700000000,v1=${v1}`,
-    "x-request-id": requestId,
-  });
-};
+const past = (interval?: string) => shop.expire(interval);
+const notice = (...args: Parameters<typeof shop.notice>) => shop.notice(...args);
 
 describe("what can be bought", () => {
   test("a size is on sale only while everything it needs is there", async () => {
@@ -497,15 +484,43 @@ describe("when the hour is over", () => {
     expect(orders).toEqual([{ status: "paid" }, { status: "awaiting_payment" }]);
   });
 
-  test.each([
-    ["the gateway does not know it", () => (shop.gateway.error = new ServiceError("Mercado Pago", 404))],
-    ["another gateway made it", () => (shop.gateway.name = "simulation")],
-  ])("a payment is over when %s", async (_, change) => {
+  test("a payment is over when the gateway does not know it", async () => {
     await shop.order();
     await past();
-    change();
+    shop.gateway.error = new ServiceError("Mercado Pago", 404);
     await tendOrders(shop.store);
     expect(await status()).toBe("expired");
+  });
+
+  test("a payment whose credential is gone neither ends nor is replaced, for a day at most", async () => {
+    const access = await shop.order();
+    shop.gateway.last.payment.state = "paid";
+    shop.gateway.name = "simulation";
+    await past();
+    await tendOrders(shop.store);
+    expect(await status()).toBe("awaiting_payment");
+    expect((await shop.pay(access)).status).toBe(503);
+    shop.gateway.name = "mercado-pago";
+    await tendOrders(shop.store);
+    expect(await status()).toBe("paid");
+
+    shop = await createTestStore();
+    await shop.order();
+    shop.gateway.name = "simulation";
+    await past("25 hours");
+    await tendOrders(shop.store);
+    expect(await status()).toBe("expired");
+  });
+
+  test("the simulation answers for its own payments after the credential arrives", async () => {
+    const { gateway } = shop.store;
+    shop.store.gateway = async () => shop.store.simulation;
+    await shop.order();
+    shop.store.gateway = gateway;
+    await past();
+    await shop.database.query("UPDATE payments SET gateway_id = replace(gateway_id, split_part(gateway_id, '.', 1), '1')");
+    await tendOrders(shop.store);
+    expect(await status()).toBe("paid");
   });
 
   test("a payment that arrives later still pays, and says when no unit was left", async () => {
@@ -550,6 +565,13 @@ test("one address cannot ask without end", async () => {
   // What the visitor writes before the proxy's part does not give a new count.
   expect((await quote("9.9.9.9, 1.1.1.1")).status).toBe(429);
   expect((await quote("2.2.2.2")).status).toBe(200);
+});
+
+test("a form with a mistake does not use up the orders of an address", async () => {
+  shop = await createTestStore({ stock: 50 });
+  for (let i = 0; i < 12; i++) expect((await shop.post("/orders", shop.form({ cpf: "1" }))).status).toBe(400);
+  for (let i = 0; i < 10; i++) expect((await shop.post("/orders", shop.form())).status).toBe(201);
+  expect(await refusal(await shop.post("/orders", shop.form()))).toEqual([429, "too_many"]);
 });
 
 describe("emails", () => {

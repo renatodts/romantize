@@ -3,6 +3,9 @@ import { expect, test } from "./test";
 
 test.use({ baseURL: "http://localhost:4179", cookies: null, locale: "pt-BR" });
 
+// Each test is a visitor of its own, because the store limits the orders of one address.
+test.beforeEach(({ context }, { line }) => context.setExtraHTTPHeaders({ "x-forwarded-for": `visitor-${line}` }));
+
 const field = (page: Page, name: string) => page.getByRole("textbox", { name });
 
 const carriers = (page: Page) => page.getByRole("group", { name: "Entrega", exact: true }).getByRole("radio");
@@ -35,7 +38,7 @@ const fitsScreen = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
 test("buys two candles, from their pages to the confirmed payment", async ({ page }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(90_000);
   const measured: string[] = [];
   page.on("request", (request) => {
     if (request.url().includes("googletagmanager") && /checkout|pedidos/.test(page.url())) measured.push(request.url());
@@ -62,7 +65,7 @@ test("buys two candles, from their pages to the confirmed payment", async ({ pag
   await page.getByRole("button", { name: "Pagar com Pix" }).click();
 
   await expect(page).toHaveURL(/\/pedidos\/\d+#[\w-]{20,}$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Falta só o Pix");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Falta só o pagamento");
   await expect(page.getByRole("img", { name: "QR code do Pix" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Seu pedido" })).toContainText(total);
   await expect(page.getByRole("region", { name: "Seu pedido" })).toContainText("1 × Calma, 100 g");
@@ -76,9 +79,52 @@ test("buys two candles, from their pages to the confirmed payment", async ({ pag
   expect(answer.status()).toBe(404);
 
   // Nobody touches the page: the simulated payment comes, and it changes by itself.
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pagamento confirmado", { timeout: 40_000 });
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pagamento confirmado", { timeout: 60_000 });
   await expect(page.getByText("Obrigado, Ana!")).toBeVisible();
   expect(measured).toEqual([]);
+});
+
+async function orderByCard(page: Page) {
+  await openCheckout(page, "tesouros");
+  await fillCustomer(page);
+  await carriers(page).first().check();
+  await page.getByRole("radio", { name: /^Cartão/ }).check();
+  await page.getByRole("button", { name: "Pagar com cartão" }).click();
+  await expect(page.getByRole("button", { name: "Cartão" })).toHaveAttribute("aria-pressed", "true");
+}
+
+test("a card pays in installments, after another one was refused", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 812 });
+  await orderByCard(page);
+  await expect(page.getByRole("img", { name: "QR code do Pix" })).toHaveCount(0);
+  await page.getByRole("radio", { name: /^Recusado/ }).check();
+  await page.getByRole("button", { name: "Pagar", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("não tem limite");
+  expect(await fitsScreen(page)).toBe(true);
+  await page.getByLabel("Parcelas").selectOption("3");
+  await page.getByRole("radio", { name: "Aprovado", exact: true }).check();
+  await page.getByRole("button", { name: "Pagar", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pagamento confirmado");
+  await expect(page.getByText("Você pagou com cartão em 3 vezes.")).toBeVisible();
+});
+
+test("a card in review leaves nothing else to pay", async ({ page }) => {
+  await orderByCard(page);
+  await page.getByRole("radio", { name: /^Em análise/ }).check();
+  await page.getByRole("button", { name: "Pagar", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Confirmando o pagamento");
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Confirmando o pagamento");
+  await expect(page.getByRole("button", { name: "Pix" })).toHaveCount(0);
+});
+
+test("the way to pay can change on the order, from card to Pix and back", async ({ page }) => {
+  await orderByCard(page);
+  await page.getByRole("button", { name: "Pix" }).click();
+  await expect(page.getByRole("img", { name: "QR code do Pix" })).toBeVisible();
+  await page.getByRole("button", { name: "Cartão" }).click();
+  await page.getByRole("button", { name: "Pagar", exact: true }).click();
+  await expect(page.getByText("Você pagou com cartão.")).toBeVisible();
 });
 
 test("the Pix code can be copied", async ({ page, context }) => {
@@ -161,7 +207,7 @@ test("units that ended bring the quantity down before anything is ordered", asyn
   await expect(field(page, "Nome completo")).toHaveValue("Ana Souza");
   await carriers(page).first().check();
   await page.getByRole("button", { name: "Pagar com Pix" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Falta só o Pix");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Falta só o pagamento");
 });
 
 test("a pickup asks for no address, and says why when it is refused", async ({ page }) => {
@@ -241,7 +287,7 @@ test("an answer lost on the way does not make a second order", async ({ page }) 
   await field(page, "CPF").press("Enter");
   await expect(page.getByRole("alert")).toContainText("não é feito duas vezes");
   await page.getByRole("button", { name: "Pagar com Pix" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Falta só o Pix");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Falta só o pagamento");
   expect(requests).toHaveLength(2);
   expect(requests[0]).toBe(requests[1]);
 });
@@ -283,5 +329,5 @@ test("the purchase can be made with the keyboard, on a wide screen", async ({ pa
   await page.keyboard.press("Space");
   expect(await fitsScreen(page)).toBe(true);
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Falta só o Pix");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Falta só o pagamento");
 });

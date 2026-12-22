@@ -53,6 +53,28 @@ export type CustomerForm = Record<CustomerField, string>;
 /** `pickup`: the customer comes for it, in Florianópolis. */
 export type Delivery = "carrier" | "pickup";
 
+export const cardTypes = ["credit_card", "debit_card", "prepaid_card"] as const;
+
+export type CardType = (typeof cardTypes)[number];
+
+/** Where the simulated form has a choice in the place of a card. */
+export const simulatedCards = ["simulated-approved", "simulated-refused", "simulated-review"] as const;
+
+export const mostInstallments = 12;
+
+/** How the order page asks for a card: Mercado Pago's own form, or a simulated one when there is no key. */
+export interface Cards {
+  publicKey: string | null;
+}
+
+/** Body of `POST /api/orders/:number/card`. The card's number stays in the gateway's form. */
+export interface CardForm {
+  token: string;
+  method: string;
+  type: CardType;
+  installments: number;
+}
+
 /** Body of `POST /api/orders`. */
 export interface OrderForm extends CustomerForm {
   /** A new UUID for each different order. The same one, sent again, answers with the same order. */
@@ -61,6 +83,8 @@ export interface OrderForm extends CustomerForm {
   delivery: Delivery;
   /** Empty for a pickup, as the address is. */
   shippingId: string;
+  /** What to start with. It can change on the page of the order. */
+  payment: "pix" | "card";
   /** What the page showed. The order is refused when it is no longer so. */
   expected: { itemsCents: number; shippingCents: number };
 }
@@ -72,6 +96,15 @@ export interface OrderAccess {
 }
 
 export type OrderStatus = "awaiting_payment" | "paid" | "expired";
+
+export interface OrderCard {
+  state: "checking" | "refused" | "paid";
+  installments: number;
+  /** With the interest, once it is known. */
+  chargedCents: number | null;
+  /** The gateway's code for a refusal, or `not_made` when the charge never got there. */
+  problem: string | null;
+}
 
 /** Answer of `GET /api/orders/:number`. */
 export interface Order {
@@ -90,6 +123,10 @@ export interface Order {
   shipping: { name: string; days: number };
   /** In lines, as on an envelope. None for a pickup. */
   address: string[];
+  /** The way that was tried last, or that paid. Null before any. */
+  payment: "pix" | "card" | null;
+  /** The last card, if there was one. `checking`: nothing else can be paid until it has an answer. */
+  card: OrderCard | null;
   /** Null while there is no Pix to pay. */
   pix: { code: string; url: string | null; secondsLeft: number } | null;
 }

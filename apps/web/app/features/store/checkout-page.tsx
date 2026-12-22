@@ -4,7 +4,9 @@ import {
   type Delivery,
   type FieldProblem,
   formatPrice,
+  mostInstallments,
   type OrderAccess,
+  type OrderForm,
   readyIn,
   workingDays,
 } from "@romantize/core";
@@ -42,6 +44,7 @@ export function CheckoutPage({ site }: { site: SiteCatalog }) {
   const [problems, setProblems] = useState<Partial<Record<CustomerField, FieldProblem>>>({});
   const [cepNote, setCepNote] = useState<string>();
   const [wanted, setWanted] = useState<Delivery>("carrier");
+  const [wayToPay, setWayToPay] = useState<OrderForm["payment"]>("pix");
   const [shippingId, setShippingId] = useState<string>();
   const [failure, setFailure] = useState<string>();
   const [sending, setSending] = useState(false);
@@ -59,6 +62,7 @@ export function CheckoutPage({ site }: { site: SiteCatalog }) {
   // Undefined while an older API runs beside this page, during an update.
   const pickupDays = site.store?.pickupDays ?? null;
   const pickup = wanted === "pickup" && pickupDays !== null;
+  const payment = site.store?.cards ? wayToPay : "pix";
   const cep = wholeCep(form.cep);
   const bag = useBag(site);
   /** What was just ordered. It left the bag, and stays on the screen while the browser opens the order. */
@@ -149,6 +153,7 @@ export function CheckoutPage({ site }: { site: SiteCatalog }) {
     const content: OrderContent = {
       ...tidyForm(pickup ? withoutAddress(form) : form),
       items,
+      payment,
       delivery: pickup ? "pickup" : "carrier",
       shippingId: pickup ? "" : (option?.id ?? ""),
       expected: { itemsCents, shippingCents },
@@ -314,6 +319,24 @@ export function CheckoutPage({ site }: { site: SiteCatalog }) {
                 </fieldset>
               </>
             )}
+            {site.store?.cards && (
+              <fieldset disabled={!ready}>
+                <legend>Pagamento</legend>
+                <div className="shipping">
+                  <label className="shipping-option">
+                    <input type="radio" name="payment" checked={payment === "pix"} onChange={() => setWayToPay("pix")} />
+                    <span>Pix</span>
+                  </label>
+                  <label className="shipping-option">
+                    <input type="radio" name="payment" checked={payment === "card"} onChange={() => setWayToPay("card")} />
+                    <span>
+                      Cartão
+                      <small>em até {mostInstallments} vezes. Os dados do cartão são pedidos no próximo passo</small>
+                    </span>
+                  </label>
+                </div>
+              </fieldset>
+            )}
           </div>
 
           <section className="checkout-summary" aria-labelledby="summary">
@@ -340,7 +363,7 @@ export function CheckoutPage({ site }: { site: SiteCatalog }) {
               </p>
             )}
             <button type="submit" className="button" disabled={sending || !lines}>
-              {sending ? "Preparando o Pix…" : "Pagar com Pix"}
+              {sending ? "Preparando o pedido…" : payment === "card" ? "Pagar com cartão" : "Pagar com Pix"}
             </button>
             <p className="checkout-terms">
               Ao comprar, você concorda com os <a href="/termos">Termos</a>. Veja como cuidamos dos seus dados em{" "}

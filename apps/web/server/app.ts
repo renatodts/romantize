@@ -27,6 +27,9 @@ const panelPolicy = [
   "form-action 'self'",
 ].join("; ");
 
+/** Where Mercado Pago's card form comes from. It opens only on the page of an order. */
+const cardForm = "https://*.mercadopago.com https://*.mercadopago.com.br https://*.mercadolibre.com https://*.mlstatic.com";
+
 /** Serves the prerendered pages and files in `clientDir`, and renders anything else. */
 export function createSite(build: ServerBuild, clientDir: string, env: SiteEnv = {}) {
   const root = resolve(clientDir);
@@ -37,13 +40,15 @@ export function createSite(build: ServerBuild, clientDir: string, env: SiteEnv =
 
   site.use(async (c, next) => {
     await next();
+    const { pathname } = new URL(c.req.url);
     c.header("X-Version", env.VERSION ?? "dev");
     if (env.SITE_ENV === "test") {
       // Not a real visit, and not a page to find in a search. The policy blocks the Google tag.
       c.header("X-Robots-Tag", "noindex, nofollow");
-      c.header("Content-Security-Policy", "script-src 'self' 'unsafe-inline'");
+      const others = pathname.startsWith("/pedidos/") ? ` ${cardForm}` : "";
+      c.header("Content-Security-Policy", `script-src 'self' 'unsafe-inline'${others}`);
     }
-    const panel = isPanel(new URL(c.req.url).pathname);
+    const panel = isPanel(pathname);
     if (panel) {
       c.header("X-Robots-Tag", "noindex, nofollow");
       c.header("Content-Security-Policy", panelPolicy);

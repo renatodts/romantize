@@ -1,3 +1,4 @@
+import type { Cards } from "@romantize/core";
 import type { Database } from "../database.ts";
 import { type FindAddress, viaCep } from "./addresses.ts";
 import { melhorEnvio, type QuoteShipping, simulatedCarriers } from "./carriers.ts";
@@ -10,6 +11,10 @@ export interface Services {
   quoteShipping: QuoteShipping;
   /** The gateway to use now. It may still be finding out whether its credential is safe. */
   gateway: () => Promise<Gateway>;
+  /** Made and still answers for the payments of when there was no credential. */
+  simulation: Gateway;
+  /** How the browser asks for a card. Null offers none, and a null key is the simulated form. */
+  cards: Cards | null;
   /** Null records each email without sending it. */
   sendEmail: Mailer | null;
   /** Checks the notices of Mercado Pago. Without it none is accepted, and the payments are asked for. */
@@ -33,33 +38,44 @@ export function readStore(env: NodeJS.ProcessEnv, database: Database): Store | n
     console.warn("the store is off: SITE_URL is not an address");
     return null;
   }
-  const { MERCADO_PAGO_TOKEN, MERCADO_PAGO_WEBHOOK_SECRET, MELHOR_ENVIO_TOKEN, RESEND_KEY, EMAIL_FROM } = env;
+  const { MERCADO_PAGO_TOKEN, MERCADO_PAGO_PUBLIC_KEY, MERCADO_PAGO_WEBHOOK_SECRET, MELHOR_ENVIO_TOKEN, RESEND_KEY, EMAIL_FROM } = env;
   const missing = Object.entries({ MERCADO_PAGO_TOKEN, MELHOR_ENVIO_TOKEN, RESEND_KEY }).filter(([, key]) => !key);
   console.log(`the store is on, in test. Simulated: ${missing.map(([name]) => name).join(", ") || "nothing"}`);
+  const simulation = simulatedGateway(database);
   return {
     database,
     siteUrl: new URL(env.SITE_URL).origin,
     test: true,
     findAddress: viaCep(),
     quoteShipping: MELHOR_ENVIO_TOKEN ? melhorEnvio(MELHOR_ENVIO_TOKEN) : simulatedCarriers,
-    gateway: MERCADO_PAGO_TOKEN ? onlyTestAccount(MERCADO_PAGO_TOKEN) : async () => simulatedGateway,
+    simulation,
+    cards: cardsOf(MERCADO_PAGO_TOKEN, MERCADO_PAGO_PUBLIC_KEY),
+    gateway: MERCADO_PAGO_TOKEN ? onlyTestAccount(MERCADO_PAGO_TOKEN, simulation) : async () => simulation,
     sendEmail: RESEND_KEY ? resend(RESEND_KEY, EMAIL_FROM || "Romantize <onboarding@resend.dev>") : null,
     webhookSecret: MERCADO_PAGO_WEBHOOK_SECRET || null,
   };
+}
+
+/** The form and the credential must be of the same account, so one of them alone offers no card. */
+function cardsOf(token?: string, publicKey?: string): Cards | null {
+  if (!token) return { publicKey: null };
+  if (publicKey) return { publicKey };
+  console.warn("no card is offered: MERCADO_PAGO_PUBLIC_KEY is missing");
+  return null;
 }
 
 /**
  * Mercado Pago when its account says that it is a test one, and the simulation when it says that it is
  * not. An account that cannot be read is a gateway that does not answer: no payment is made or ended.
  */
-export function onlyTestAccount(token: string, base?: string) {
+export function onlyTestAccount(token: string, simulation: Gateway, base?: string) {
   let answer: Promise<Gateway> | undefined;
   return () => {
     answer ??= isTestAccount(token, base).then(
       (test) => {
         if (test) return mercadoPagoTest(token, base);
         console.error("MERCADO_PAGO_TOKEN is not of a test account, so it is not used and payments are simulated");
-        return simulatedGateway;
+        return simulation;
       },
       (error: Error) => {
         console.error("no payment works for now, because the account of MERCADO_PAGO_TOKEN could not be read");

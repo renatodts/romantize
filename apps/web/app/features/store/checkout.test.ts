@@ -55,9 +55,10 @@ test("the form is sent the same before and after its last field is left", () => 
 test("the same order keeps its key, and any change gives another", () => {
   let made = 0;
   const keys = createRequestKeys(() => `key-${++made}`);
-  const order = { ...emptyForm, items: [{ sizeId: "s", quantity: 1 }], delivery: "carrier" as const, shippingId: "1", expected: { itemsCents: 1, shippingCents: 2 } };
+  const order = { ...emptyForm, items: [{ sizeId: "s", quantity: 1 }], payment: "pix" as const, delivery: "carrier" as const, shippingId: "1", expected: { itemsCents: 1, shippingCents: 2 } };
   expect(keys.keyFor(order)).toBe("key-1");
   expect(keys.keyFor({ ...order })).toBe("key-1");
+  expect(keys.keyFor({ ...order, payment: "card" })).toBe("key-1");
   expect(keys.keyFor({ ...order, number: "12" })).toBe("key-2");
   keys.forget();
   expect(keys.keyFor({ ...order, number: "12" })).toBe("key-3");

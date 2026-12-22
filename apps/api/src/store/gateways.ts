@@ -1,4 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { type CardType, simulatedCards } from "@romantize/core";
+import type { Queries } from "../database.ts";
 import { callService, record, ServiceError } from "./outside.ts";
 
 export interface PixRequest {
@@ -15,16 +17,39 @@ export interface Pix {
   url: string | null;
 }
 
+export interface CardRequest {
+  /** The payment's id. It is what the charge is looked up by when its answer is lost. */
+  reference: string;
+  cents: number;
+  key: string;
+  /** Stands for the card, once, and only at the gateway that made it. */
+  token: string;
+  /** The brand, as the gateway names it. */
+  method: string;
+  type: CardType;
+  installments: number;
+}
+
 export interface GatewayPayment {
+  /** Empty when the gateway refused without saying it. */
+  id: string;
   /** `closed`: it can no longer be paid. */
   state: "open" | "paid" | "closed";
   reference: string;
   cents: number;
+  /** What the customer pays, with the interest of the installments. */
+  chargedCents: number;
+  /** Why a card was refused. */
+  problem: string;
 }
 
 export interface Gateway {
   name: string;
   createPix(request: PixRequest): Promise<Pix>;
+  /** Charges a card. A refusal is an answer; an error may mean that the charge was made. */
+  chargeCard(request: CardRequest): Promise<GatewayPayment>;
+  /** The id of the payment made with a reference since a time, or null when there is none to be seen. */
+  find(reference: string, since: Date): Promise<string | null>;
   read(id: string): Promise<GatewayPayment>;
   cancel(id: string): Promise<void>;
 }
@@ -37,6 +62,13 @@ export function needsNewKey(error: unknown) {
   if (!(error instanceof ServiceError)) return false;
   if (["idempotency_key_already_used", "idempotency_validation_failed"].includes(error.code)) return true;
   return error.status >= 400 && error.status < 500 && ![408, 409, 423, 429].includes(error.status);
+}
+
+/** Whether a charge that failed was surely not made. After anything else, it may have been. */
+export function wasRefused(error: unknown) {
+  if (!(error instanceof ServiceError)) return false;
+  if (error.code === "idempotency_validation_failed") return true;
+  return error.status >= 400 && error.status < 500 && ![408, 409, 423].includes(error.status);
 }
 
 const over = ["canceled", "cancelled", "failed", "expired", "refunded", "charged_back"];
@@ -78,22 +110,74 @@ export function mercadoPagoTest(token: string, base = "https://api.mercadopago.c
       }
       return { id, code: method.qr_code, url: typeof method.ticket_url === "string" ? method.ticket_url : null };
     },
-    async read(id) {
-      const answer = record(await call(`/v1/orders/${encodeURIComponent(id)}`));
-      const { status, status_detail: detail } = answer;
-      const paid = status === "processed" && detail === "accredited";
-      const closed = over.includes(String(status)) || (status === "processed" && detail === "partially_refunded");
-      return {
-        state: paid ? "paid" : closed ? "closed" : "open",
-        reference: String(answer.external_reference ?? ""),
-        cents: Math.round(Number(answer.total_amount) * 100),
+    async chargeCard({ reference, cents, key, token: card, method, type, installments }) {
+      const amount = (cents / 100).toFixed(2);
+      const body = {
+        type: "online",
+        processing_mode: "automatic",
+        external_reference: reference,
+        total_amount: amount,
+        payer: { email: "test_payer@example.com" },
+        transactions: { payments: [{ amount, payment_method: { id: method, type, token: card, installments } }] },
       };
+      try {
+        const answer = readPayment(record(await call("/v1/orders", "POST", body, key)));
+        if (!answer.id) throw new ServiceError("Mercado Pago", 200, "no_order");
+        return answer;
+      } catch (error) {
+        if (!(error instanceof ServiceError) || error.status !== 402) throw error;
+        // The card was refused. The payment may come along, and the reason is in one place or the other.
+        const { data, errors } = record(error.answer);
+        const refused = readPayment(record(data));
+        return { ...refused, state: "closed", problem: refused.problem || reasonOf(errors) };
+      }
+    },
+    async find(reference, since) {
+      // The clocks may differ, and an order can be looked for in 30 days at most.
+      const query = new URLSearchParams({
+        external_reference: reference,
+        begin_date: new Date(since.getTime() - 10 * 60_000).toISOString(),
+        end_date: new Date().toISOString(),
+      });
+      const { data } = record(await call(`/v1/orders?${query}`));
+      if (!Array.isArray(data)) throw new ServiceError("Mercado Pago", 200, "no_list");
+      const found = data.map(record).find((order) => order.external_reference === reference);
+      return typeof found?.id === "string" ? found.id : null;
+    },
+    async read(id) {
+      return readPayment(record(await call(`/v1/orders/${encodeURIComponent(id)}`)));
     },
     async cancel(id) {
       await call(`/v1/orders/${encodeURIComponent(id)}/cancel`, "POST", undefined, `cancel-${id}`);
     },
   };
 }
+
+function readPayment(order: Record<string, unknown>): GatewayPayment {
+  const { status, status_detail: detail } = order;
+  const paid = status === "processed" && detail === "accredited";
+  const closed = over.includes(String(status)) || (status === "processed" && detail === "partially_refunded");
+  const cents = Math.round(Number(order.total_amount) * 100);
+  const { status_detail: reason } = firstPayment(order);
+  return {
+    id: typeof order.id === "string" ? order.id : "",
+    state: paid ? "paid" : closed ? "closed" : "open",
+    reference: String(order.external_reference ?? ""),
+    cents,
+    chargedCents: Math.round(Number(order.total_paid_amount) * 100) || cents,
+    problem: closed ? shortCode(reason) : "",
+  };
+}
+
+/** `["PAY01: insufficient_amount"]` in `details` of an error. */
+function reasonOf(errors: unknown) {
+  const { details } = record(Array.isArray(errors) ? errors[0] : undefined);
+  const text = Array.isArray(details) ? details[0] : details;
+  return shortCode(typeof text === "string" ? text.split(":").at(-1)?.trim() : undefined);
+}
+
+/** Kept only when it is a code, and never a sentence. */
+const shortCode = (value: unknown) => (typeof value === "string" && /^\w{1,60}$/.test(value) ? value : "");
 
 function firstPayment(order: unknown) {
   const { payments } = record(record(order).transactions);
@@ -124,17 +208,45 @@ export function isSigned(secret: string, signature: string, requestId: string, d
   });
 }
 
-const simulatedWait = 12_000;
+const simulatedPixWait = 30_000;
+const simulatedReview = 60_000;
 
-/** A Pix that nobody can pay and that is paid by itself. Everything is in its id, so a restart changes nothing. */
-export const simulatedGateway: Gateway = {
-  name: "simulation",
-  async createPix({ reference, cents, key }) {
-    return { id: `${Date.now()}.${cents}.${reference}.${key}`, code: `PIX-DE-TESTE-ROMANTIZE-${key}`, url: null };
-  },
-  async read(id) {
-    const [at, cents, reference = ""] = id.split(".");
-    return { state: Date.now() - Number(at) < simulatedWait ? "open" : "paid", reference, cents: Number(cents) };
-  },
-  async cancel() {},
-};
+/** What an id says of a simulated payment: when it was made, for how much, of what, and how it goes. */
+function readSimulated(id: string): GatewayPayment {
+  const [at, amount, reference = "", kind = ""] = id.split(".");
+  const cents = Number(amount);
+  const wait = { "simulated-approved": 0, "simulated-review": simulatedReview }[kind] ?? simulatedPixWait;
+  const refused = kind === "simulated-refused";
+  const state = refused ? "closed" : Date.now() - Number(at) < wait ? "open" : "paid";
+  return { id, state, reference, cents, chargedCents: cents, problem: refused ? "insufficient_amount" : "" };
+}
+
+/**
+ * A Pix that nobody can pay and that is paid by itself, and cards whose outcome is chosen in the form. Only
+ * what is done to a payment afterwards is stored, so a restart changes nothing.
+ */
+export function simulatedGateway(database: Queries): Gateway {
+  const end = (id: string, state: "canceled" | "refunded") =>
+    database.query("INSERT INTO simulated_ends (gateway_id, state) VALUES ($1, $2) ON CONFLICT DO NOTHING", [id, state]);
+  return {
+    name: "simulation",
+    async createPix({ reference, cents, key }) {
+      return { id: `${Date.now()}.${cents}.${reference}.${key}`, code: `PIX-DE-TESTE-ROMANTIZE-${key}`, url: null };
+    },
+    async chargeCard({ reference, cents, token }) {
+      // The token of a real form, on a store whose account turned out not to be a test one, is approved.
+      const outcome = simulatedCards.find((card) => card === token) ?? "simulated-approved";
+      return readSimulated(`${Date.now()}.${cents}.${reference}.${outcome}`);
+    },
+    async find() {
+      return null;
+    },
+    async read(id) {
+      const { rows } = await database.query("SELECT state FROM simulated_ends WHERE gateway_id = $1", [id]);
+      return rows[0] ? { ...readSimulated(id), state: "closed" } : readSimulated(id);
+    },
+    async cancel(id) {
+      if ((await this.read(id)).state === "open") await end(id, "canceled");
+    },
+  };
+}

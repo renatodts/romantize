@@ -1,4 +1,4 @@
-import { formatPrice, type Order, readyIn, workingDays } from "@romantize/core";
+import { formatPrice, type Order, paidWith, readyIn, workingDays } from "@romantize/core";
 
 export interface Email {
   subject: string;
@@ -39,11 +39,13 @@ function write(order: Order, subject: string, blocks: Block[]): Email {
   };
 }
 
-function summary({ items, pickup, shipping, shippingCents, totalCents }: Order) {
+function summary(order: Order) {
+  const { items, pickup, shipping, shippingCents, totalCents } = order;
   return [
     ...items.map(({ name, size, quantity, priceCents }) => `${quantity} × ${name}, ${size}: ${formatPrice(priceCents * quantity)}`),
     pickup ? `${shipping.name}: grátis` : `Entrega, ${shipping.name}: ${formatPrice(shippingCents)}`,
     `Total: ${formatPrice(totalCents)}`,
+    ...(order.status === "paid" ? [`Pago com ${paidWith(order)}`] : []),
   ].join("\n");
 }
 

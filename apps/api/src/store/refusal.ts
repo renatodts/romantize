@@ -10,6 +10,8 @@ export type StoreProblem =
   | "request_reused"
   | "not_found"
   | "not_awaiting"
+  | "card_checking"
+  | "too_many_cards"
   | "unavailable";
 
 /** Why something was not done. Inside a transaction, it also undoes it. */

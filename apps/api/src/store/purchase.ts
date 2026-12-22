@@ -12,7 +12,7 @@ import { readSettings } from "../admin/settings.ts";
 import type { Queries } from "../database.ts";
 import { readCustomer } from "./customer.ts";
 import { pixMinutes } from "./gateways.ts";
-import { startPix } from "./orders.ts";
+import { startPix } from "./payments.ts";
 import { Refusal, unavailable } from "./refusal.ts";
 import { type Item, isUuid, readItem, storeIsReady } from "./sale.ts";
 import type { Store } from "./store.ts";
@@ -78,7 +78,7 @@ async function pickupOption(queries: Queries): Promise<ShippingOption> {
   return { id: "pickup", name: "Retirada em Florianópolis", priceCents: 0, days: Number(shipping.preparationDays) };
 }
 
-/** Makes the order and holds its units. Then asks for the Pix, which can also be asked for later. */
+/** Makes the order and holds its units. Then asks for the Pix, which can also be asked for later, as a card can. */
 export async function createOrder(store: Store, body: Record<string, unknown>): Promise<OrderAccess> {
   const fields = new Fields();
   const pickup = body.delivery === "pickup";
@@ -91,8 +91,11 @@ export async function createOrder(store: Store, body: Record<string, unknown>): 
   if (!wanted) fields.refuse("items", "invalid");
   if (!isUuid(requestKey)) fields.refuse("requestKey", "invalid");
   if (typeof shippingId !== "string" || !shippingId) fields.refuse("shippingId", "required");
+  const { payment } = body;
+  if (payment !== "pix" && !(payment === "card" && store.cards)) fields.refuse("payment", "invalid");
   if (!fields.valid || !wanted) throw new Refusal("invalid", fields.problems);
 
+  // Not the way to pay: that can change after the order is made.
   const hash = createHash("sha256").update(JSON.stringify([customer, wanted, shippingId])).digest("hex");
   const before = await findRequest(store.database, requestKey, hash);
   if (before) return before;
@@ -160,7 +163,7 @@ export async function createOrder(store: Store, body: Record<string, unknown>): 
     return { access: { number, key }, id };
   });
 
-  if (made.id) {
+  if (made.id && payment === "pix") {
     // The order exists either way, and its page offers to try again.
     await startPix(store, made.id).catch((error: unknown) => {
       if (!(error instanceof Refusal)) console.error("pix not started", error instanceof Error ? error.name : "");

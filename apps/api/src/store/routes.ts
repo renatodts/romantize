@@ -3,12 +3,14 @@ import { bodyLimit } from "hono/body-limit";
 import { parseCep } from "../admin/fields.ts";
 import { failure } from "../failure.ts";
 import { jsonBody } from "../staff/routes.ts";
+import { chargeCard } from "./cards.ts";
 import { isSigned } from "./gateways.ts";
 import { limited } from "./limits.ts";
-import { receiveNotice, restartPix, showOrder } from "./orders.ts";
+import { restartPix, showOrder } from "./payments.ts";
 import { createOrder, quote } from "./purchase.ts";
 import { Refusal, type StoreProblem, unavailable } from "./refusal.ts";
 import type { Store } from "./store.ts";
+import { receiveNotice } from "./tending.ts";
 
 const statuses: Record<StoreProblem, 404 | 409 | 422 | 503> = {
   not_for_sale: 409,
@@ -19,6 +21,8 @@ const statuses: Record<StoreProblem, 404 | 409 | 422 | 503> = {
   request_reused: 409,
   not_found: 404,
   not_awaiting: 409,
+  card_checking: 409,
+  too_many_cards: 409,
   unavailable: 503,
 };
 
@@ -41,7 +45,7 @@ export function storeRoutes(store: Store | null) {
     });
   }
   const lookups = limited({ windowMs: minute, each: 30, all: 300 });
-  const newOrders = limited({ windowMs: 60 * minute, each: 10, all: 100 });
+  const newOrders = limited({ windowMs: 60 * minute, each: 10, all: 100, forgives: true });
   const readings = limited({ windowMs: minute, each: 60, all: 1200 });
 
   routes.get("/cep/:cep", lookups, async (c) => {
@@ -67,6 +71,13 @@ export function storeRoutes(store: Store | null) {
   routes.post("/orders/:number/payment", lookups, (c) =>
     answer(c, () => restartPix(store, c.req.param("number"), c.req.header("x-order-key") ?? "")),
   );
+
+  // Someone with a list of stolen cards finds out little here.
+  const charges = limited({ windowMs: 60 * minute, each: 10, all: 100 });
+  routes.post("/orders/:number/card", charges, async (c) => {
+    const body = await jsonBody(c);
+    return answer(c, () => chargeCard(store, c.req.param("number"), c.req.header("x-order-key") ?? "", body));
+  });
 
   routes.post("/webhooks/mercado-pago", async (c) => {
     const id = c.req.query("data.id") ?? "";

@@ -80,7 +80,8 @@ export type OrderContent = Omit<OrderForm, "requestKey">;
 export function createRequestKeys(newKey: () => string) {
   let last = { content: "", key: "" };
   return {
-    keyFor(order: OrderContent) {
+    keyFor({ payment, ...order }: OrderContent) {
+      // The way to pay can change after the order is made, so it does not make another one.
       const content = JSON.stringify(order);
       if (content !== last.content) last = { content, key: newKey() };
       return last.key;
