@@ -84,7 +84,7 @@ export function ConfirmPage() {
         setView({ state: "done", account: confirmed });
       } catch (error) {
         if (!(error instanceof ApiError) || error.code !== "link_expired") throw error;
-        setView({ state: account.confirmed ? "done" : "expired", account });
+        setView({ state: "expired", account });
       }
     } catch (error) {
       setView({ state: "failed", text: problemText(error instanceof ApiError ? error.code : "") });
@@ -125,9 +125,10 @@ export function ConfirmPage() {
       {view.state === "expired" && (
         <>
           <p role="alert">
-            Este link não vale mais, ou é de outra conta. A conta aberta agora é {view.account.email}.
+            Este link não vale mais, ou é de outra conta. A conta aberta agora é {view.account.email}
+            {view.account.confirmed && ", com o email já confirmado"}.
           </p>
-          <AskAnother account={view.account} />
+          {!view.account.confirmed && <AskAnother account={view.account} />}
           <button type="button" className="text-link" onClick={change}>
             Entrar com outra conta
           </button>

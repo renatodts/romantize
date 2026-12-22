@@ -1,6 +1,7 @@
 import type { Account } from "@romantize/core";
 import { beforeEach, describe, expect, test } from "vitest";
 import { Browser } from "../staff/staff.testing.ts";
+import { createOrder } from "../store/purchase.ts";
 import { refusal } from "../store/store.testing.ts";
 import { createTestAccounts } from "./account.testing.ts";
 
@@ -112,6 +113,14 @@ describe("a purchase that is to be remembered", () => {
   test("saves no address for a pickup", async () => {
     await buy({ delivery: "pickup", shippingId: "", expected: { itemsCents: 6500, shippingCents: 0 } });
     expect(await read()).toMatchObject({ addresses: [], cpf: expect.stringMatching(/\d/) });
+  });
+
+  test("is made when the account is erased at the same moment", async () => {
+    const erased = { id: "erased", name: "Ana", email: shop.form().email, confirmed: true };
+    await createOrder(shop.store, shop.form({ account: true, remember: true }), erased);
+    const { rows } = await shop.database.query("SELECT customer_id FROM orders");
+    expect(rows).toEqual([{ customer_id: null }]);
+    expect(await shop.count("customer_addresses")).toBe(0);
   });
 
   test("saves nothing when unmarked, or without the account", async () => {

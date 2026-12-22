@@ -204,6 +204,14 @@ test("confirms the email by its link, also from a browser that is signed out", a
   await expect(title(page)).toHaveText("Email confirmado");
   await page.reload();
   await expect(title(page)).toHaveText("Email confirmado");
+  // Another link does not become good because this account is confirmed.
+  const url = page.url();
+  await page.goto("about:blank");
+  await page.goto("/conta/confirmar#de-outra-conta");
+  await expect(page.getByRole("alert")).toContainText("Este link não vale mais, ou é de outra conta.");
+  await expect(page.getByRole("button", { name: "Entrar com outra conta" })).toBeVisible();
+  await page.goto("about:blank");
+  await page.goto(url);
   await page.getByRole("link", { name: "Ver os seus pedidos" }).click();
   await expect(page.getByRole("region", { name: "Pedidos" }).getByRole("link")).toHaveCount(1);
   await expect(notice).toHaveCount(0);
@@ -335,6 +343,36 @@ test("the purchase saves its address in the account, and leaves it out without t
   await saved(page).getByRole("button", { name: "Sim, remover" }).click();
   await expect(page.getByRole("status")).toBeFocused();
   await expect(saved(page)).toHaveCount(0);
+});
+
+test("another account that came in meanwhile brings its own address", async ({ page }) => {
+  const add = (number: string) =>
+    page.evaluate(async (number) => {
+      const address = { cep: "01310-100", street: "Avenida Paulista", number, district: "Bela Vista", city: "São Paulo", state: "SP" };
+      const headers = { "content-type": "application/json" };
+      await fetch("/api/account/addresses", { method: "POST", headers, body: JSON.stringify(address) });
+    }, number);
+  await join(page, "segunda@example.com");
+  await add("222");
+  const second = await page.context().cookies();
+  await page.context().clearCookies();
+  await join(page, "primeira@example.com");
+  await add("111");
+  await openCheckout(page);
+  await expect(page.getByRole("radio", { name: /Avenida Paulista, 111/ })).toBeChecked();
+  await field(page, "WhatsApp").fill("48936182576");
+  await field(page, "CPF").fill("52998224725");
+  const shipping = page.getByRole("group", { name: "Entrega", exact: true }).getByRole("radio");
+  await shipping.first().check();
+  await page.context().clearCookies();
+  await page.context().addCookies(second);
+  await page.getByRole("button", { name: "Pagar com Pix" }).click();
+  await expect(page.getByRole("alert")).toContainText("A conta que estava aberta mudou.");
+  await expect(field(page, "Email")).toHaveValue("segunda@example.com");
+  await expect(page.getByRole("radio", { name: /Avenida Paulista, 222/ })).toBeChecked();
+  await expect(page.getByRole("radio", { name: /Avenida Paulista, 111/ })).toHaveCount(0);
+  await shipping.first().check();
+  await pay(page);
 });
 
 test("changes the password, and then erases the account", async ({ page }) => {

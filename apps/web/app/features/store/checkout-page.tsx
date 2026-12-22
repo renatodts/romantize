@@ -29,6 +29,7 @@ import { type BagLine, buyable, candles, removeFromBag, totalOf, unitsOf } from 
 import { LineNote } from "./bag-contents";
 import {
   createRequestKeys,
+  emptyAddress,
   emptyForm,
   type OrderContent,
   orderProblem,
@@ -91,7 +92,9 @@ export function CheckoutPage({ site }: { site: SiteCatalog }) {
   }
   function leaveAccount(account: Account) {
     setKept(null);
-    setForm((current) => withoutAccount(current, account));
+    // Another account may come in before the page is drawn again, and it reads this.
+    latestForm.current = { ...withoutAccount(latestForm.current, account), ...(saved ? emptyAddress : {}) };
+    setForm(latestForm.current);
     if (saved) chooseAddress(null);
   }
   const readPerson = async () => {

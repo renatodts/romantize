@@ -25,9 +25,13 @@ export async function listAddresses(queries: Queries, customer: string): Promise
   return rows.map((row) => ({ ...row, cep: formatCep(row.cep) }));
 }
 
-/** One change at a time in each account. An order being made holds a share of the same row, and does not wait. */
+/**
+ * One change at a time in each account. An order being made holds a share of the same row, and does not wait.
+ * False when the account was erased meanwhile.
+ */
 async function holdCustomer(queries: Queries, customer: string) {
-  await queries.query(`SELECT 1 FROM customers WHERE "id" = $1 FOR NO KEY UPDATE`, [customer]);
+  const { rows } = await queries.query(`SELECT 1 FROM customers WHERE "id" = $1 FOR NO KEY UPDATE`, [customer]);
+  return rows.length > 0;
 }
 
 function read(body: Record<string, unknown>) {
@@ -40,7 +44,7 @@ function read(body: Record<string, unknown>) {
 export async function addAddress(database: Database, customer: string, body: Record<string, unknown>) {
   const address = read(body);
   await database.transaction(async (queries) => {
-    await holdCustomer(queries, customer);
+    if (!(await holdCustomer(queries, customer))) throw new AccountRefusal("signed_out");
     const id = await insertAddress(queries, customer, address);
     if (!id) throw new AccountRefusal("too_many_addresses");
     if (body.main === true) await setMain(queries, customer, id);
@@ -100,7 +104,7 @@ export async function removeAddress(database: Database, customer: string, id: st
  * inside the order's transaction, and never stops the order.
  */
 export async function rememberPurchase(queries: Queries, customer: string, form: CustomerForm, pickup: boolean) {
-  await holdCustomer(queries, customer);
+  if (!(await holdCustomer(queries, customer))) return;
   await queries.query(
     `UPDATE customers SET whatsapp = CASE WHEN whatsapp = '' THEN $2 ELSE whatsapp END,
        cpf = CASE WHEN cpf = '' THEN $3 ELSE cpf END WHERE "id" = $1`,
