@@ -1,4 +1,5 @@
 verified_sha: fe2bb20d551b28d5c7bcb36d176f4ab26dcaa82e
+fix_pass_sha: d156686b4ca8b844cad26e4aa40e2cdd8d650f4b
 
 # Review: crm-messages-contract
 
