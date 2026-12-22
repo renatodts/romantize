@@ -1,0 +1,220 @@
+/* Help and policy pages: text in one narrow column, and thin lines between the parts. */
+
+.help,
+.policy {
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: 2.5rem var(--edge) 5rem;
+}
+
+.help-head {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.help-head h1,
+.policy h1 {
+  font-size: clamp(1.5rem, 1.1rem + 1.6vw, 2.25rem);
+  font-weight: 300;
+  line-height: 1.25;
+  text-transform: uppercase;
+}
+
+.help-head p {
+  max-width: 34rem;
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+.help h2,
+.policy h2,
+.cares h2,
+.steps h2 {
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.help-pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.75rem;
+  margin-top: 1rem;
+  text-transform: uppercase;
+}
+
+.help-pages a {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+
+.help section {
+  margin-top: 2.5rem;
+}
+
+.help section > h2 {
+  margin-bottom: 0.5rem;
+}
+
+.help details {
+  border-top: 1px solid var(--line);
+}
+
+.help details:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+.help summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 3.25rem;
+  padding: 0.5rem 0;
+  font-size: 1rem;
+  list-style: none;
+  cursor: pointer;
+}
+
+.help summary::-webkit-details-marker {
+  display: none;
+}
+
+.help summary::after {
+  content: "+";
+  flex: none;
+  font-size: 1.5rem;
+  font-weight: 300;
+  line-height: 1;
+}
+
+.help details[open] summary::after {
+  content: "–";
+}
+
+.help details p {
+  max-width: 38rem;
+  padding-bottom: 1.25rem;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}
+
+/* A link inside a sentence: as tall as a finger needs, without pushing the lines apart. */
+.help details a,
+.policy p a:not(.text-link) {
+  display: inline-block;
+  margin-block: -0.75rem;
+  padding-block: 0.75rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.help-contact {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+}
+
+.policy {
+  max-width: 42rem;
+  font-size: 0.9375rem;
+  line-height: 1.65;
+}
+
+.policy h2 {
+  margin: 2.25rem 0 0.5rem;
+}
+
+.policy p + p {
+  margin-top: 0.75rem;
+}
+
+.draft {
+  display: inline-block;
+  margin: 1rem 0;
+  padding: 0.375rem 0.75rem;
+  background: var(--straw);
+  font-size: 0.8125rem;
+}
+
+.cookie-choice {
+  margin: 1rem 0;
+  border: 1px solid var(--line);
+  padding: 1rem;
+}
+
+.cookie-choice p {
+  margin-bottom: 0.75rem;
+}
+
+.lighting {
+  padding: 2.5rem 0 5rem;
+}
+
+.lighting .help-head {
+  padding: 0 var(--edge) 2rem;
+}
+
+.steps {
+  display: grid;
+  gap: 2.5rem 0.25rem;
+}
+
+.steps img {
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+}
+
+.steps h2 {
+  margin: 1rem var(--edge) 0.5rem;
+}
+
+.steps p {
+  max-width: 30rem;
+  margin: 0 var(--edge);
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}
+
+.cares {
+  max-width: 46rem;
+  margin: 3.5rem auto 0;
+  padding: 0 var(--edge);
+}
+
+.cares ul {
+  margin: 0.75rem 0 1rem;
+}
+
+.cares li {
+  border-top: 1px solid var(--line);
+  padding: 0.875rem 0;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.cares li:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+@media (min-width: 48em) {
+  .steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 64em) {
+  .steps {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    padding: 0 var(--edge);
+  }
+
+  .steps h2,
+  .steps p {
+    margin-inline: 0.125rem 1rem;
+  }
+}

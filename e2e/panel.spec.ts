@@ -161,9 +161,11 @@ test("a new product goes to the site when it is complete and published", async (
   await page.getByLabel("Escolher foto").setInputFiles("apps/web/public/assets/clara-100.jpg");
   await expect(page.getByRole("img", { name: "Vela Pão de Mel." })).toBeVisible();
   await save();
-  await expect(page.getByText("Salvo. O site já mostra a mudança.")).toBeVisible();
-  const html = await (await page.request.get("/")).text();
-  expect(html).toContain("Pão de Mel");
+  // The message of an earlier save may still be there, so the site itself says when this one is done.
+  await expect(page.getByText("Salvo. O site já mostra a mudança.").first()).toBeVisible();
+  const home = async () => (await page.request.get("/")).text();
+  await expect.poll(home).toContain("Pão de Mel");
+  const html = await home();
   expect(html).toContain("Quatro fragrâncias para desacelerar");
 });
 

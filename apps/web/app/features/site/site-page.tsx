@@ -3,6 +3,7 @@ import { SkipLink } from "../../components/skip-link";
 import { generalQuestion } from "../../components/whatsapp";
 import { WhatsappButton, WhatsappNumber } from "../../components/whatsapp-button";
 import type { SiteCatalog } from "./catalog-reader";
+import { CookieNotice } from "./cookie-notice";
 import { SiteFooter } from "./site-footer";
 import { SiteHeader } from "./site-header";
 
@@ -29,6 +30,7 @@ export function SitePage({ site, overPhoto = false, question = generalQuestion, 
       <WhatsappButton className={hasOrder ? "whatsapp-corner has-order" : "whatsapp-corner"} message={question}>
         WhatsApp
       </WhatsappButton>
+      <CookieNotice />
     </WhatsappNumber>
   );
 }

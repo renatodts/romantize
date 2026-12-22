@@ -1,0 +1,72 @@
+/* Our story: a photo and its text side by side, and the sides alternate. */
+
+.story {
+  display: grid;
+}
+
+.story img {
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+}
+
+.story-text {
+  display: grid;
+  align-content: center;
+  gap: 1rem;
+  padding: 2rem var(--edge) 3.5rem;
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+.story-text h1,
+.story-text h2,
+.moments h2 {
+  font-size: clamp(1.5rem, 1.1rem + 1.6vw, 2.25rem);
+  font-weight: 300;
+  line-height: 1.25;
+  text-transform: uppercase;
+}
+
+.story-text p {
+  max-width: 28rem;
+}
+
+.story-lead {
+  font-size: 1.25rem;
+  font-weight: 500;
+}
+
+.moments {
+  display: grid;
+  justify-items: center;
+  gap: 1.75rem;
+  padding: 4rem var(--edge) 5rem;
+  text-align: center;
+}
+
+.moments ul {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem 2.5rem;
+  font-size: 1rem;
+}
+
+@media (min-width: 48em) {
+  .story {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .story:nth-of-type(even) img {
+    order: 1;
+  }
+
+  .story img {
+    max-height: 56rem;
+  }
+
+  .story-text {
+    padding: 3rem clamp(2rem, 8vw, 8rem);
+  }
+}

@@ -88,6 +88,16 @@ html {
   text-size-adjust: 100%;
 }
 
+/* What a link or the keyboard reaches stops between the header and the cookie notice. Over a photo
+   the header is clear, and the photo goes to the top of the screen. */
+html {
+  scroll-padding-bottom: var(--notice, 0px);
+}
+
+html:has(.below-header) {
+  scroll-padding-top: calc(var(--header) + 0.5rem);
+}
+
 html:has(dialog[open]) {
   overflow: hidden;
 }
@@ -284,13 +294,39 @@ main:focus {
   filter: brightness(0) invert(1);
 }
 
-.header-link {
+.search-link,
+.header-links a {
   display: flex;
   align-items: center;
   min-height: 2.75rem;
+  text-transform: uppercase;
+}
+
+.search-link {
+  position: absolute;
+  left: 44%;
+}
+
+.search-link span {
+  width: 11.875rem;
+  border-bottom: 1px solid;
+  padding-bottom: 3px;
+}
+
+.search-link svg {
+  display: none;
+  width: 1.375rem;
+  height: 1.375rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.2;
+}
+
+.header-links {
+  display: flex;
+  gap: 1.375rem;
   margin-left: auto;
   font-size: 0.8125rem;
-  text-transform: uppercase;
 }
 
 /* Side panels */
@@ -384,6 +420,7 @@ main:focus {
 }
 
 .menu-links,
+.menu-more,
 .menu-contact {
   display: grid;
   text-transform: uppercase;
@@ -396,10 +433,15 @@ main:focus {
 }
 
 .menu-links a,
+.menu-more a,
 .menu-contact a {
   display: flex;
   align-items: center;
   min-height: 2.75rem;
+}
+
+.menu-more {
+  font-size: 0.875rem;
 }
 
 .menu-contact {
@@ -447,8 +489,9 @@ main:focus {
 @media (hover: hover) {
   .card a:hover h2,
   .card a:hover h3,
-  .header-link:hover,
+  .header-links a:hover,
   .menu-links a:hover,
+  .menu-more a:hover,
   .menu-contact a:hover,
   .site-footer a:hover {
     text-decoration: underline;
@@ -486,7 +529,7 @@ main:focus {
 
 .site-footer {
   background: var(--paper);
-  padding: 3.5rem var(--edge) 6rem;
+  padding: 3.5rem var(--edge) calc(6rem + var(--notice, 0px));
 }
 
 .footer-main {
@@ -536,7 +579,7 @@ main:focus {
 .whatsapp-corner {
   position: fixed;
   right: max(var(--edge), env(safe-area-inset-right));
-  bottom: max(var(--edge), env(safe-area-inset-bottom));
+  bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + var(--notice, 0px));
   z-index: 5;
   display: flex;
   align-items: center;
@@ -549,20 +592,78 @@ main:focus {
   text-transform: uppercase;
 }
 
+/* Cookies */
+
+.cookie-notice {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 9;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 2rem;
+  border-top: 1px solid var(--line);
+  padding: 0.625rem var(--edge) max(0.625rem, env(safe-area-inset-bottom));
+  background: var(--white);
+}
+
+/* As tall as a finger needs, without pushing the lines apart. */
+.cookie-notice a {
+  display: inline-block;
+  margin-block: -0.875rem;
+  padding-block: 0.875rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.cookie-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  max-width: 22rem;
+}
+
 @media (max-width: 47.99em) {
   :root {
     --edge: 1rem;
     --header: 3.5rem;
   }
 
-  .header-link {
+  .header-links,
+  .search-link span {
     display: none;
+  }
+
+  .search-link {
+    position: static;
+    justify-content: center;
+    width: 2.75rem;
+    margin: 0 -0.625rem 0 auto;
+  }
+
+  .search-link svg {
+    display: block;
+  }
+
+  /* One row, so that the order button of a candle still shows above it. */
+  .cookie-notice {
+    flex-wrap: nowrap;
+    gap: 0.75rem;
+    font-size: 0.8125rem;
+  }
+
+  .cookie-notice .button {
+    padding-inline: 0.625rem;
+    font-size: 0.75rem;
   }
 }
 
 @media (min-width: 48em) {
   .footer-main {
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
   }
 
   .whatsapp-corner {

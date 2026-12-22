@@ -1,0 +1,88 @@
+/* Search: one line to type on, and the same cards as the lists (listing.css). */
+
+.search {
+  padding: 2.5rem 0 5rem;
+}
+
+.search-form {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  max-width: 46rem;
+  margin: 0 auto 2rem;
+  padding: 0 var(--edge);
+}
+
+.search-form input {
+  flex: 1;
+  min-width: 0;
+  height: 3rem;
+  border: 0;
+  border-bottom: 1px solid var(--brown);
+  border-radius: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 1.125rem;
+  letter-spacing: inherit;
+  appearance: none;
+}
+
+.search-form input::placeholder {
+  color: var(--soft);
+  opacity: 1;
+}
+
+.search-form button {
+  min-height: 2.75rem;
+  font-size: 0.8125rem;
+  text-transform: uppercase;
+}
+
+.search-count {
+  padding: 0 var(--edge) 1.25rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.search .notice {
+  padding: 2rem var(--edge) 3rem;
+}
+
+.search .notice h2 {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.scents {
+  padding: 0 var(--edge);
+  text-align: center;
+}
+
+.scents h2 {
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.scents ul {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 0.75rem;
+  margin-top: 0.5rem;
+}
+
+.scents a {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+@media (min-width: 48em) {
+  .search .cards {
+    padding: 0 2rem;
+  }
+}

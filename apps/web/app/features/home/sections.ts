@@ -41,6 +41,6 @@ export function homeSections(site: Pick<SiteCatalog, "products" | "collections" 
   return [
     ...collections,
     { ...fixed("velas"), link: { href: "/velas", label: "Ver todas" } },
-    fixed("historia"),
+    { ...fixed("historia"), link: { href: "/nossa-historia", label: "Conhecer" } },
   ];
 }

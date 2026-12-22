@@ -6,12 +6,14 @@ import { isPanel } from "../server/panel-path";
 export function Layout({ children }: { children: ReactNode }) {
   // The team panel is not a visit, and no outside script may run beside it.
   const panel = isPanel(useLocation().pathname);
+  // The readings behind the QR codes stay as they were printed for: they show no question.
+  const isReading = useMatches().some(({ id }) => id.startsWith("routes/natal-2026-"));
   return (
     <html lang="pt-BR">
       <head>
         <meta charSet="UTF-8" />
         <Meta />
-        {!panel && <GoogleTag />}
+        {!panel && <GoogleTag asksFirst={!isReading} />}
         <Links />
       </head>
       <body id={useBodyId()}>

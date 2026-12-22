@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./test";
 
+const pages = ["/nossa-historia", "/como-acender", "/ajuda", "/envio-e-trocas", "/privacidade", "/termos", "/busca", "/busca?q=lavanda"];
 const phone = { width: 390, height: 812 };
 const names = (page: Page) => page.getByRole("main").getByRole("listitem").getByRole("heading");
 const message = async (link: Locator) => new URL((await link.getAttribute("href")) ?? "").searchParams.get("text");
@@ -150,7 +151,7 @@ test("a filter that finds nothing offers to clear", async ({ page }) => {
   await expect(names(page)).toHaveText(["Grande Alegria", "Tesouros", "Belém"]);
 });
 
-for (const path of ["/", "/velas", "/colecoes/pequenos-rituais", "/velas/grande-alegria", "/nada"]) {
+for (const path of ["/", "/velas", "/colecoes/pequenos-rituais", "/velas/grande-alegria", "/nada", ...pages]) {
   test(`${path} fits from 320 to 1920 px, and a finger reaches every control`, async ({ page }) => {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
