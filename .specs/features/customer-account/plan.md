@@ -3,7 +3,7 @@
 **Approved**: 2026-12-22 - user: "Quero que você assuma esse projeto como a minha software factory. Só me chame quando precisar resolver questões que você não pode ser proativo por motivos importantes." (standing mandate of 2026-12-21, given before this plan was written; he has not read this plan. He approved the stage in the architecture document. It does not cover the live site, the domain, credentials or spending)
 **Settled mid-build:** none
 **Review:** sent at 713c775
-**Fix pass:** done - a confirmation link that does not work says so in a confirmed account too; an order is made even when its account is erased at that moment; another account that comes in at the time of paying brings its main address
+**Fix pass:** done - a confirmation link that does not work says so in a confirmed account too; an order is made even when its account is erased at that moment; another account that comes in at the time of paying brings its main address; the focus always reaches what went wrong in a form of the account
 **Break the plan:** round 1 - critical: 1, high: 5 - a shared computer: the checkout fixes the email of the account it names, offers to buy without it, and only an order with that email joins it (8, 21); sign-up refuses the emails the login refuses (1); account emails have daily limits, by address and in total, counted where erasing an account does not reset them, and leave after those of orders (11); the pages and the email warn that a new password erases what an unconfirmed account saved, and its orders come back by the email (16); `account` and `remember` are not part of what makes a request the same (9); the renewed cookie reaches the browser (3)
 
 ## Problem

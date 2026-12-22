@@ -116,7 +116,7 @@ describe("a purchase that is to be remembered", () => {
   });
 
   test("is made when the account is erased at the same moment", async () => {
-    const erased = { id: "erased", name: "Ana", email: shop.form().email, confirmed: true };
+    const erased = { id: "erased", name: "Ana", email: shop.form().email.toLowerCase(), confirmed: true };
     await createOrder(shop.store, shop.form({ account: true, remember: true }), erased);
     const { rows } = await shop.database.query("SELECT customer_id FROM orders");
     expect(rows).toEqual([{ customer_id: null }]);

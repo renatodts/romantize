@@ -28,6 +28,11 @@ export function useForm() {
   const [sending, setSending] = useState(false);
   const [code, setCode] = useState<string>();
   const [problems, setProblems] = useState<Record<string, FieldProblem>>({});
+  const [refusals, setRefusals] = useState(0);
+  // The first field to correct, or else what went wrong. Both exist only after the page is drawn again.
+  useEffect(() => {
+    if (refusals) element.current?.querySelector<HTMLElement>('[aria-invalid="true"], [role="alert"]')?.focus();
+  }, [refusals]);
   // What is typed before the page is ready would be lost, so the fields open only then.
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
@@ -44,10 +49,7 @@ export function useForm() {
       if (refused.code === "signed_out") window.location.replace("/conta/entrar");
       setCode(refused.code);
       setProblems(refused.fields);
-      // The first field to correct, or else what went wrong. Both exist only after the page is drawn again.
-      requestAnimationFrame(() =>
-        element.current?.querySelector<HTMLElement>('[aria-invalid="true"], [role="alert"]')?.focus(),
-      );
+      setRefusals((count) => count + 1);
       return undefined;
     } finally {
       setSending(false);
