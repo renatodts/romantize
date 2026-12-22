@@ -1,0 +1,112 @@
+import { type BoardCard, formatPrice } from "@romantize/core";
+import {
+  Calendar,
+  Check,
+  CircleSlash,
+  Clock,
+  CreditCard,
+  Mail,
+  Phone,
+  Store,
+  Tag,
+  TriangleAlert,
+  Truck,
+  UserPen,
+} from "lucide-react";
+import type { ReactNode } from "react";
+import { Link, useLocation } from "react-router";
+import { cardName, contactText, isRed, type LineIcon, statusOf } from "./card-words";
+import { saleTotal } from "./sale-words";
+import { cn } from "./ui/cn";
+
+const icons: Record<LineIcon, typeof Clock> = {
+  clock: Clock,
+  user: UserPen,
+  calendar: Calendar,
+  store: Store,
+  tag: Tag,
+  truck: Truck,
+  check: Check,
+  alert: TriangleAlert,
+  off: CircleSlash,
+  card: CreditCard,
+};
+
+/** The address of the dialog of a purchase. */
+export const pathOf = (card: BoardCard) =>
+  card.kind === "sale" ? `/admin/pedidos/venda/${card.id}` : `/admin/pedidos/${card.number}`;
+
+export const isFromCrm = (card: BoardCard) => card.kind === "sale" || card.sale !== null;
+
+export function StatusLine({ card, now }: { card: BoardCard; now: Date }) {
+  const { icon, text, bad } = statusOf(card, now);
+  const Icon = icons[icon];
+  return (
+    <p className={cn("flex items-start gap-1.5 lg:text-[13.5px]", bad && "font-semibold text-destructive")}>
+      <Icon className="mt-[3px] size-[15px] lg:mt-0.5 shrink-0" aria-hidden="true" />
+      <span className="min-w-0 break-words">{text}</span>
+    </p>
+  );
+}
+
+/** The whole card opens the purchase, and its buttons stay over that. */
+export function CardLink({ card, className }: { card: BoardCard; className?: string }) {
+  const { search } = useLocation();
+  return (
+    <Link
+      to={{ pathname: pathOf(card), search }}
+      state={{ fromBoard: true }}
+      preventScrollReset
+      className={cn("min-w-0 truncate outline-none after:absolute after:inset-0 after:rounded-[inherit] focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50", className)}
+    >
+      {cardName(card)}
+    </Link>
+  );
+}
+
+export function Contact({ card }: { card: BoardCard }) {
+  const text = contactText(card);
+  if (!text) return null;
+  const Icon = card.whatsapp ? Phone : Mail;
+  return (
+    <p className="flex min-w-0 items-center gap-1.5 lg:text-[13.5px]">
+      <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+      <span className="truncate">{text}</span>
+    </p>
+  );
+}
+
+const mostItems = 3;
+
+export function PurchaseCard({ card, now, children }: { card: BoardCard; now: Date; children?: ReactNode }) {
+  const items = card.items.slice(0, mostItems);
+  const others = card.items.length - items.length;
+  return (
+    <article
+      className={cn(
+        "relative grid grid-cols-[minmax(0,1fr)] gap-[5px] rounded-[10px] border bg-card p-3.5 text-[15px] shadow-xs lg:p-2.5 lg:text-sm lg:leading-[1.4]",
+        isRed(card) && "border-l-4 border-l-destructive",
+      )}
+    >
+      <h3 className="flex items-baseline gap-1.5 text-base font-semibold lg:text-[15px]">
+        <CardLink card={card} />
+        <span className="ml-auto shrink-0 text-[13px] font-medium text-muted-foreground">{card.kind === "sale" ? "Venda" : card.number}</span>
+      </h3>
+      <Contact card={card} />
+      <div className="text-muted-foreground">
+        {items.map(({ name, size, quantity }) => (
+          <p key={`${name} ${size}`} className="break-words">
+            {quantity} × {name}, {size}
+          </p>
+        ))}
+        {others > 0 && <p>e mais {others}</p>}
+      </div>
+      <p className="text-muted-foreground">
+        {formatPrice(card.kind === "sale" ? saleTotal(card) : card.totalCents)} · {isFromCrm(card) ? "CRM" : "site"}
+        {card.test && " · teste"}
+      </p>
+      <StatusLine card={card} now={now} />
+      {children}
+    </article>
+  );
+}

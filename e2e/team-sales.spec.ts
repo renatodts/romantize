@@ -14,11 +14,15 @@ test.afterAll(() => page.context().close());
 const fitsScreen = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 const button = (name: string) => page.getByRole("button", { name, exact: true });
 
+const sale = () => page.locator("article").filter({ hasText: "Cliente de exemplo", visible: true }).first();
+
 async function simulate() {
   await page.goto("/admin/integracao");
   await button("Simular uma venda").click();
-  await expect(page).toHaveURL(/\/admin\/vendas$/);
-  await expect(page.getByRole("heading", { level: 2, name: "Cliente de exemplo" }).first()).toBeVisible();
+  await expect(page).toHaveURL(/\/admin\/pedidos\?show=crm$/);
+  // The phone opens at the first column with something to do.
+  if ((page.viewportSize()?.width ?? 0) < 1024) await page.getByRole("tab", { name: /^Cliente/ }).click();
+  await expect(sale()).toBeVisible();
 }
 
 for (const width of [390, 1280]) {
@@ -26,7 +30,7 @@ for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 844 });
     await simulate();
     expect(await fitsScreen()).toBe(true);
-    const send = page.getByRole("link", { name: "Enviar pelo WhatsApp" }).first();
+    const send = sale().getByRole("link", { name: "Enviar link" });
     await expect(send).toHaveAttribute("href", /wa\.me\/5548999990000\?text=.*venda/);
     await page.goto("/admin/integracao");
     await expect(page.getByText("Simulado, porque falta o endereço")).toBeVisible();
@@ -45,12 +49,16 @@ for (const width of [390, 1280]) {
 test("the team marks a sale as paid, completes it, cancels the order and gives the money back", async () => {
   await page.setViewportSize({ width: 1280, height: 844 });
   await simulate();
-  const sale = page.getByRole("listitem").filter({ hasText: "Cliente de exemplo" }).first();
-  await sale.getByRole("button", { name: "Já recebi o pagamento" }).click();
-  await button("Sim, já recebi").click();
-  await expect(sale).toContainText("Paga por fora");
+  await sale().getByRole("link", { name: "Cliente de exemplo" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(page).toHaveURL(/\/admin\/pedidos\/venda\//);
+  await dialog.getByRole("button", { name: /^Já recebi/ }).click();
+  await expect(dialog).toContainText("O dinheiro já entrou?");
+  await dialog.getByRole("button", { name: /^Já recebi/ }).click();
+  await expect(page.getByText("Pagamento registrado.")).toBeVisible();
 
-  const link = await sale.getByRole("link", { name: "Preencher pela equipe" }).getAttribute("href");
+  const opened = page.url();
+  const link = await dialog.getByRole("link", { name: "Preencher pelo cliente" }).getAttribute("href");
   await page.goto(link ?? "");
   const field = (name: string) => page.getByRole("textbox", { name });
   await field("Email").fill("ana@example.com");
@@ -60,17 +68,22 @@ test("the team marks a sale as paid, completes it, cancels the order and gives t
   await expect(page).toHaveURL(/\/pedidos\/\d+#/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pagamento confirmado");
 
-  await page.goto("/admin/vendas?show=ordered");
-  await page.getByRole("link", { name: /^Abrir o pedido/ }).first().click();
-  await expect(page.getByText("Recebido fora da loja")).toBeVisible();
-  await button("Cancelar pedido").click();
-  const dialog = page.getByRole("dialog");
+  // The address of the sale is in emails, and its order is what goes on.
+  await page.goto(opened);
+  await expect(page).toHaveURL(/\/admin\/pedidos\/\d+/);
+  await expect(dialog).toContainText("Recebido fora da loja");
+  await dialog.getByRole("button", { name: "Cancelamento…" }).click();
+  await dialog.getByRole("radio", { name: "Cancelar agora e devolver" }).check();
   await expect(dialog).toContainText("quem devolve são vocês");
-  await dialog.getByRole("button", { name: "Cancelar pedido" }).click();
-  const waits = page.getByText(/^Falta confirmar a devolução de/);
-  await expect(waits).toBeVisible();
-  await button("Já devolvi o dinheiro").click();
-  await button("Sim, já devolvi").click();
-  await expect(waits).toBeHidden();
-  await expect(page.getByText(/^devolução de .* confirmada/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancelar pedido", exact: true }).click();
+  await expect(dialog).toContainText("Falta devolver");
+  await dialog.getByRole("button", { name: "Já devolvi o dinheiro" }).click();
+  await expect(dialog).toContainText("de volta.");
+  await expect(dialog).not.toContainText("Falta devolver");
+});
+
+test("the old page of the sales leads to the board", async () => {
+  await page.goto("/admin/vendas?show=ordered");
+  await expect(page).toHaveURL(/\/admin\/pedidos\?show=crm$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pedidos");
 });

@@ -80,7 +80,10 @@ test("every route is closed without a session", async () => {
     ["GET", "/admin/settings"],
     ["PUT", "/admin/settings/company"],
     ["PUT", "/admin/settings/shipping"],
-    ["GET", "/admin/orders"],
+    ["GET", "/admin/board"],
+    ["GET", "/admin/board/waiting"],
+    ["GET", "/admin/board/list"],
+    ["GET", `/admin/sales/${id}`],
     ["GET", "/admin/orders/1001"],
     ...["preparing", "invoice", "sent", "delivered", "returned", "kept"].map(
       (step) => ["POST", `/admin/orders/1001/${step}`] as const,
@@ -93,7 +96,9 @@ test("every route is closed without a session", async () => {
   }
   expect(await errorOf(await ana.get("/admin/anything"))).toBe("404 not_found");
   // The store is off in these tests.
-  expect(await errorOf(await ana.get("/admin/orders"))).toBe("503 store_off");
+  for (const path of ["/admin/board", "/admin/board/waiting", "/admin/board/list", "/admin/orders/1001", `/admin/sales/${id}`]) {
+    expect(await errorOf(await ana.get(path)), path).toBe("503 store_off");
+  }
 });
 
 describe("products", () => {

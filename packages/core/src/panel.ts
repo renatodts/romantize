@@ -1,4 +1,5 @@
-import type { Order, OrderStage, OrderStatus, Payer } from "./store.ts";
+import type { BoardOrder } from "./board.ts";
+import type { Order, Payer } from "./store.ts";
 
 /** Why a field was refused. The panel turns each one into a sentence. */
 export type FieldProblem = "required" | "invalid" | "duplicate" | "too_long" | "unchanged";
@@ -208,40 +209,8 @@ export type Missing =
 export interface Overview {
   missing: Missing[];
   changes: LogEntry[];
-  /** Orders that wait for the team. */
+  /** Purchases that wait for the team. */
   orders: number;
-}
-
-/** `todo`: something waits for the team. `done`: delivered or canceled. */
-export const orderViews = ["todo", "sent", "done", "unpaid", "all"] as const;
-
-export type OrderView = (typeof orderViews)[number];
-
-export interface TeamOrderLine {
-  number: number;
-  test: boolean;
-  /** ISO 8601. */
-  createdAt: string;
-  name: string;
-  items: Pick<Order["items"][number], "name" | "size" | "quantity">[];
-  totalCents: number;
-  pickup: boolean;
-  status: OrderStatus;
-  stage: OrderStage | null;
-  /** The customer gave up, and the team did not end it. */
-  gaveUp: boolean;
-  /** Of an order that was canceled: its parcel or its label did not come back. */
-  parcelOut: boolean;
-  /** Of an order that was canceled: someone has to return the money at the gateway, or say that they did. */
-  refundByHand: boolean;
-  /** Null for an order that was never paid. */
-  invoiceIssued: boolean | null;
-}
-
-/** Answer of `GET /api/admin/orders?show=&q=&after=`. */
-export interface TeamOrders {
-  orders: TeamOrderLine[];
-  more: boolean;
 }
 
 export interface TeamShipment {
@@ -255,13 +224,17 @@ export interface TeamShipment {
   problem: string;
   /** Asked to be canceled, and not confirmed yet. */
   canceling: boolean;
+  /** Nobody follows it any more: it was sent by hand, or someone took it over. */
+  byHand: boolean;
 }
 
 /** Answer of `GET /api/admin/orders/:number`. */
 export interface TeamOrder {
+  card: BoardOrder;
   order: Order;
   createdAt: string;
   paidAt: string | null;
+  sentAt: string | null;
   deliveredAt: string | null;
   whatsapp: string;
   cpf: string;

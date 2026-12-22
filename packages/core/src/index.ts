@@ -11,6 +11,7 @@ export interface NatalContactPayload {
 }
 
 export * from "./account.ts";
+export * from "./board.ts";
 export * from "./catalog.ts";
 export * from "./format.ts";
 export * from "./panel.ts";

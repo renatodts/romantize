@@ -8,7 +8,7 @@ import { keepOrder, markDelivered, markInvoice, markBack, markSent, recordGaveUp
 import { answer } from "./routes.ts";
 import { confirmReturned } from "./refunds.ts";
 import type { Store } from "./store.ts";
-import { listTeamOrders, readTeamOrder } from "./team-orders.ts";
+import { readTeamOrder } from "./team-orders.ts";
 
 type Step = (store: Store, author: Author, number: string, body: Record<string, unknown>) => Promise<unknown>;
 
@@ -33,10 +33,7 @@ export function teamOrderRoutes(store: Store | null) {
     routes.all("*", (c) => c.json(failure("store_off"), 503));
     return routes;
   }
-  const { database } = store;
-
-  routes.get("/", (c) => answer(c, () => listTeamOrders(database, c.req.query())));
-  routes.get("/:number", (c) => answer(c, () => readTeamOrder(database, c.req.param("number"))));
+  routes.get("/:number", (c) => answer(c, () => readTeamOrder(store, c.req.param("number"))));
 
   routes.get("/:number/label", (c) => answer(c, () => offerLabel(store, c.req.param("number"))));
   routes.get("/:number/label/file", (c) => answer(c, () => labelFile(store, c.req.param("number"))));
@@ -46,7 +43,7 @@ export function teamOrderRoutes(store: Store | null) {
     const body = await jsonBody(c);
     return answer(c, async () => {
       await work(store, c.get("staff"), number, body);
-      return readTeamOrder(database, number);
+      return readTeamOrder(store, number);
     });
   };
   for (const [name, work] of Object.entries(steps)) {

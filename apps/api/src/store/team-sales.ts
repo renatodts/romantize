@@ -1,35 +1,46 @@
-import { type SaleView, saleViews, type TeamSale, type TeamSales } from "@romantize/core";
+import type { BoardSale, TeamSaleDetail } from "@romantize/core";
 import { Hono } from "hono";
+import { readLog } from "../admin/log.ts";
 import type { Queries } from "../database.ts";
 import { failure } from "../failure.ts";
 import type { StaffEnv } from "../staff/routes.ts";
+import { Refusal } from "./refusal.ts";
 import { answer } from "./routes.ts";
-import { markReceived, markSaleReturned, problemOf, type Sale, saleCents, saleColumns, saleLink, stateOf } from "./sales.ts";
+import { isUuid } from "./sale.ts";
+import { markReceived, markSaleReturned, problemOf, type Sale, saleCents, saleColumns, saleDays, saleLink, stateOf } from "./sales.ts";
 import type { Store } from "./store.ts";
+import { moneyBack } from "./waiting.ts";
 
-const pageSize = 100;
+/** SQL: whether a sale is seen by itself. One with an order that waits for payment, or that was paid, is that order. */
+export const isAlone = `(won_sales.version > 0 AND order_id IS NULL AND NOT EXISTS (
+  SELECT 1 FROM orders WHERE sale_id = won_sales.id AND status = 'awaiting_payment'))`;
 
-const moneyBack = "(lost_at IS NOT NULL AND order_id IS NULL AND (received OR received_by_team_at IS NOT NULL))";
-const views: Record<SaleView, string> = {
-  open: `((order_id IS NULL AND lost_at IS NULL) OR ${moneyBack})`,
-  ordered: "order_id IS NOT NULL",
-  lost: `(order_id IS NULL AND lost_at IS NOT NULL AND NOT ${moneyBack})`,
-};
+/** For how many days a sale stays on the board after its link ended. */
+const forgottenAfter = 7;
 
-/** The sales as they are, or only one. A version that waits for a payment is applied by whoever asks for the sale next. */
-async function readTeamSales(store: Store, queries: Queries, view: string, id: string | null = null): Promise<TeamSale[]> {
-  const { rows } = await queries.query<Sale & { test: boolean; created_at: Date }>(
-    `SELECT ${saleColumns}, test, created_at,
+/** SQL: whether a sale is on the board. One whose money came waits for as long as it takes. */
+export const isOnBoard = `(${isAlone} AND (${moneyBack} OR (lost_at IS NULL AND (received OR received_by_team_at IS NOT NULL
+  OR agreed_at > now() - interval '${saleDays + forgottenAfter} days'))))`;
+
+/** The sales that `chosen` selects, as SQL that comes after `FROM won_sales`. */
+export async function readSaleCards(store: Store, queries: Queries, chosen: string, params: unknown[]): Promise<BoardSale[]> {
+  const { rows } = await queries.query<Sale & { test: boolean; created_at: Date; on_board: boolean }>(
+    `SELECT ${saleColumns}, test, created_at, ${isOnBoard} AS on_board,
        (SELECT json_build_object('id', id, 'number', number, 'key', access_key) FROM orders
         WHERE id = won_sales.order_id
           OR (won_sales.order_id IS NULL AND sale_id = won_sales.id AND status = 'awaiting_payment')) AS "order"
-     FROM won_sales WHERE version > 0 AND ${view} AND ($1::uuid IS NULL OR id = $1)
-     ORDER BY created_at DESC, id LIMIT $2`,
-    [id, pageSize + 1],
+     FROM won_sales ${chosen}`,
+    params,
   );
-  const sales: TeamSale[] = [];
+  const cards: BoardSale[] = [];
   for (const sale of rows) {
-    sales.push({
+    const problem = await problemOf(store, queries, sale);
+    const until = new Date(sale.agreed_at);
+    until.setUTCDate(until.getUTCDate() + saleDays);
+    cards.push({
+      kind: "sale",
+      column: sale.on_board ? (sale.lost ? "canceling" : "customer") : null,
+      alert: problem === "sold_out" || problem === "not_for_sale",
       id: sale.id,
       externalId: sale.external_id,
       test: sale.test,
@@ -37,25 +48,28 @@ async function readTeamSales(store: Store, queries: Queries, view: string, id: s
       state: stateOf(sale),
       pending: sale.next !== null,
       link: saleLink(store, sale),
+      linkUntil: until.toISOString(),
       order: sale.order?.number ?? null,
       received: sale.received,
       itemsCents: saleCents(sale),
       discountCents: sale.discount_cents,
       shippingCents: sale.shipping_cents,
-      problem: await problemOf(store, queries, sale),
+      problem,
       name: sale.name,
       whatsapp: sale.whatsapp,
+      email: sale.email,
       items: sale.items,
       erased: sale.erased,
     });
   }
-  return sales;
+  return cards;
 }
 
-export async function listTeamSales(store: Store, show = ""): Promise<TeamSales> {
-  const view = views[saleViews.find((option) => option === show) ?? "open"];
-  const sales = await readTeamSales(store, store.database, view);
-  return { sales: sales.slice(0, pageSize), more: sales.length > pageSize };
+async function readTeamSale(store: Store, id: string): Promise<TeamSaleDetail> {
+  const { database } = store;
+  const [card] = isUuid(id) ? await readSaleCards(store, database, "WHERE version > 0 AND id = $1", [id]) : [];
+  if (!card) throw new Refusal("not_found");
+  return { card, history: await readLog(database, 100, { area: "sale", subject: card.externalId }) };
 }
 
 /** The won sales for the team, for `/api/admin/sales`, behind the panel's guard. */
@@ -65,14 +79,13 @@ export function teamSaleRoutes(store: Store | null) {
     routes.all("*", (c) => c.json(failure("store_off"), 503));
     return routes;
   }
-  routes.get("/", (c) => answer(c, () => listTeamSales(store, c.req.query("show"))));
+  routes.get("/:id", (c) => answer(c, () => readTeamSale(store, c.req.param("id"))));
   for (const [name, work] of Object.entries({ received: markReceived, returned: markSaleReturned })) {
     routes.post(`/:id/${name}`, (c) =>
       answer(c, async () => {
         const id = c.req.param("id");
         await work(store, c.get("staff"), id);
-        const [sale] = await readTeamSales(store, store.database, "true", id);
-        return sale ?? {};
+        return readTeamSale(store, id);
       }),
     );
   }

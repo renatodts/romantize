@@ -1,16 +1,5 @@
-import type { TeamSale } from "@romantize/core";
 import { expect, test } from "vitest";
-import { describeMessage, saleMessage, saleMoney } from "./sale-words.ts";
-
-const sale = (changes: Partial<TeamSale>) =>
-  ({ itemsCents: 13000, discountCents: 0, shippingCents: null, received: false, ...changes }) as TeamSale;
-
-test("says what a sale costs, and whether the shipping is in it", () => {
-  expect(saleMoney(sale({}))).toBe("R$ 130, mais o frete");
-  expect(saleMoney(sale({ discountCents: 1000, shippingCents: 1500 }))).toBe("R$ 135, com R$ 10 de desconto, com R$ 15 de frete");
-  expect(saleMoney(sale({ shippingCents: 0 }))).toBe("R$ 130, com frete grátis");
-  expect(saleMoney(sale({ received: true }))).toBe("R$ 130");
-});
+import { describeMessage, saleMessage } from "./sale-words.ts";
 
 test("asks for the payment only of who did not pay", () => {
   const link = "https://loja.test/venda/1#k";

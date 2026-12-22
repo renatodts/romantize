@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Form, Link, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { api } from "./api";
-import { Lines, Part } from "./order-page";
+import { Lines, Part } from "./part";
 import { formatDate, Page } from "./page";
 import { describeMessage } from "./sale-words";
 import { SaveError, useSave } from "./save";
@@ -35,14 +35,14 @@ export function IntegrationPage({ first, contacts, q }: IntegrationPageProps) {
   async function simulate() {
     if (!(await save(() => api.post<IntegrationStatus>("/admin/integration/simulate", {})))) return;
     toast.success("Uma venda de exemplo chegou.");
-    await navigate("/admin/vendas");
+    await navigate("/admin/pedidos?show=crm");
   }
 
   const sending = { on: "Ligado", simulated: "Simulado, porque falta o endereço", off: "Desligado" }[status.sends];
   return (
     <Page
       title="Integração"
-      description="A conversa da loja com o superbaileys: contatos e vendas vêm de lá, e os pedidos vão daqui."
+      description="A conversa da loja com o CRM: contatos e vendas vêm de lá, e os pedidos vão daqui."
       action={
         status.test && (
           <Button variant="outline" onClick={simulate} disabled={saving}>
@@ -55,7 +55,7 @@ export function IntegrationPage({ first, contacts, q }: IntegrationPageProps) {
       {status.stoppedCount > 0 && (
         <section aria-labelledby="stopped" className="grid gap-3 rounded-xl border border-destructive p-4 text-sm">
           <h2 id="stopped" className="font-medium">
-            {status.stoppedCount === 1 ? "1 pedido não chegou ao superbaileys" : `${status.stoppedCount} pedidos não chegaram ao superbaileys`}
+            {status.stoppedCount === 1 ? "1 pedido não chegou ao CRM" : `${status.stoppedCount} pedidos não chegaram ao CRM`}
           </h2>
           <p>A loja tentou por 3 dias e parou. Os pedidos continuam certos aqui. Quando o problema estiver resolvido, tente de novo.</p>
           <ul>
@@ -78,7 +78,7 @@ export function IntegrationPage({ first, contacts, q }: IntegrationPageProps) {
           <Lines
             lines={[
               ["Receber contatos e vendas", status.receives ? "Ligado" : "Desligado"],
-              ["Deixar o superbaileys ler a loja", status.isRead ? "Ligado" : "Desligado"],
+              ["Deixar o CRM ler a loja", status.isRead ? "Ligado" : "Desligado"],
               ["Avisar dos pedidos", sending],
               ["Reler o que mudou lá", status.feeds ? "Ligado, a cada 10 minutos" : "Desligado"],
             ]}
@@ -140,7 +140,7 @@ function Contacts({ first, q, total }: { first: TeamContacts; q: string; total: 
   return (
     <Part title={`Contatos (${total})`}>
       <div className="grid gap-4 text-sm">
-        <p className="text-muted-foreground">É uma cópia. Para mudar um contato, mude no superbaileys.</p>
+        <p className="text-muted-foreground">É uma cópia. Para mudar um contato, mude no CRM.</p>
         {(total > 0 || q) && (
           <Form role="search" className="flex gap-2" action="/admin/integracao" preventScrollReset>
             <Input name="q" type="search" defaultValue={q} aria-label="Buscar por nome, WhatsApp ou email" placeholder="Nome, WhatsApp ou email" />

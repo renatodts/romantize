@@ -43,14 +43,30 @@ async function buy(request: APIRequestContext, name: string, pickup = false): Pr
   return access;
 }
 
-const button = (name: string) => page.getByRole("button", { name, exact: true });
-const part = (name: string) => page.locator("[data-slot=card]").filter({ has: page.getByRole("heading", { name, exact: true }) });
+const dialog = () => page.getByRole("dialog");
+const button = (name: string) => dialog().getByRole("button", { name, exact: true });
+const column = (name: string) => page.getByRole("region", { name, exact: true });
+const cardOf = (name: string, where = page.locator("main")) => where.locator("article").filter({ hasText: name });
+const wide = { width: 1280, height: 850 };
+const phone = { width: 390, height: 800 };
 
+/** Nothing scrolls sideways, on a phone and on a computer. */
 async function fits() {
-  for (const width of [390, 1280]) {
-    await page.setViewportSize({ width, height: 900 });
+  for (const size of [phone, wide]) {
+    await page.setViewportSize(size);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   }
+}
+
+async function open({ number }: OrderAccess) {
+  await page.goto(`/admin/pedidos/${number}`);
+  await expect(dialog()).toContainText(`Pedido ${number}`);
+}
+
+/** One of the lines of "Mover para…". */
+async function move(name: RegExp) {
+  await button("Mover para…").click();
+  await page.getByRole("menuitem", { name }).click();
 }
 
 async function customerSees({ number, key }: OrderAccess, title: string) {
@@ -60,112 +76,138 @@ async function customerSees({ number, key }: OrderAccess, title: string) {
   return site;
 }
 
-test("the team finds an order, marks the invoice and sends it by hand, and the customer follows", async ({ request }) => {
+test("the team follows an order over the board, from the payment to the delivery, and the customer sees it", async ({ request }) => {
   const access = await buy(request, "Ângela Conceição");
+  await page.setViewportSize(wide);
   await page.goto("/admin");
-  await page.getByRole("link", { name: /esperam? por vocês/ }).click();
+  await page.getByRole("link", { name: /esperam? por vocês/ }).first().click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pedidos");
   await fits();
-  await page.getByRole("searchbox").fill("angela conceicao");
-  await page.getByRole("searchbox").press("Enter");
-  await page.getByRole("link", { name: /Ângela Conceição/ }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Pedido ${access.number}`);
-  await expect(part("Cliente")).toContainText("529.982.247-25");
-  await fits();
 
-  await page.getByRole("switch", { name: "Nota emitida" }).click();
-  await expect(part("Histórico")).toContainText("nota marcada como emitida");
-  await button("Começar o preparo").click();
+  const paid = cardOf("Ângela Conceição", column("A preparar"));
+  await expect(paid).toContainText("(48) 93618-2576");
+  await paid.getByRole("button", { name: "Preparar" }).click();
   await expect(page.getByText("Pedido em preparo.")).toBeVisible();
   await (await customerSees(access, "Em preparo")).close();
+  const preparing = cardOf("Ângela Conceição", column("Em preparo"));
+  await preparing.getByRole("button", { name: "Enviar" }).click();
+  await expect(page).toHaveURL(new RegExp(`/admin/pedidos/${access.number}$`));
+  await expect(dialog()).toContainText("529.982.247-25");
+  await fits();
 
+  await dialog().getByRole("switch", { name: /Nota fiscal emitida/ }).click();
+  await expect(dialog()).toContainText("Nota marcada como emitida");
+  await dialog().getByRole("radio", { name: "Já enviei por fora" }).check();
+  await dialog().getByLabel("Código de rastreio").fill("AB/1");
   await button("Marcar como enviado").click();
-  await page.getByLabel("Código de rastreio").fill("AB/1");
-  await button("Salvar envio").click();
-  await expect(page.getByText("Use só letras, números")).toBeVisible();
-  await page.getByLabel("Transportadora").fill("Jadlog");
-  await page.getByLabel("Código de rastreio").fill("aa123456789br");
-  await button("Salvar envio").click();
-  await expect(part("Preparo e envio")).toContainText("AA123456789BR");
+  await expect(dialog().getByText("Use só letras, números")).toBeVisible();
+  await dialog().getByRole("textbox", { name: "Transportadora" }).fill("Jadlog");
+  await dialog().getByLabel("Código de rastreio").fill("aa123456789br");
+  await button("Marcar como enviado").click();
+  // It was opened for that step, so it closes with it.
+  await expect(dialog()).toHaveCount(0);
+  const sent = cardOf("Ângela Conceição", column("Enviado"));
   const site = await customerSees(access, "Pedido enviado");
   await expect(site.getByText("por Jadlog")).toContainText("AA123456789BR");
   await site.close();
 
-  await button("Marcar como entregue").click();
-  await button("Sim, foi entregue").click();
-  await expect(button("Ainda não foi entregue")).toBeVisible();
+  await sent.getByRole("button", { name: "Já chegou" }).click();
+  await button("Sim, já chegou").click();
+  await expect(cardOf("Ângela Conceição", column("Concluído"))).toBeVisible();
   await (await customerSees(access, "Pedido entregue")).close();
-  await page.getByRole("link", { name: "Voltar" }).click();
-  await expect(page.getByRole("searchbox")).toHaveValue("angela conceicao");
 });
 
-test("a pickup is handed over, and an order that does not exist says so", async ({ request }) => {
-  const access = await buy(request, "Caio Reis", true);
-  await page.goto(`/admin/pedidos/${access.number}`);
-  await expect(button("Marcar como enviado")).toHaveCount(0);
-  await button("Marcar como retirado").click();
-  await button("Sim, foi retirado").click();
-  await (await customerSees(access, "Pedido retirado")).close();
+test("a search finds an order in any state, and stays when its dialog closes", async ({ request }) => {
+  const access = await buy(request, "Bárbara Antunes");
+  await page.setViewportSize(wide);
+  await page.goto("/admin/pedidos");
+  await page.getByRole("searchbox").fill("barbara antunes");
+  await page.getByRole("searchbox").press("Enter");
+  await expect(page).toHaveURL(/view=list&q=barbara/);
+  await page.getByRole("link", { name: "Bárbara Antunes" }).click();
+  await expect(dialog()).toContainText(`Pedido ${access.number}`);
+  await page.keyboard.press("Escape");
+  await expect(dialog()).toHaveCount(0);
+  await expect(page.getByRole("searchbox")).toHaveValue("barbara antunes");
+  await page.goto("/admin/pedidos?view=list&q=%25");
+  await expect(page.getByText("Nenhum pedido e nenhuma venda têm este texto.")).toBeVisible();
   await page.goto("/admin/pedidos/999999");
-  await expect(page.getByText("Isto não existe mais.")).toBeVisible();
-  await page.goto("/admin/pedidos?q=%25");
-  await expect(page.getByText("Nenhum pedido tem este texto.")).toBeVisible();
+  await expect(dialog().getByText("Isto não existe mais.")).toBeVisible();
+  await button("Voltar para os pedidos").click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pedidos");
+});
+
+test("on a phone, a pickup is prepared and handed over with one column at a time", async ({ request }) => {
+  const access = await buy(request, "Caio Reis", true);
+  await page.setViewportSize(phone);
+  await page.goto("/admin/pedidos");
+  const tab = (name: RegExp) => page.getByRole("tab", { name });
+  const card = cardOf("Caio Reis", page.getByRole("tabpanel"));
+  await tab(/^A preparar/).click();
+  await card.getByRole("button", { name: "Preparar" }).click();
+  await expect(card).toHaveCount(0);
+  await tab(/^Em preparo/).click();
+  await card.getByRole("button", { name: /^Mais opções/ }).click();
+  const menu = page.getByRole("dialog", { name: /Caio Reis/ });
+  await expect(menu.getByRole("button", { name: /^Enviado/ })).toBeDisabled();
+  await menu.getByRole("button", { name: /^Mover para Concluído/ }).click();
+  await button("Já retirou").click();
+  await expect(card).toHaveCount(0);
+  await tab(/^Concluído/).click();
+  await expect(card).toContainText("Retirado em");
+  await (await customerSees(access, "Pedido retirado")).close();
 });
 
 test("a simulated label is bought only after its price is shown, and can be canceled", async ({ request }) => {
   const access = await buy(request, "Davi Melo");
-  await page.goto(`/admin/pedidos/${access.number}`);
-  await button("Etiqueta").click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("O cliente pagou pelo envio");
-  await expect(dialog).toContainText("declaração de conteúdo");
+  await page.setViewportSize(wide);
+  await open(access);
+  await button("Ir direto para o envio").click();
+  await expect(dialog()).toContainText("O cliente pagou");
+  await expect(dialog()).toContainText("declaração de conteúdo");
   await fits();
-  await button("Comprar etiqueta").click();
-  await expect(part("Preparo e envio")).toContainText("Pronta (simulada)");
-  await expect(page.getByText("não há nada para imprimir")).toBeVisible();
-  await fits();
-  await button("Cancelar etiqueta").click();
+  await dialog().getByRole("button", { name: /^Comprar etiqueta por R\$/ }).click();
+  await expect(dialog()).toContainText("não há nada para imprimir");
+  await button("Cancelar a etiqueta").click();
   await button("Sim, cancelar a etiqueta").click();
-  await expect(button("Etiqueta")).toBeVisible();
-  await expect(part("Histórico")).toContainText("pediu o cancelamento da etiqueta");
+  await expect(dialog().getByRole("button", { name: /^Comprar etiqueta por R\$/ })).toBeVisible({ timeout: 30_000 });
+  await expect(dialog()).toContainText("Pediu o cancelamento da etiqueta");
 
-  await page.getByRole("switch", { name: "Nota emitida" }).click();
-  await expect(part("Histórico")).toContainText("nota marcada como emitida");
-  await button("Etiqueta").click();
-  await page.getByLabel("Chave da nota fiscal").fill("123");
-  await button("Comprar etiqueta").click();
-  await expect(page.getByText("A chave tem 44 números.")).toBeVisible();
-  await page.keyboard.press("Escape");
+  await dialog().getByRole("switch", { name: /Nota fiscal emitida/ }).click();
+  await dialog().getByLabel("Chave da nota fiscal").fill("123");
+  await dialog().getByRole("button", { name: /^Comprar etiqueta por R\$/ }).click();
+  await expect(dialog().getByText("A chave tem 44 números.")).toBeVisible();
 });
 
 test("a customer asks to cancel, and the team keeps the order or returns the money", async ({ request }) => {
   const access = await buy(request, "Elisa Prado");
-  const site = await customerSees(access, "Pagamento confirmado");
-  await page.goto(`/admin/pedidos/${access.number}`);
+  await page.setViewportSize(wide);
+  await open(access);
   await button("Começar o preparo").click();
   await expect(page.getByText("Pedido em preparo.")).toBeVisible();
+  const site = await customerSees(access, "Em preparo");
   await site.setViewportSize({ width: 390, height: 812 });
-  await site.reload();
-  await site.getByRole("button", { name: "Pedir o cancelamento" }).click();
-  await site.getByRole("button", { name: "Sim, pedir" }).click();
-  await expect(site.getByRole("heading", { level: 1 })).toHaveText("Em cancelamento");
-  await page.reload();
-  await expect(page.getByText("Em cancelamento: o cliente pediu em")).toBeVisible();
-  await button("O cliente vai ficar com o pedido").click();
-  await button("Sim, vai ficar").click();
-  await expect(page.getByText("Em cancelamento: o cliente pediu em")).toHaveCount(0);
+  const ask = async () => {
+    await site.getByRole("button", { name: "Pedir o cancelamento" }).click();
+    await site.getByRole("button", { name: "Sim, pedir" }).click();
+    await expect(site.getByRole("heading", { level: 1 })).toHaveText("Em cancelamento");
+  };
+  await ask();
+  await page.goto("/admin/pedidos");
+  await cardOf("Elisa Prado", column("Cancelamento")).getByRole("button", { name: "Decidir" }).click();
+  await dialog().getByRole("radio", { name: "O cliente vai ficar com o pedido" }).check();
+  await button("Manter o pedido").click();
+  await expect(cardOf("Elisa Prado", column("Em preparo"))).toBeVisible();
   await site.reload();
   await expect(site.getByRole("heading", { level: 1 })).toHaveText("Em preparo");
-  await site.getByRole("button", { name: "Pedir o cancelamento" }).click();
-  await site.getByRole("button", { name: "Sim, pedir" }).click();
-  await expect(site.getByRole("heading", { level: 1 })).toHaveText("Em cancelamento");
-  await page.reload();
+  await ask();
 
-  await button("Cancelar e devolver o dinheiro").click();
-  await expect(page.getByRole("dialog")).toContainText("Isso não pode ser desfeito");
+  await open(access);
+  await expect(dialog()).toContainText("O cliente pediu para cancelar hoje");
+  await expect(dialog()).toContainText("Isso não pode ser desfeito");
   await fits();
-  await page.getByRole("button", { name: /^Cancelar e devolver R\$/ }).click();
-  await expect(part("Velas e valores")).toContainText("Devolvido");
+  await dialog().getByRole("button", { name: /^Cancelar e devolver R\$/ }).click();
+  await expect(dialog()).toContainText("Pedido cancelado");
   await site.reload();
   await expect(site.getByRole("heading", { level: 1 })).toHaveText("Pedido cancelado");
   await expect(site.getByText(/Dinheiro devolvido: R\$/)).toBeVisible({ timeout: 30_000 });
@@ -175,35 +217,36 @@ test("a customer asks to cancel, and the team keeps the order or returns the mon
 
 test("the team cancels a sent order, and the customer pays for the delivery and the way back", async ({ request }) => {
   const access = await buy(request, "Fábio Nunes");
-  await page.goto(`/admin/pedidos/${access.number}`);
-  await button("Cancelar e devolver o dinheiro").click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("group", { name: "Frete da volta" })).toHaveCount(0);
-  await page.keyboard.press("Escape");
+  await page.setViewportSize(wide);
+  await open(access);
+  await button("Cancelamento…").click();
+  await dialog().getByRole("radio", { name: "Cancelar agora e devolver" }).check();
+  await expect(dialog().getByLabel("Frete da volta")).toHaveCount(0);
+  await button("Voltar").click();
+  await move(/^Mover para Enviado/);
+  await dialog().getByRole("radio", { name: "Já enviei por fora" }).check();
   await button("Marcar como enviado").click();
-  await button("Salvar envio").click();
   await expect(page.getByText("Envio registrado.")).toBeVisible();
 
-  await button("Cancelar e devolver o dinheiro").click();
-  const amount = dialog.getByRole("status");
+  await button("Cancelamento…").click();
+  await dialog().getByRole("radio", { name: "Cancelar agora e devolver" }).check();
+  const amount = dialog().getByRole("status");
   const paid = await amount.innerText();
-  await expect(dialog.getByRole("note")).toHaveCount(0);
-  await dialog.getByRole("group", { name: "Frete da entrega" }).getByLabel("O cliente paga").check();
+  await expect(dialog().getByRole("note")).toHaveCount(0);
+  await dialog().getByLabel("Frete da entrega").selectOption("O cliente paga");
   await expect(amount).not.toHaveText(paid);
-  await expect(dialog.getByRole("note")).toContainText("a lei manda devolver tudo");
-  await dialog.getByRole("group", { name: "Frete da volta" }).getByLabel("O cliente paga").check();
-  await dialog.getByLabel("Quanto descontar pela volta").fill("20.00");
+  await expect(dialog().getByRole("note")).toContainText("a lei manda devolver tudo");
+  await dialog().getByLabel("Frete da volta").selectOption("O cliente paga");
+  await dialog().getByLabel("Quanto descontar pela volta").fill("20.00");
   await button("Cancelar e devolver").click();
-  await expect(dialog.getByText("Use um valor como 20,00")).toBeVisible();
-  await dialog.getByLabel("Quanto descontar pela volta").fill("20,00");
+  await expect(dialog().getByText("Use um valor como 20,00")).toBeVisible();
+  await dialog().getByLabel("Quanto descontar pela volta").fill("20,00");
   const returned = await amount.innerText();
   await fits();
   await button(`Cancelar e devolver ${returned}`).click();
-  const values = part("Velas e valores");
-  await expect(values).toContainText("Descontado, frete da voltaR$ 20");
-  await expect(values).toContainText(`Devolvido${returned}`);
-  await expect(part("Histórico")).toContainText("frete da entrega por conta do cliente");
-  await fits();
+  await expect(dialog()).toContainText("Descontado, frete da voltaR$ 20");
+  await expect(dialog()).toContainText(`Devolvido${returned}`);
+  await expect(dialog()).toContainText("frete da entrega por conta do cliente");
   const site = await customerSees(access, "Pedido cancelado");
   await expect(site.getByRole("status")).toContainText(returned);
   await expect(site.getByText("Descontamos do valor pago")).toContainText("frete da volta, R$ 20");
@@ -212,18 +255,18 @@ test("the team cancels a sent order, and the customer pays for the delivery and 
 
 test("a customer who asked by WhatsApp to cancel is recorded, and the order is then being canceled", async ({ request }) => {
   const access = await buy(request, "Gil Tavares");
-  await page.goto(`/admin/pedidos/${access.number}`);
-  await button("O cliente pediu para cancelar").click();
-  const day = page.getByLabel("Dia em que o cliente avisou");
+  await page.setViewportSize(wide);
+  await open(access);
+  await button("Cancelamento…").click();
+  const day = dialog().getByLabel("Dia em que o cliente avisou");
   const today = await day.inputValue();
   await day.fill("2020-01-01");
-  await button("Registrar").click();
-  await expect(page.getByText("Use um dia entre o pagamento")).toBeVisible();
+  await button("Registrar o pedido do cliente").click();
+  await expect(dialog().getByText("Use um dia entre o pagamento")).toBeVisible();
   await day.fill(today);
   await fits();
-  await button("Registrar").click();
-  await expect(page.getByText("Em cancelamento: o cliente pediu em")).toBeVisible();
-  await expect(button("O cliente pediu para cancelar")).toHaveCount(0);
-  await page.goto("/admin/pedidos?q=gil+tavares");
-  await expect(page.getByRole("link", { name: /Gil Tavares/ })).toContainText("Em cancelamento");
+  await button("Registrar o pedido do cliente").click();
+  await expect(dialog()).toContainText("O cliente pediu para cancelar hoje");
+  await page.goto("/admin/pedidos?view=list&q=gil+tavares");
+  await expect(page.getByText("Pediu para cancelar hoje. Não envie")).toBeVisible();
 });

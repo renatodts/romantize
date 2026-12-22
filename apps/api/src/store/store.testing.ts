@@ -1,5 +1,5 @@
 import { createHmac, randomUUID } from "node:crypto";
-import type { Order, OrderAccess, SaleAnswer, TeamOrder, TeamOrders, TeamSales } from "@romantize/core";
+import type { Board, BoardList, BoardOrder, Order, OrderAccess, SaleAnswer, TeamOrder, TeamSaleDetail } from "@romantize/core";
 import { Hono } from "hono";
 import { Webhook } from "standardwebhooks";
 import { createApi } from "../app.ts";
@@ -15,6 +15,7 @@ import type { Message } from "./outbox.ts";
 import { ServiceError } from "./outside.ts";
 import type { StaffEnv } from "../staff/routes.ts";
 import type { Store } from "./store.ts";
+import { boardRoutes } from "./board.ts";
 import { teamOrderRoutes } from "./team-routes.ts";
 import { teamSaleRoutes } from "./team-sales.ts";
 
@@ -308,6 +309,7 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
     c.set("staff", member);
     await next();
   });
+  panel.route("/board", boardRoutes(store));
   panel.route("/orders", teamOrderRoutes(store));
   panel.route("/sales", teamSaleRoutes(store));
   panel.route("/", teamIntegrationRoutes(store, integration));
@@ -319,10 +321,22 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
     if (response.status !== 200) throw new Error(await response.text());
     return (await response.json()) as TeamOrder;
   };
-  /** What someone of the team does with a sale, or the list of them. */
+  const read = async <T>(path: string) => (await (await panel.request(path)).json()) as T;
+  const board = (show = "") => read<Board>(`/board?show=${show}`);
+  const list = (query = "") => read<BoardList>(`/board/list?${query}`);
+  /** What someone of the team does with a sale. */
   const teamSale = (path: string) => panel.request(`/sales/${path}`, { method: "POST" });
-  const teamSales = async (show = "") => ((await (await panel.request(`/sales?show=${show}`)).json()) as TeamSales).sales;
-  const teamList = async (query = "") => (await (await panel.request(`/orders?${query}`)).json()) as TeamOrders;
+  /** The sales that wait for something, or the ones that were lost, the newest first. */
+  const teamSales = async (show: "open" | "lost" = "open") => {
+    const { rows } = await database.query<{ id: string }>(
+      "SELECT id FROM won_sales WHERE version > 0 AND order_id IS NULL ORDER BY created_at DESC, id",
+    );
+    const sales = await Promise.all(rows.map(async ({ id }) => (await read<TeamSaleDetail>(`/sales/${id}`)).card));
+    return sales.filter(({ state, problem }) => (state === "canceled" && problem === null) === (show === "lost"));
+  };
+  /** The orders of a filter of the list, or of those that wait for the team, the newest first. */
+  const teamList = async (query = "show=todo") =>
+    (await list(query)).cards.filter((card): card is BoardOrder => card.kind === "order");
   /** An order whose Pix was paid. */
   const paidOrder = async (changes?: Record<string, unknown>) => {
     const access = await order(changes);
@@ -378,5 +392,5 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
   };
   const count = async (table: string) =>
     Number((await database.query<{ count: string }>(`SELECT count(*) FROM ${table}`)).rows[0]?.count);
-  return { api, panel, integration, store, database, pool, gateway, labels, sent, carriers, size, sizeId, post, form, order, paidOrder, team, teamOrder, teamList, teamSale, teamSales, show, pay, cancel, withdraw, expire, notice, count, event, won, taken, saleCall };
+  return { api, panel, integration, store, database, pool, gateway, labels, sent, carriers, size, sizeId, post, form, order, paidOrder, team, teamOrder, teamList, board, list, teamSale, teamSales, show, pay, cancel, withdraw, expire, notice, count, event, won, taken, saleCall };
 }

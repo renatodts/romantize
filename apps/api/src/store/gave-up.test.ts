@@ -26,7 +26,7 @@ describe("a customer who wrote to give up", () => {
     expect(answers.map(({ status }) => status).sort()).toEqual([200, 409]);
     expect(await confirmations()).toBe(1);
     expect(await shop.show(access)).toMatchObject({ status: "paid", withdrawalAskedAt: expect.stringMatching(/^20/) });
-    expect((await shop.teamList()).orders[0]).toMatchObject({ number: access.number, gaveUp: true });
+    expect((await shop.teamList())[0]).toMatchObject({ number: access.number, askedAt: expect.stringMatching(/^20/) });
     expect((await shop.teamOrder(access.number)).history[0]?.changes).toEqual([{ field: "gaveUp", from: null, to: form.day }]);
     expect(await shop.count("refunds")).toBe(0);
   });
@@ -59,5 +59,56 @@ describe("a customer who wrote to give up", () => {
     expect(await refusal(await shop.team(number, "gave-up", {}))).toEqual([400, "invalid", { day: "required" }]);
     const waiting = await shop.order();
     expect(await refusal(await shop.team(waiting.number, "gave-up", { day: await day(0) }))).toEqual([409, "not_now"]);
+  });
+});
+
+describe("an order whose customer asked to cancel", () => {
+  const blocked = [409, "asked_to_cancel"];
+  const asked = async () => {
+    const access = await shop.paidOrder();
+    await shop.teamOrder(access.number, "gave-up", { day: await day(0) });
+    return access;
+  };
+
+  test("is not prepared, labelled or sent, and nothing changes or is paid", async () => {
+    const { number } = await asked();
+    const before = await shop.teamOrder(number);
+    expect(await refusal(await shop.team(number, "preparing", {}))).toEqual(blocked);
+    expect(await refusal(await shop.team(number, "label", { priceCents: 9_999_999 }))).toEqual(blocked);
+    expect(await refusal(await shop.team(number, "sent", { carrier: "Jadlog", tracking: "" }))).toEqual(blocked);
+    expect(await shop.teamOrder(number)).toEqual(before);
+    expect(await shop.count("shipments")).toBe(0);
+  });
+
+  test("does not pay a label that was being bought when the request came", async () => {
+    const { number } = await shop.paidOrder();
+    const add = shop.labels.add.bind(shop.labels);
+    shop.labels.add = async (request) => {
+      await shop.teamOrder(number, "gave-up", { day: await day(0) });
+      return add(request);
+    };
+    expect(await refusal(await shop.team(number, "label", { priceCents: 9_999_999 }))).toEqual([409, "not_now"]);
+    expect((await shop.teamOrder(number)).shipment).toMatchObject({ status: "buying" });
+  });
+
+  test("is refused too when it was already being prepared", async () => {
+    const { number } = await shop.paidOrder();
+    await shop.teamOrder(number, "preparing", {});
+    await shop.teamOrder(number, "gave-up", { day: await day(0) });
+    expect(await refusal(await shop.team(number, "preparing", {}))).toEqual(blocked);
+  });
+
+  test("goes on once the order is kept", async () => {
+    const { number } = await asked();
+    await shop.teamOrder(number, "kept", {});
+    expect((await shop.teamOrder(number, "preparing", {})).order.stage).toBe("preparing");
+  });
+
+  test("is recorded as sent when someone says that the parcel had left, and its code can be corrected", async () => {
+    const { number } = await asked();
+    const sent = await shop.teamOrder(number, "sent", { carrier: "Jadlog", tracking: "", despite: true });
+    expect(sent.card).toMatchObject({ column: "canceling", stage: "sent", askedAt: expect.stringMatching(/^20/) });
+    const corrected = await shop.teamOrder(number, "sent", { carrier: "Jadlog", tracking: "X1" });
+    expect(corrected.shipment?.tracking).toBe("X1");
   });
 });

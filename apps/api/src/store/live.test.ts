@@ -147,7 +147,7 @@ describe("one kind of orders", () => {
     expect((await shop.show(access)).status).toBe("paid");
     await shop.teamOrder(access.number, "cancel", { stage: "paid" });
     expect(await shop.count("refunds")).toBe(1);
-    expect((await shop.teamList("show=done")).orders).toHaveLength(1);
+    expect((await shop.teamList("show=canceled"))).toHaveLength(1);
     expect((await shop.post("/orders", shop.form())).status).toBe(409);
     shop.store.sells = true;
   });

@@ -23,6 +23,12 @@ export function formatWhatsapp(digits: string) {
   return digits.replace(/^(55)(\d{2})(\d{4,5})(\d{4})$/, "$1 $2 $3-$4").replace(/^/, "+");
 }
 
+/** `5548999990010` as `(48) 99999-0010`. A number of another country keeps its code. */
+export function formatPhone(digits: string) {
+  const parts = /^55(\d{2})(\d{4,5})(\d{4})$/.exec(digits);
+  return parts ? `(${parts[1]}) ${parts[2]}-${parts[3]}` : formatWhatsapp(digits);
+}
+
 /** Opens a conversation with this number, with the message already typed. */
 export function whatsappUrl(digits: string, message: string) {
   return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;

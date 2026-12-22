@@ -16,6 +16,7 @@ export type StoreProblem =
   | "signed_out"
   | "not_withdrawable"
   | "not_now"
+  | "asked_to_cancel"
   | "changed_elsewhere"
   | "refund_over"
   | "not_returned"

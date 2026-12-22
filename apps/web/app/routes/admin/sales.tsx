@@ -1,17 +1,8 @@
-import { saleViews, type TeamSales } from "@romantize/core";
-import { api } from "../../features/admin/api";
-import { LoadError, load } from "../../features/admin/load";
-import { SalesPage } from "../../features/admin/sales-page";
-import type { Route } from "./+types/sales";
+import { redirect } from "react-router";
 
-export const clientLoader = ({ request }: Route.ClientLoaderArgs) =>
-  load(async () => {
-    const asked = new URL(request.url).searchParams.get("show");
-    const show = saleViews.find((view) => view === asked) ?? "open";
-    return { show, first: await api.get<TeamSales>(`/admin/sales?show=${show}`) };
-  });
-export { LoadError as ErrorBoundary };
+/** The page of the sales is a part of the board now. */
+export const clientLoader = () => redirect("/admin/pedidos?show=crm");
 
-export default function Page({ loaderData }: Route.ComponentProps) {
-  return <SalesPage key={loaderData.show} {...loaderData} />;
+export default function Page() {
+  return null;
 }

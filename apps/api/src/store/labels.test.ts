@@ -281,7 +281,7 @@ describe("the parcel", () => {
     await follow();
     await follow();
     expect((await shop.show(access)).stage).toBe("undelivered");
-    expect((await shop.teamList()).orders.map(({ number }) => number)).toEqual([access.number]);
+    expect((await shop.teamList()).map(({ number }) => number)).toEqual([access.number]);
     expect(await emails()).toEqual(["order-sent", "undelivered-team"]);
     await shop.teamOrder(access.number, "returned", {});
     expect(await shop.show(access)).toMatchObject({ stage: "preparing", tracking: null });

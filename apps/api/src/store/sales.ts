@@ -96,7 +96,7 @@ export const saleColumns = `id, external_id, version::float8 AS version, access_
   next, latest, order_id`;
 
 /** SQL: whether the version that waits for a payment says that nobody should pay: it was lost, or its money came. */
-const isOver = "(won_sales.next->>'lost' = 'true' OR won_sales.next->>'received' = 'true')";
+export const isOver = "(won_sales.next->>'lost' = 'true' OR won_sales.next->>'received' = 'true')";
 
 /** Refuses a new payment of an order whose sale was lost, or whose money came another way, while a card was in review. */
 export async function refuseOver(queries: Queries, orderId: string) {
@@ -254,7 +254,7 @@ export async function tieOrder(store: Store, queries: Queries, saleId: string, o
        late_at = CASE WHEN $6 THEN now() END, latest = CASE WHEN $6 THEN $7::jsonb ELSE latest END WHERE id = $1`,
     [saleId, orderId, JSON.stringify(paid.items), paid.discountCents, paid.shippingCents, late, JSON.stringify(now)],
   );
-  if (late) await warnOfSale(store, queries, row, "changed_after_order");
+  if (late) await warnOfSale(store, queries, { ...row, order_id: orderId }, "changed_after_order");
 }
 
 const termsIn = ({ items, discountCents, shippingCents, received, at }: Terms): Terms => ({

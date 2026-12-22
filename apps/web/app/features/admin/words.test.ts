@@ -64,3 +64,16 @@ test("each refused session has its page", () => {
   expect(errorMessage(new ApiError(429, "unknown"))).toContain("Muitas tentativas");
   expect(errorMessage(new Error("x"))).toBe("Algo deu errado. Tente de novo.");
 });
+
+test("the history says what was done", () => {
+  expect(logTitle({ area: "order", subject: "1001", at: "", by: "", changes: [] })).toBe("Pedido 1001");
+  expect(describeChange({ field: "sent", from: null, to: "AA1" }, "order")).toBe("enviado: AA1");
+  expect(describeChange({ field: "sent", from: "", to: "AA1" }, "order")).toBe("envio corrigido: AA1");
+  expect(describeChange({ field: "delivered", from: true, to: false }, "order")).toBe("entrega desfeita");
+  expect(logTitle({ area: "sale", subject: "deal_88", at: "", by: "", changes: [] })).toBe("Venda deal_88");
+  expect(describeChange({ field: "received", from: false, to: true }, "sale")).toBe("marcou o pagamento como recebido");
+  expect(describeChange({ field: "gaveUp", from: null, to: "2026-12-20" }, "order")).toBe("cancelamento pedido pelo cliente em 20/12/2026");
+  expect(describeChange({ field: "gaveUp", from: true, to: false }, "order")).toBe("o cliente vai ficar com o pedido");
+  expect(describeChange({ field: "shippingByCustomer", from: null, to: 1890 }, "order")).toBe("frete da entrega por conta do cliente: R$ 18,90");
+  expect(describeChange({ field: "returnByCustomer", from: null, to: 0 }, "order")).toBe("frete da volta pago pelo cliente, por fora");
+});
