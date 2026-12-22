@@ -23,7 +23,7 @@ export interface Letter {
 }
 
 /** `no_units`: the payment came when the candles had ended. `outside`: the money was returned at the gateway. */
-export type CanceledWhy = "unpaid" | "asked" | "team" | "no_units" | "outside";
+export type CanceledWhy = "unpaid" | "team" | "no_units" | "outside";
 
 function write(order: Order, subject: string, blocks: Block[]): Email {
   if (!order.test) return compose(subject, blocks);
@@ -107,7 +107,7 @@ export const paidEmail = (letter: Letter) =>
     { text: summary(letter.order) },
     { text: delivery(letter.order) },
     {
-      text: "Se mudar de ideia, use a página do pedido: você cancela sozinho por 7 dias, enquanto não começamos o preparo, e depois pode desistir da compra até 7 dias depois de receber.",
+      text: "Se mudar de ideia, responda a este email ou fale com a gente no WhatsApp. Você pode desistir da compra até 7 dias depois de receber.",
     },
     { link: "Acompanhar o pedido", url: letter.link },
     ...contact(letter),
@@ -128,7 +128,6 @@ export const teamEmail = (letter: Letter, stockShort: boolean) =>
 
 const money = {
   unpaid: "Nada foi cobrado.",
-  asked: `Vamos devolver todo o valor, pelo mesmo meio do pagamento. ${refundTime()}`,
   team: `Cancelamos o seu pedido e vamos devolver todo o valor, pelo mesmo meio do pagamento. ${refundTime()}`,
   no_units: `O pagamento chegou depois do prazo, quando as velas já tinham acabado. Vamos devolver todo o valor, pelo mesmo meio do pagamento. ${refundTime()}`,
   outside: "O valor pago já foi devolvido, pelo mesmo meio do pagamento.",
@@ -182,7 +181,7 @@ export const deliveredEmail = (letter: Letter) => {
         : "A entrega foi concluída. Se o pacote não chegou até você, fale com a gente.",
     },
     ...(withdrawUntil
-      ? [{ text: `Se mudar de ideia, você pode desistir da compra na página do pedido até ${formatDay(withdrawUntil)}.` }]
+      ? [{ text: `Se mudar de ideia, você pode desistir da compra até ${formatDay(withdrawUntil)}: responda a este email ou fale com a gente no WhatsApp.` }]
       : []),
     { link: "Ver o pedido", url: letter.link },
     ...contact(letter),
@@ -205,7 +204,7 @@ export const keptEmail = (letter: Letter) =>
   write(letter.order, `Seu pedido ${letter.order.number} continua valendo`, [
     { title: "Seu pedido continua valendo" },
     {
-      text: "Registramos que você vai ficar com o pedido, e a desistência foi encerrada. Se não foi isso que combinamos, você pode desistir de novo na página do pedido.",
+      text: "Registramos que você vai ficar com o pedido, e a desistência foi encerrada. Se não foi isso que combinamos, responda a este email ou fale com a gente no WhatsApp.",
     },
     { link: "Ver o pedido", url: letter.link },
     ...contact(letter),
@@ -244,7 +243,6 @@ export const teamNoticeEmail = (letter: Letter, notice: TeamNotice, panel: strin
 
 const teamReasons = {
   unpaid: "",
-  asked: "O cliente cancelou pela página do pedido. A loja já pediu a devolução de todo o valor.",
   team: "",
   no_units: "O pagamento chegou depois do prazo e não havia mais unidades. A loja já pediu a devolução de todo o valor.",
   outside: "O valor foi devolvido direto no Mercado Pago. O estoque ficou como estava: confira a contagem.",

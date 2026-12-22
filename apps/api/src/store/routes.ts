@@ -12,7 +12,6 @@ import { limited } from "./limits.ts";
 import { logged } from "./outside.ts";
 import { receiveLabelNotice } from "./parcels.ts";
 import { restartPix, showOrder } from "./payments.ts";
-import { withdraw } from "./progress.ts";
 import { createOrder, quote } from "./purchase.ts";
 import { Refusal, type StoreProblem, unavailable } from "./refusal.ts";
 import type { Store } from "./store.ts";
@@ -31,7 +30,6 @@ const statuses: Record<StoreProblem, 404 | 409 | 422 | 503> = {
   too_many_cards: 409,
   not_cancelable: 409,
   signed_out: 409,
-  not_withdrawable: 409,
   not_now: 409,
   changed_elsewhere: 409,
   refund_over: 409,
@@ -88,12 +86,8 @@ export function storeRoutes(store: Store | null, accounts: Accounts | null = nul
     answer(c, () => restartPix(store, c.req.param("number"), c.req.header("x-order-key") ?? "")),
   );
 
-  routes.post("/orders/:number/cancel", lookups, async (c) => {
-    const { paid } = await jsonBody(c);
-    return answer(c, () => cancelOrder(store, c.req.param("number"), c.req.header("x-order-key") ?? "", paid === true));
-  });
-  routes.post("/orders/:number/withdraw", lookups, (c) =>
-    answer(c, () => withdraw(store, c.req.param("number"), c.req.header("x-order-key") ?? "")),
+  routes.post("/orders/:number/cancel", lookups, (c) =>
+    answer(c, () => cancelOrder(store, c.req.param("number"), c.req.header("x-order-key") ?? "")),
   );
   // Someone with a list of stolen cards finds out little here.
   const charges = limited({ windowMs: 60 * minute, each: 10, all: 100 });

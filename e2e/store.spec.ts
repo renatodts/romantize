@@ -146,19 +146,21 @@ test("an order that was not paid is canceled after one question", async ({ page 
   await expect(page.getByRole("button", { name: "Cancelar pedido" })).toHaveCount(0);
 });
 
-test("a paid order is canceled, and the page says what came back", async ({ page }) => {
+test("a paid order says how to give up, and has no button for it", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 812 });
   await orderByCard(page);
   await page.getByRole("button", { name: "Pagar", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pagamento confirmado");
-  await page.getByRole("button", { name: "Cancelar e receber o dinheiro de volta" }).click();
-  await expect(page.getByText("Devolvemos todo o valor")).toBeVisible();
+  const way = page.locator("p", { hasText: "Para desistir da compra" });
+  await expect(way).toContainText("até 7 dias depois de receber");
+  const number = new URL(page.url()).pathname.split("/").pop();
+  await expect(way.getByRole("link", { name: /@/ })).toHaveAttribute(
+    "href",
+    new RegExp(`^mailto:.+@.+\\?subject=Desist%C3%AAncia%20do%20pedido%20${number}$`),
+  );
+  await expect(way.getByRole("link", { name: "WhatsApp" })).toHaveAttribute("href", new RegExp(`^https://wa\\.me/\\d+\\?text=.*${number}`));
+  await expect(page.getByRole("button", { name: /cancelar|desistir/i })).toHaveCount(0);
   expect(await fitsScreen(page)).toBe(true);
-  await page.getByRole("button", { name: "Sim, cancelar" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pedido cancelado");
-  await expect(page.getByText(/Dinheiro devolvido: R\$/)).toBeVisible({ timeout: 30_000 });
-  await page.reload();
-  await expect(page.getByText(/Dinheiro devolvido: R\$/)).toBeVisible();
 });
 
 test("the Pix code can be copied", async ({ page, context }) => {
@@ -385,7 +387,7 @@ test("the help pages tell how the store works", async ({ page }) => {
   await expect(page.getByText("Posso cancelar?")).toBeVisible();
   await expect(page.getByText("Posso retirar em Florianópolis?")).toBeVisible();
   await page.goto("/envio-e-trocas");
-  await expect(page.getByText("Você pode cancelar na página do pedido")).toBeVisible();
+  await expect(page.getByText("Enquanto não pagou, você cancela na página do pedido.")).toBeVisible();
   await page.goto("/termos");
   await expect(page.getByText("por Pix ou com cartão")).toBeVisible();
   await page.goto("/privacidade");

@@ -102,7 +102,7 @@ Money follows these rules, in `payments.ts`, `cards.ts`, `cancel.ts` and `refund
 - A card is charged once. When the answer is lost, the payment is looked up by its reference, and never sent again.
 - A payment is always read, canceled and returned by the gateway that made it, simulated ones included.
 - Money that arrives for an order that is over, or already paid, goes back by itself. So does the money of a canceled order: a row in `refunds` is retried until the gateway says it is done, and the team gets an email after a day.
-- A customer cancels alone until 7 days after paying, while nobody started the preparation or a label. From then until the end of the 7th day after the delivery, in São Paulo, the customer gives up on the same page, as article 49 of the consumer code asks: the store confirms by email at once, and the money goes back when the team cancels the order.
+- A customer cancels alone only an order that was not paid. To give up a paid one, the customer writes by email or WhatsApp until the end of the 7th day after the delivery, in São Paulo, as article 49 of the consumer code gives; the order's page, the emails and the help pages say how. The money goes back when the team cancels the order.
 - The team cancels a paid order at any stage, within the 180 days in which Mercado Pago returns money. The panel sends the stage it showed, and an order that moved since is refused.
 - Canceling returns to the stock only what the order took from it, and nothing once a parcel left. A refund made at Mercado Pago itself cancels the order and leaves the stock for the team to count.
 

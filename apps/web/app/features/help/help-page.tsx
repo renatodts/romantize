@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { SiteCatalog } from "../site/catalog-reader";
+import { GiveUpContact } from "../site/give-up-contact";
 import { helpLinks, policyLinks } from "../site/help-links";
 import { SitePage } from "../site/site-page";
 import { ContactLink } from "./contact-link";
@@ -9,7 +10,7 @@ interface Question {
   answer: ReactNode;
 }
 
-const subjectsFor = (selling: boolean, pickup: boolean, cards: boolean, accounts: boolean): { title: string; questions: Question[] }[] => [
+const subjectsFor = (store: SiteCatalog["store"], selling: boolean, pickup: boolean, cards: boolean, accounts: boolean): { title: string; questions: Question[] }[] => [
   {
     title: "Pedidos",
     questions: [
@@ -29,8 +30,13 @@ const subjectsFor = (selling: boolean, pickup: boolean, cards: boolean, accounts
         ? [
             {
               question: "Posso cancelar?",
-              answer:
-                "Sim, na página do pedido, que chega no seu email. Antes de pagar, nada é cobrado. Depois de pagar, você cancela sozinho por 7 dias, enquanto não começamos o preparo. Daí em diante, a mesma página tem “Desistir da compra”, até 7 dias depois de você receber. Nos dois casos, devolvemos todo o valor pelo mesmo meio do pagamento.",
+              answer: (
+                <>
+                  Sim. Antes de pagar, use “Cancelar pedido” na página do pedido, e nada é cobrado. Depois de pagar,{" "}
+                  <GiveUpContact store={store} />. Você pode desistir até 7 dias depois de receber, e devolvemos todo o
+                  valor pelo mesmo meio do pagamento.
+                </>
+              ),
             },
             {
               question: "Onde está o meu pedido?",
@@ -137,7 +143,7 @@ export function HelpPage({ site }: { site: SiteCatalog }) {
             </a>
           ))}
         </nav>
-        {subjectsFor(site.store?.selling ?? false, site.store?.pickupDays != null, site.store?.cards != null, site.store?.accounts ?? false).map(({ title, questions }) => (
+        {subjectsFor(site.store, site.store?.selling ?? false, site.store?.pickupDays != null, site.store?.cards != null, site.store?.accounts ?? false).map(({ title, questions }) => (
           <section key={title}>
             <h2>{title}</h2>
             {questions.map(({ question, answer }) => (

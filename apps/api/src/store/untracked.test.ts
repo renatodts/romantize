@@ -80,7 +80,7 @@ describe("the count", () => {
     expect(await shop.teamOrder(access.number)).toMatchObject({ stockShort: false });
     const [email] = await rowsOf("SELECT text FROM outbox_emails WHERE key LIKE 'order-paid-team:%'");
     expect(email?.text).not.toContain("não havia mais");
-    await shop.cancel(access);
+    await shop.teamOrder(access.number, "cancel", { stage: "paid" });
     expect([await stockOf(), await stockOf(clara)]).toEqual([3, 3]);
   });
 
@@ -99,13 +99,13 @@ describe("the count", () => {
     await start({ stock: 3, test: false });
     const untracked = await shop.paidOrder();
     await track(true);
-    await shop.cancel(untracked);
+    await shop.teamOrder(untracked.number, "cancel", { stage: "paid" });
     expect(await stockOf()).toBe(3);
 
     const tracked = await shop.paidOrder();
     expect(await stockOf()).toBe(2);
     await track(false);
-    await shop.cancel(tracked);
+    await shop.teamOrder(tracked.number, "cancel", { stage: "paid" });
     expect(await stockOf()).toBe(3);
   });
 });
