@@ -3,11 +3,11 @@ import { createTestStore, crmReadKey } from "../store/store.testing.ts";
 import { settleSales } from "../store/sales.ts";
 import { followParcels } from "../store/parcels.ts";
 import { returnMoney } from "../store/refunds.ts";
-import { sendSecret, simulatedCrm } from "./crm.testing.ts";
+import { feedKey, sendSecret, simulatedCrm } from "./crm.testing.ts";
 import { retryOrders, sendOrders } from "./outbox.ts";
 import { readIntegration } from "./settings.ts";
 import { secretKey } from "./signature.ts";
-import { forgetMessages } from "./work.ts";
+import { forgetMessages, work } from "./work.ts";
 
 let close = async () => {};
 afterEach(() => close());
@@ -341,6 +341,30 @@ it("forgets old messages and old changes, and never the last change of an order"
   expect(await shop.count("order_changes")).toBe(1);
   expect(await shop.count("integration_messages")).toBe(0);
   expect(await (await read("/orders")).json()).toMatchObject({ orders: [{ status: "paid" }] });
+});
+
+it("reads superbaileys again even when the sending took all of its minute", async () => {
+  const { shop, crm } = await connected();
+  await shop.order();
+  await shop.order({ email: "outra@example.com" });
+  crm.pages = { "": { changes: [], next: "A" }, A: { changes: [], next: "A" } };
+  vi.useFakeTimers({ toFake: ["Date"] });
+  crm.answer = () => {
+    vi.setSystemTime(Date.now() + 61_000);
+    return 200;
+  };
+  const integration = { ...shop.integration, send: { url: crm.url, key: secretKey(sendSecret) as Buffer }, feed: { url: crm.feedUrl, key: feedKey } };
+  try {
+    await work(shop.store, integration);
+    expect(crm.received).toHaveLength(1);
+    expect(crm.asked).toHaveLength(1);
+    // Only every 10 minutes, however many rounds there are.
+    await work(shop.store, integration);
+    expect(crm.received).toHaveLength(2);
+    expect(crm.asked).toHaveLength(1);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("applies by itself what waited for a payment", async () => {
