@@ -1,5 +1,6 @@
 import { settleSales } from "../store/sales.ts";
 import type { Store } from "../store/store.ts";
+import { readFeed } from "./feed.ts";
 import { sendOrders } from "./outbox.ts";
 import type { Integration } from "./settings.ts";
 
@@ -30,6 +31,7 @@ async function work(store: Store, integration: Integration, until: number) {
     });
   await attempt("settleSales", () => settleSales(store));
   const answered = await attempt("sendOrders", () => sendOrders(store, integration, until));
+  await attempt("readFeed", () => readFeed(store, integration, until));
   await attempt("forgetMessages", () => forgetMessages(store));
   return answered !== false;
 }

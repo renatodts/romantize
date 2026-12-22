@@ -156,6 +156,8 @@ function SaleForm({ site, id, sale, onReload }: Parameters<typeof SaleView>[0]) 
   const only = options.length === 1 ? options[0] : undefined;
   const option = only ?? options.find((one) => one.id === shippingId);
   const shippingCents = pickup ? 0 : option?.priceCents;
+  // What was paid is known before the address.
+  const shownCents = received ? (sale.shippingCents ?? 0) : shippingCents;
   const units = items.reduce((sum, { quantity }) => sum + quantity, 0);
 
   // A price is of one CEP.
@@ -312,10 +314,10 @@ function SaleForm({ site, id, sale, onReload }: Parameters<typeof SaleView>[0]) 
               </>
             )}
             <dt>{pickup ? "Retirada" : "Entrega"}</dt>
-            <dd>{shippingCents === undefined ? "a calcular" : shippingCents === 0 ? "grátis" : formatPrice(shippingCents)}</dd>
+            <dd>{shownCents === undefined ? "a calcular" : shownCents === 0 ? "grátis" : formatPrice(shownCents)}</dd>
             <dt className="total">{received ? "Total já pago" : "Total"}</dt>
             <dd className="total">
-              {shippingCents === undefined ? "–" : formatPrice(itemsCents - discountCents + shippingCents)}
+              {shownCents === undefined ? "–" : formatPrice(itemsCents - discountCents + shownCents)}
             </dd>
           </dl>
           {failure && (

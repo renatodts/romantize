@@ -35,6 +35,11 @@ export function PrivacyPage({ site }: { site: SiteCatalog }) {
             devolver o dinheiro. O Resend recebe o seu email e a mensagem sobre o pedido, para entregar os avisos.
           </p>
           <p>
+            O nosso sistema de atendimento pelo WhatsApp também recebe o seu nome, WhatsApp e email, as velas, o valor e o
+            andamento do pedido, para quem conversa com você saber do que se trata. O CPF e o endereço não vão para ele. Quando
+            você combina uma compra pelo WhatsApp, ele manda para cá o seu contato e o que foi combinado.
+          </p>
+          <p>
               Se você pagar com cartão, os dados dele são digitados em um formulário do Mercado Pago, dentro da página do pedido, e vão direto
               para ele. Nós não vemos nem guardamos o número. Recebemos só um código que serve para uma cobrança, e guardamos
               o número de parcelas e o valor cobrado. Para evitar fraudes, esse formulário também coleta dados do seu aparelho e
@@ -63,7 +68,8 @@ export function PrivacyPage({ site }: { site: SiteCatalog }) {
           <p>
             Você pode mudar esses dados ou apagar a conta quando quiser, em <a href="/conta/dados">Seus dados</a>. Os
             pedidos continuam conosco, com os dados da compra, para a nota fiscal e o atendimento, e também o registro
-            dos emails que enviamos.
+            dos emails que enviamos. Se o seu email estiver confirmado, apagamos junto a cópia do seu contato que veio do
+            atendimento e as compras combinadas que ninguém pagou. Para sair também do atendimento, fale com a gente.
           </p>
         </>
       )}

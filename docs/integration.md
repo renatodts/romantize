@@ -1,0 +1,216 @@
+# Integration with superbaileys
+
+The contract between the store and superbaileys, the CRM where sales by WhatsApp are won. Whoever changes one side reads this first, because both sides change together. The tests send the examples marked here exactly as they are written. How to turn it on is in [development.md](development.md#superbaileys).
+
+## Who owns what
+
+| Record | Owner | The other side |
+| --- | --- | --- |
+| Contact, conversation, lead, won sale | superbaileys | The store keeps a copy and never tells of a change |
+| Product, price, stock, order, payment, shipping | the store | superbaileys keeps a copy and never tells of a change |
+
+That is what keeps a change from going back and forth. Whoever receives one updates everything on its own side, and does not send it back.
+
+Each record has a **version**: a positive whole number that grows with every change of that record, written in the same transaction. A message carries the whole record, not what differs. The receiver applies it only when its version is higher than the one it has, and answers success either way. So a message may come twice, late or out of order.
+
+## Messages
+
+Both sides follow [Standard Webhooks 1.0.0](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md): a `POST` with JSON, and the headers `webhook-id`, `webhook-timestamp` and `webhook-signature`. The signature is the base64 HMAC-SHA256 of `{id}.{timestamp}.{body}`, with the bytes after `whsec_` as the key. The body is signed as it travels. A message more than 5 minutes away is refused. Each direction has its own secret.
+
+A `2xx` is the only success. Whoever sends tries again after 1, 2, 4... minutes, up to an hour, with the same `webhook-id` and a new time, and stops after 3 days. A `400` is not worth trying again: a person has to look.
+
+## superbaileys to the store
+
+`POST /api/integration/events`
+
+<!-- example -->
+```json
+{
+  "type": "contact.changed",
+  "timestamp": "2026-12-22T12:00:00Z",
+  "data": { "id": "ct_1", "version": 6, "name": "Ana Souza", "whatsapp": "5548999990000", "email": "ana@exemplo.com" }
+}
+```
+
+`whatsapp` has only digits, with the country code. `name`, `whatsapp` and `email` may be `null`. One that is not valid is kept empty, and the rest is taken.
+
+<!-- example -->
+```json
+{ "type": "contact.deleted", "timestamp": "2026-12-22T12:00:00Z", "data": { "id": "ct_1", "version": 7 } }
+```
+
+Sent when a sale is won, and again after each change of it:
+
+<!-- example -->
+```json
+{
+  "type": "sale.won",
+  "timestamp": "2026-12-22T12:00:00Z",
+  "data": {
+    "id": "deal_88",
+    "version": 3,
+    "contact": { "id": "ct_1", "name": "Ana Souza", "whatsapp": "5548999990000", "email": null },
+    "items": [{ "sizeId": "0b0f6c1e-2f5e-4a57-9d1c-3f1f0a9f2b10", "quantity": 2 }],
+    "discountCents": 1000,
+    "shippingCents": 1500,
+    "received": false
+  }
+}
+```
+
+| Field | Needed | Rule |
+| --- | --- | --- |
+| `id` | yes | The sale. It has one live order at most |
+| `contact.id` | yes | Up to 200 characters, as every id |
+| `contact.name`, `whatsapp`, `email` | no | They fill in the customer's form |
+| `items` | yes | 1 to 20, each `sizeId` once, 1 to 10 of each. The ids come from `/products` |
+| `discountCents` | no | Taken from the candles, half of them at most |
+| `shippingCents` | no | The agreed shipping. Without it, the customer chooses and pays |
+| `received` | no | `true` when the money already came without the site |
+| `receivedCents` | when `received` | Exactly the candles minus the discount plus `shippingCents` |
+
+All money is in whole cents. The prices are the store's, of when the version came, and hold for 30 days. A new version brings the prices and the 30 days again.
+
+When the sale is no longer won:
+
+<!-- example -->
+```json
+{ "type": "sale.lost", "timestamp": "2026-12-22T12:05:00Z", "data": { "id": "deal_88", "version": 4 } }
+```
+
+### Answers
+
+About a contact, `{ "applied": true }`. About a sale, how it is now:
+
+```json
+{
+  "applied": true,
+  "sale": {
+    "id": "deal_88",
+    "version": 3,
+    "state": "waiting",
+    "pending": false,
+    "link": "https://beta.romantize.com/venda/…#…",
+    "order": null,
+    "received": false,
+    "itemsCents": 13000,
+    "discountCents": 1000,
+    "problem": null
+  }
+}
+```
+
+`applied: false` is a success too: something as new was here, or the version waits for a payment to end (`pending: true`), or the order was paid already.
+
+| `state` | Meaning |
+| --- | --- |
+| `waiting` | For the customer, or the team, to complete it with the link |
+| `paying` | An order waits for its payment |
+| `ordered` | It was paid. `order` is the number |
+| `canceled` | It was lost |
+
+| `problem` | Meaning |
+| --- | --- |
+| `sold_out`, `not_for_sale` | A candle ended, left the site, or the store is paused |
+| `link_expired` | 30 days went by. A new version renews it |
+| `changed_after_order` | It changed after it was paid. The order stayed as it was, and a person looks |
+| `refund_due` | It was lost after its money was received, and somebody has to give it back |
+
+The `link` opens the purchase. Keep it out of logs and lists.
+
+| Status | Body | What to do |
+| --- | --- | --- |
+| `400` | `{ "error": "invalid", "field": "data.discountCents" }` | A person corrects it |
+| `401` | `{ "error": "not_signed" }` | Check the secret and the clock |
+| `413` | `{ "error": "too_large" }` | 64 KB at most |
+| `429` | `{ "error": "too_many" }` | Try later. 600 a minute |
+| `503` | `{ "error": "integration_off" }` | The secret is not set in the store. Try later |
+
+## Reading the store
+
+With `Authorization: Bearer <INTEGRATION_READ_KEY>`.
+
+| Address | Answer |
+| --- | --- |
+| `GET /api/integration/products` | `{ "products": [{ "sizeId", "name", "size", "priceCents", "sale", "available" }] }`. `sale` is `open`, `sold_out` or `off`. `available` is `null` for a candle without stock control |
+| `GET /api/integration/orders?after=X` | `{ "orders": […], "next": "Y" }`, 100 at a time, the oldest change first. Each order is as the `data` below. Without `after`, from the start. When there is nothing more, `orders` is empty and `next` stays |
+| `GET /api/integration/sales/{id}` | The `sale` above, as it is now. `404` when it never came |
+
+## The store to superbaileys
+
+`POST` to `INTEGRATION_URL`, after each change of an order, whoever made it:
+
+<!-- order -->
+```json
+{
+  "type": "order.changed",
+  "timestamp": "2026-12-22T12:05:00Z",
+  "data": {
+    "number": 1042,
+    "version": 981,
+    "test": true,
+    "saleId": "deal_88",
+    "contactId": "ct_1",
+    "status": "paid",
+    "stage": "preparing",
+    "createdAt": "2026-12-22T12:03:00Z",
+    "paidAt": "2026-12-22T12:04:10Z",
+    "customer": { "name": "Ana Souza", "whatsapp": "5548999990000", "email": "ana@exemplo.com" },
+    "items": [
+      { "sizeId": "0b0f6c1e-2f5e-4a57-9d1c-3f1f0a9f2b10", "name": "Calma", "size": "170 g", "quantity": 2, "priceCents": 6500 }
+    ],
+    "itemsCents": 13000,
+    "discountCents": 1000,
+    "shippingCents": 1500,
+    "totalCents": 13500,
+    "payment": "pix",
+    "delivery": "carrier",
+    "tracking": null,
+    "withdrawalAskedAt": null,
+    "refund": null,
+    "panelUrl": "https://beta.romantize.com/admin/pedidos/1042"
+  }
+}
+```
+
+| Field | Values |
+| --- | --- |
+| `saleId`, `contactId` | `null` for an order that began on the site |
+| `status` | `awaiting_payment`, `paid`, `expired` (not paid in an hour), `canceled` |
+| `stage` | Only while paid: `paid`, `preparing`, `sent`, `undelivered`, `delivered` |
+| `payment` | `pix`, `card`, `outside` (received without the site). `null` until it is paid |
+| `delivery` | `carrier` or `pickup` |
+| `tracking` | `{ "carrier", "code", "url" }`, or `null`. `code` may be empty and `url` may be `null` |
+| `withdrawalAskedAt` | When the customer asked to give up, until the team ends it |
+| `refund` | `{ "state": "waiting" \| "done", "cents" }`, or `null` |
+
+The CPF, the address and the key of the order never go. A sale may have an expired order and a newer one. New fields may appear, so ignore the ones you do not know.
+
+Answer `2xx` within 15 seconds. The store follows no redirect and sends only to `https`.
+
+## Reading superbaileys again
+
+Every 10 minutes the store asks what it may have missed: `GET <INTEGRATION_FEED_URL>?after=X`, with `Authorization: Bearer <INTEGRATION_FEED_KEY>`.
+
+<!-- feed -->
+```json
+{
+  "changes": [
+    {
+      "type": "contact.changed",
+      "timestamp": "2026-12-22T12:00:00Z",
+      "data": { "id": "ct_1", "version": 6, "name": "Ana Souza", "whatsapp": "5548999990000", "email": "ana@exemplo.com" }
+    }
+  ],
+  "next": "Y"
+}
+```
+
+- `changes` has contacts and sales as they are now, each once, the oldest change first, each written as its message. The erased and lost ones stay in it.
+- `next` is text that only superbaileys understands. It moves whenever there are changes. The first call has no `after`.
+- The store goes on asking until `changes` is empty, 20 pages at a time.
+- `next` must never pass a change that is still being written, or that one is lost for good.
+
+## What people see
+
+The panel has "Vendas do WhatsApp" with each sale, and "Integração" with what is on, the last 30 days of messages, what stopped and "Tentar de novo". A message is listed without what it said. In test, "Simular uma venda" brings one without superbaileys.

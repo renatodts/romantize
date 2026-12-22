@@ -1,7 +1,7 @@
 # Integration with superbaileys, the store's side
 
 **Approved**: 2026-12-22 - user: "Quero que você assuma esse projeto como a minha software factory. Só me chame quando precisar resolver questões que você não pode ser proativo por motivos importantes." (standing mandate of 2026-12-21, given before this plan was written; he has not read this plan. He did answer the discovery document and asked for "o nosso lado pronto" on 2026-12-22. It does not cover the live site, the domain, credentials or spending)
-**Settled mid-build:** none
+**Settled mid-build:** 2026-12-22 - the outcome of the discovery in superbaileys changes the contract (Answers, Q9 to Q11): criteria 30 to 37 replace 5, 26 and 29 where they differ - user: "Traga as respostas e prossiga no dev:"; "Pode implementar. Um esclarecimento: se uma venda com received: true passar por sale.lost e voltar como sale.won, os itens que já estavam no último sale.won aceito mantêm o preço daquela versão. O prazo do link é novo, mas o preço não, porque o cliente já pagou."
 **Review:** not sent yet
 **Fix pass:** not made yet
 **Break the plan:** round 1 - critical: 3 - (1) a later message erased the team's "Já recebi": its own column, which no message clears; (2) a change refused during a payment was lost for good: it is kept and applied when the payment ends without paying; (3) a received sale could be lost or erased with nobody told to return the money: it waits for the team as money to return, and an erased account does not cancel it. High, all changed too: prices are kept with the sale for 30 days; the amount received has to match; a received sale passes a paused store; `forget-test-orders` clears the point, the changes and test sales; the integration has its own timer and limits; the trigger only looks at what the message carries and takes no lock; erasing follows the sales of the person. Left as it is: a contact that superbaileys sends for the first time after an account was erased is stored, because the store keeps nothing to recognize it by
@@ -115,7 +115,8 @@ stateDiagram-v2
 | Route | In | Out | Status | Who |
 | --- | --- | --- | --- | --- |
 | `POST /api/integration/events` | `type`, `timestamp`, `data` with `id` and `version` | `applied`, and `sale` for a sale | `200`, `400 invalid`, `401 not_signed`, `413`, `429`, `503 integration_off` | superbaileys, signed |
-| `GET /api/integration/products` | nothing | `products[]` with `sizeId`, `name`, `size`, `priceCents`, `sale`, `available` | `200`, `401`, `503` | who has the read key |
+| `GET /api/integration/info` | nothing | `contract`, `name`, `test`, `currency`, `limits` | `200`, `401`, `503` | who has the read key |
+| `GET /api/integration/products` | nothing | `products[]` with `variantId`, `name`, `variant`, `priceCents`, `status`, `available` | `200`, `401`, `503` | who has the read key |
 | `GET /api/integration/orders` | `after` (a version) | `orders[]`, `next` | `200`, `401`, `503` | who has the read key |
 | `GET /api/integration/sales/:externalId` | nothing | the sale | `200`, `401`, `404`, `503` | who has the read key |
 | `GET /api/sales/:id` | header `x-sale-key` | items, discount, received, name, WhatsApp, email | `200`, `404`, `429` | who has the link |
@@ -197,6 +198,19 @@ stateDiagram-v2
     - a `sale.won` that never arrived → the sale exists after the next round; one already applied → nothing changes; 2 pages → both read; a point that does not move, or 20 pages → the rest waits for the next round
 28. The store SHALL keep each message in and out listed for 30 days with its id, type, record, time, result and why it failed, and without personal data
 
+### S5: The contract as superbaileys needs it (P1)
+
+**Acceptance Criteria**
+
+30. The messages of the integration SHALL call a size `variantId` and its label `variant`, in `sale.won`, `/products`, `order.changed` and the field of a 400 (`data.items.0.variantId`), and what a product's `sale` was SHALL be `status`; the `sale` object of the answers SHALL stay, and nothing outside the integration SHALL be renamed
+31. WHEN `/info` is read with the read key THEN it SHALL answer `contract` "1", the name, `test`, `BRL` and the limits, each one from the constant that validates a sale: 20 items, 10 of each, 50% of discount, 30 days
+32. WHEN a newer version changes only `contact`, before or after the payment, THEN the version and the contact SHALL be kept and nothing else: price, link, deadline and order stay, no limit is checked, and `changed_after_order` SHALL not be marked
+33. WHEN a newer version changes nothing THEN the version SHALL be kept and the link SHALL be the same; IF the link expired and `contact.id` is the same THEN the prices and the 30 days SHALL be renewed
+34. WHEN `items` (in any order), `discountCents`, `shippingCents`, `received` or `receivedCents` changes THEN before the payment the prices and the 30 days SHALL be renewed; after it the order SHALL stay and `changed_after_order` SHALL be marked; IF a later version says again what was paid THEN the mark SHALL go
+35. WHEN a sale comes with `received: true` THEN each size of the last accepted `sale.won` SHALL keep its unit price of that version, also with another quantity, an expired link, or when `received` was `false` in it; only a new size SHALL take the price of now; `receivedCents` SHALL be checked with those prices
+36. WHEN `sale.lost` is followed by a newer `sale.won` THEN the sale SHALL be valid again with 30 new days and the prices of now; IF it is received THEN criterion 35 SHALL hold for the prices of the last `sale.won`
+37. WHEN a sale names a contact that never came, or `name`, `whatsapp` or `email` is `null`, THEN it SHALL be accepted; WHEN a contact-only version arrives while somebody completes the sale THEN their confirmation SHALL still work
+
 ## Out of scope
 
 | Excluded | Why |
@@ -228,6 +242,10 @@ stateDiagram-v2
 - Q7 a lost message: "se a loja só recebe o número maior no sequencer, como saber os eventos perdidos no meio? algum endpoint pra reler? e ver o eventos" - criteria 20, 27, 28; door 7
 - Q8 not sending back: "mas como nao devolve, tem que atualizar sistemas subsequentes, nao?" - criterion 16; whoever receives updates its own side and does not tell the origin
 - Q6 may Claude settle the rest: "Quero que você assuma esse projeto como a minha software factory. Só me chame quando precisar resolver questões que você não pode ser proativo por motivos importantes." - Assumptions, all rows
+
+- Q9 the contract after the discovery in superbaileys, 2026-12-22: the text `prompt-romantize.md`, "O contrato entre os dois já existe [...] eu aprovei as mudanças abaixo. [...] Onde este texto e o contrato anterior divergirem, vale este." - criteria 30 to 37
+- Q10 the answers that Claude gave, with where the contact and the renewal meet, and the mark that goes away: "Pode implementar." - criteria 32 to 34, 37
+- Q11 a received sale that is lost and won again: "os itens que já estavam no último sale.won aceito mantêm o preço daquela versão. O prazo do link é novo, mas o preço não, porque o cliente já pagou. Inclua um teste disso e me avise se não couber." - criterion 36
 
 ## Differences from the source
 

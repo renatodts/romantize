@@ -3,6 +3,7 @@ import { type Account, formatCpf, formatWhatsapp, passwordLength } from "@romant
 import type { Context } from "hono";
 import { Fields, parseEmail } from "../admin/fields.ts";
 import type { Queries } from "../database.ts";
+import { forgetPerson } from "../integration/contacts.ts";
 import { readPerson } from "../store/customer.ts";
 import { type Accounts, changeLogin, isPassword, leave } from "./auth.ts";
 import { listAddresses } from "./addresses.ts";
@@ -89,10 +90,17 @@ export async function changePassword(accounts: Accounts, c: Context, id: string,
   await accounts.database.query("DELETE FROM customer_links WHERE customer_id = $1 AND kind = 'reset'", [id]);
 }
 
-/** Erases the account and all that is only in it. The orders stay, without the tie, and open by their links. */
+/** Erases the account, all that is only in it, and what superbaileys told of its person. The orders stay, without the tie, and open by their links. */
 export async function eraseAccount(accounts: Accounts, c: Context, id: string, body: Record<string, unknown>) {
   if (!(await isPassword(accounts, id, asText(body.current)))) throw wrongPassword();
-  await accounts.database.query(`DELETE FROM customers WHERE "id" = $1`, [id]);
+  await accounts.database.transaction(async (queries) => {
+    const { rows } = await queries.query<{ email: string; confirmed: boolean }>(
+      `DELETE FROM customers WHERE "id" = $1 RETURNING "email", "emailVerified" AS confirmed`,
+      [id],
+    );
+    // Without the confirmation, the email may be of somebody else.
+    if (rows[0]?.confirmed) await forgetPerson(queries, rows[0].email, accounts.test);
+  });
   await leave(accounts, c);
 }
 

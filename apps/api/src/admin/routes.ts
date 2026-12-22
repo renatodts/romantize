@@ -11,6 +11,8 @@ import {
   readCollection,
   saveCollection,
 } from "./collections.ts";
+import type { Integration } from "../integration/settings.ts";
+import { teamIntegrationRoutes } from "../integration/team-routes.ts";
 import type { Outcome } from "./outcome.ts";
 import type { Store } from "../store/store.ts";
 import { teamOrderRoutes } from "../store/team-routes.ts";
@@ -24,7 +26,7 @@ import { countStock, readMovements } from "./stock.ts";
 const sizeId = ":sizeId{[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}}";
 
 /** Everything under `/api/admin`. The guard comes first, so no route can be reached around it. */
-export function adminRoutes(database: Database, staff: Staff, store: Store | null) {
+export function adminRoutes(database: Database, staff: Staff, store: Store | null, integration: Integration | null) {
   const admin = new Hono<StaffEnv>();
   admin.use(onlyStaff(staff));
 
@@ -102,6 +104,7 @@ export function adminRoutes(database: Database, staff: Staff, store: Store | nul
 
   admin.route("/orders", teamOrderRoutes(store));
   admin.route("/sales", teamSaleRoutes(store));
+  admin.route("/", teamIntegrationRoutes(store, integration));
 
   admin.all("*", (c) => c.json(failure("not_found"), 404));
   return admin;

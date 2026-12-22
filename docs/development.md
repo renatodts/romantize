@@ -126,6 +126,23 @@ A parcel is a row of `shipments`, sent by hand or with a label (`labels.ts`, `pa
 - To stop selling for a while, empty the preparation time in "Envio" in the panel. Do not change `STORE_MODE`.
 - An order of the other kind gets no payment and no label. `orders.test` never changes.
 
+### Superbaileys
+
+superbaileys is the owner's CRM. Contacts and won sales come from it, and orders go to it. The messages, fields, answers and retries are the contract in [integration.md](integration.md): both sides change together. The code is in `apps/api/src/integration`, and what a sale is, in `store/sales.ts`.
+
+| Variable (API) | What it is |
+| --- | --- |
+| `INTEGRATION_RECEIVE_SECRET` | `whsec_` and base64. Checks what superbaileys sends. Without it nothing is accepted |
+| `INTEGRATION_READ_KEY` | At least 24 characters. superbaileys shows it to read products, orders and sales. Without it nothing is shown |
+| `INTEGRATION_URL`, `INTEGRATION_SEND_SECRET` | Where the orders go, in `https`, and what signs them. A store in test without them records each message as simulated |
+| `INTEGRATION_FEED_URL`, `INTEGRATION_FEED_KEY` | Where the store reads again what changed in superbaileys, every 10 minutes, and the key it shows |
+
+- Each pair works without the others. A value that is wrong is left off and the log says which. A store that charges sends and reads nothing away from `romantize.com`.
+- The store never sends back a contact or a sale, so nothing goes round in circles.
+- A sale is not an order: it becomes one when somebody completes it at `/venda/<id>#<key>`. The key is a secret like the one of an order.
+- Money received without the site is a payment `outside`. No gateway knows it, and a person returns it.
+- Erasing an account with a confirmed email empties its contacts and its sales that nobody ordered or paid: `forgetPerson`. A later message does not bring them back.
+
 ## Safety headers and limits
 
 `apps/web/server/app.ts` writes them. No page can be shown inside another site. Browsers remember for a year that the address is encrypted, without its subdomains, which have other uses. `/checkout` and `/pedidos` run only this site's scripts, plus Mercado Pago's on the page of an order, so a new outside script does not work there unless it is allowed on purpose.

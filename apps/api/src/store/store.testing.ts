@@ -10,6 +10,7 @@ import type { CarrierOption, Parcel } from "./carriers.ts";
 import { type CardRequest, type Gateway, type GatewayPayment, type PixRequest, simulatedGateway } from "./gateways.ts";
 import type { Integration } from "../integration/settings.ts";
 import { secretKey } from "../integration/signature.ts";
+import { teamIntegrationRoutes } from "../integration/team-routes.ts";
 import type { Message } from "./outbox.ts";
 import { ServiceError } from "./outside.ts";
 import type { StaffEnv } from "../staff/routes.ts";
@@ -211,8 +212,9 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
   shared ??= createTestDatabase();
   const { database, pool } = await shared;
   await database.query(
-    "TRUNCATE admin_log, orders, shipments, order_items, payments, webhook_events, refunds, outbox_emails, simulated_ends, stock_movements, customers, customer_sessions, customer_logins, customer_links, customer_addresses, won_sales, integration_messages, order_changes, order_sends RESTART IDENTITY",
+    "TRUNCATE admin_log, orders, shipments, order_items, payments, webhook_events, refunds, outbox_emails, simulated_ends, stock_movements, customers, customer_sessions, customer_logins, customer_links, customer_addresses, won_sales, integration_messages, order_changes, order_sends, contacts RESTART IDENTITY",
   );
+  await database.query("UPDATE integration_state SET feed_next = NULL, feed_asked_at = NULL, feed_read_at = NULL, feed_problem = ''");
   await database.query(
     `INSERT INTO "user" ("id", "name", "email", "role", "emailVerified") VALUES ($1, $2, $3, 'staff', true) ON CONFLICT DO NOTHING`,
     [member.id, member.name, member.email],
@@ -303,6 +305,7 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
   });
   panel.route("/orders", teamOrderRoutes(store));
   panel.route("/sales", teamSaleRoutes(store));
+  panel.route("/", teamIntegrationRoutes(store, integration));
   /** What someone of the team, already inside the panel, asks about an order. The guard has its own tests. */
   const team = (number: number | string, step?: string, body?: unknown) =>
     panel.request(`/orders/${number}${step ? `/${step}` : ""}`, body === undefined ? {} : { method: "POST", body: JSON.stringify(body) });
@@ -370,5 +373,5 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
   };
   const count = async (table: string) =>
     Number((await database.query<{ count: string }>(`SELECT count(*) FROM ${table}`)).rows[0]?.count);
-  return { api, integration, store, database, pool, gateway, labels, sent, carriers, size, sizeId, post, form, order, paidOrder, team, teamOrder, teamList, teamSale, teamSales, show, pay, cancel, withdraw, expire, notice, count, event, won, taken, saleCall };
+  return { api, panel, integration, store, database, pool, gateway, labels, sent, carriers, size, sizeId, post, form, order, paidOrder, team, teamOrder, teamList, teamSale, teamSales, show, pay, cancel, withdraw, expire, notice, count, event, won, taken, saleCall };
 }

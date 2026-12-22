@@ -5,16 +5,26 @@ import { record } from "../store/outside.ts";
 import { isUuid } from "../store/sale.ts";
 import { type LostSale, type WonSale, WrongField } from "../store/sales.ts";
 
-export type Message = { type: "sale.won"; data: WonSale } | { type: "sale.lost"; data: LostSale };
+import type { ChangedContact, DeletedContact } from "./contacts.ts";
+
+export type Message =
+  | { type: "contact.changed"; data: ChangedContact }
+  | { type: "contact.deleted"; data: DeletedContact }
+  | { type: "sale.won"; data: WonSale }
+  | { type: "sale.lost"; data: LostSale };
 
 /** Reads the body of a message. Throws a `WrongField` at the first thing it cannot understand. */
 export function readMessage(body: unknown): Message {
   const { type, data: given } = record(body);
   const data = record(given);
-  if (type !== "sale.won" && type !== "sale.lost") throw new WrongField("type");
+  if (type !== "contact.changed" && type !== "contact.deleted" && type !== "sale.won" && type !== "sale.lost") {
+    throw new WrongField("type");
+  }
   const id = readId(data.id, "data.id");
   const { version } = data;
   if (typeof version !== "number" || !Number.isSafeInteger(version) || version < 1) throw new WrongField("data.version");
+  if (type === "contact.deleted") return { type, data: { id, version, deleted: true } };
+  if (type === "contact.changed") return { type, data: { ...readContact(data, "data"), version } };
   if (type === "sale.lost") return { type, data: { id, version, lost: true } };
   const discountCents = readCents(data.discountCents, "data.discountCents") ?? 0;
   const shippingCents = readCents(data.shippingCents, "data.shippingCents");

@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
+import { sendOrders } from "../integration/outbox.ts";
 import { checkStore } from "./check.ts";
+import { orderKinds } from "./opening.ts";
 import { sendEmails } from "./outbox.ts";
 import { createTestStore } from "./store.testing.ts";
 import { countTestOrders, eraseTestOrders } from "./test-orders.ts";
@@ -76,7 +78,7 @@ describe("checking the store", () => {
       "missing: panel, company: cnpj",
       "missing: panel, shipping: preparationDays",
       "missing: no size for sale",
-      "missing: test orders to erase: 1 (forget-test-orders.main.ts)",
+      "missing: to erase: 1 test orders, 0 sales and 0 contacts (forget-test-orders.main.ts)",
       "missing: https://romantize.com hides from search engines: take SITE_ENV out of the site",
     ]);
     expect(text).toContain("STORE_MODE is not live");
@@ -92,7 +94,7 @@ describe("checking the store", () => {
 });
 
 describe("forgetting the test orders", () => {
-  const tables = ["orders", "order_items", "payments", "refunds", "shipments", "outbox_emails", "webhook_events", "simulated_ends"];
+  const tables = ["orders", "order_items", "payments", "refunds", "shipments", "outbox_emails", "webhook_events", "simulated_ends", "order_changes", "won_sales", "contacts", "integration_messages"];
   const counts = async (shop: Shop) => Promise.all(tables.map((table) => shop.count(table)));
 
   test("erases all about them, and keeps every real one", async () => {
@@ -118,11 +120,24 @@ describe("forgetting the test orders", () => {
       [paid.number],
     );
     await sendEmails(shop.store);
+    await shop.event("contact.changed", { id: "ct_1", version: 1, name: "Ana" });
+    const { sale } = await shop.taken(shop.event("sale.won", shop.won({ received: true, receivedCents: 6500 })));
+    const { items, ...form } = shop.form({ expected: { itemsCents: 6500, discountCents: 0, shippingCents: 0 } });
+    await shop.saleCall(sale.link, "/order", form);
+    await shop.event("sale.won", shop.won({ id: "deal_89" }));
+    const [waiting] = await shop.teamSales();
+    await shop.teamSale(`${waiting?.id}/received`);
+    await sendOrders(shop.store, { send: null }, Date.now() + 60_000);
+    await shop.database.query("UPDATE integration_state SET feed_next = 'x'");
     const stock = await shop.database.query("SELECT id, stock FROM product_sizes ORDER BY id");
 
-    expect(await countTestOrders(shop.database)).toBe(3);
-    expect(await eraseTestOrders(shop.database)).toBe(3);
+    expect(await countTestOrders(shop.database)).toEqual({ orders: 4, sales: 2, contacts: 1 });
+    expect(await orderKinds(shop.database)).toEqual({ test: true, real: true });
+    expect(await eraseTestOrders(shop.database)).toBe(4);
+    expect(await orderKinds(shop.database)).toEqual({ test: false, real: true });
     expect(await counts(shop)).toEqual(before);
+    expect(await shop.database.query("SELECT test FROM order_sends JOIN orders ON id = order_id")).toMatchObject({ rows: [{ test: false }] });
+    expect((await shop.database.query("SELECT feed_next FROM integration_state")).rows).toEqual([{ feed_next: null }]);
     expect(await shop.count("admin_log")).toBe(log);
     expect((await shop.database.query("SELECT id, stock FROM product_sizes ORDER BY id")).rows).toEqual(stock.rows);
     expect(await eraseTestOrders(shop.database)).toBe(0);

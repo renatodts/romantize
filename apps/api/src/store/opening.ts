@@ -1,6 +1,6 @@
 import type { Queries } from "../database.ts";
 
-/** Which kinds of orders a database has. A store acts for one of them only. */
+/** Which kinds of orders a database has. Test sales and contacts of superbaileys count too. A store acts for one of them only. */
 export interface OrderKinds {
   test: boolean;
   real: boolean;
@@ -8,7 +8,8 @@ export interface OrderKinds {
 
 export async function orderKinds(queries: Queries): Promise<OrderKinds> {
   const { rows } = await queries.query<OrderKinds>(
-    `SELECT EXISTS (SELECT 1 FROM orders WHERE test) AS test, EXISTS (SELECT 1 FROM orders WHERE NOT test) AS real`,
+    `SELECT EXISTS (SELECT 1 FROM orders WHERE test UNION ALL SELECT 1 FROM won_sales WHERE test
+       UNION ALL SELECT 1 FROM contacts WHERE test) AS test, EXISTS (SELECT 1 FROM orders WHERE NOT test) AS real`,
   );
   return rows[0] ?? { test: false, real: false };
 }
