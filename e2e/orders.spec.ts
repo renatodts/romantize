@@ -117,6 +117,33 @@ test("the team follows an order over the board, from the payment to the delivery
   await (await customerSees(access, "Pedido entregue")).close();
 });
 
+test("a message goes by email, only once it says something, and stays in the history", async ({ request }) => {
+  await buy(request, "Dora Lins");
+  await page.setViewportSize(wide);
+  await page.goto("/admin/pedidos");
+  await cardOf("Dora Lins", column("A preparar")).getByRole("button", { name: "Escrever para o cliente" }).click();
+  const text = dialog().getByRole("textbox", { name: "Mensagem" });
+  await expect(text).toHaveValue(/^Olá, Dora! Sobre o seu pedido \d+ na Romantize:$/);
+  await button("Enviar de outro jeito").click();
+  await page.getByRole("menuitem", { name: /^Email/ }).click();
+  await expect(button("Enviar para ana@example.com")).toBeDisabled();
+  await text.fill("Olá, Dora! Qual cor de fita você prefere?");
+  // What was typed stays while the board is read again, and in the other way.
+  await button("Enviar de outro jeito").click();
+  await page.getByRole("menuitem", { name: /^WhatsApp/ }).click();
+  await expect(button("Enviar para (48) 93618-2576")).toBeEnabled();
+  await button("Enviar de outro jeito").click();
+  await page.getByRole("menuitem", { name: /^Email/ }).click();
+  await fits();
+  await button("Enviar para ana@example.com").click();
+  await expect(page.getByText("O email sai em instantes.")).toBeVisible();
+  await expect(dialog()).toHaveCount(0);
+  await page.getByRole("link", { name: "Dora Lins" }).click();
+  await expect(dialog()).toContainText(/Mensagem (saindo|enviada) por email/);
+  await dialog().getByRole("button", { name: "Escrever", exact: true }).click();
+  await expect(dialog()).toContainText(/Já enviada hoje, \d\d:\d\d, por email/);
+});
+
 test("a search finds an order in any state, and stays when its dialog closes", async ({ request }) => {
   const access = await buy(request, "Bárbara Antunes");
   await page.setViewportSize(wide);
@@ -269,4 +296,111 @@ test("a customer who asked by WhatsApp to cancel is recorded, and the order is t
   await expect(dialog()).toContainText("O cliente pediu para cancelar hoje");
   await page.goto("/admin/pedidos?view=list&q=gil+tavares");
   await expect(page.getByText("Pediu para cancelar hoje. Não envie")).toBeVisible();
+});
+
+/** Takes a card by its middle and leaves it over a column, without letting go. */
+async function take(card: ReturnType<typeof cardOf>, to: string) {
+  // The column may have more cards than fit.
+  await card.scrollIntoViewIfNeeded();
+  const from = await card.boundingBox();
+  if (!from) throw new Error("no card");
+  await page.mouse.move(from.x + from.width / 2, from.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(from.x + from.width / 2 + 20, from.y + 50, { steps: 3 });
+  const place = await column(to).boundingBox();
+  if (!place) throw new Error(`no column ${to}`);
+  await page.mouse.move(place.x + place.width / 2, place.y + 200, { steps: 5 });
+}
+
+test("a card is taken to another column, which says what happens there, and a wrong step is undone", async ({ request }) => {
+  await buy(request, "Otávio Arrasta");
+  await page.setViewportSize(wide);
+  await page.goto("/admin/pedidos");
+  const name = "Otávio Arrasta";
+  const paid = cardOf(name, column("A preparar"));
+  const preparing = cardOf(name, column("Em preparo"));
+  await expect(paid).toBeVisible();
+
+  await take(paid, "Aguardando cliente");
+  await expect(column("Aguardando cliente")).toContainText("Este pedido já foi pago.");
+  await expect(column("Em preparo")).toContainText("Começa o preparo na hora.");
+  await expect(column("Enviado")).toContainText("Etiqueta ou código de rastreio.");
+  await expect(column("Concluído")).toContainText("Só depois de enviado.");
+  await expect(column("Cancelamento")).toContainText("Nada é cancelado ao soltar.");
+  // Refused, so it goes back, and letting go opens nothing.
+  await page.mouse.up();
+  await expect(page.getByText("Este pedido já foi pago.")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/admin\/pedidos$/);
+  await expect(paid).toBeVisible();
+
+  await take(paid, "Em preparo");
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(paid).toBeVisible();
+
+  // Given up over its own place, where letting go would be a click.
+  const own = await paid.boundingBox();
+  if (!own) throw new Error("no card");
+  await page.mouse.move(own.x + 60, own.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(own.x + 75, own.y + 50, { steps: 3 });
+  await expect(column("Cancelamento")).toContainText("Nada é cancelado ao soltar.");
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(page).toHaveURL(/\/admin\/pedidos$/);
+
+  await take(paid, "Em preparo");
+  await page.mouse.up();
+  await expect(preparing).toBeVisible();
+  await expect(page.getByText("Pedido em preparo.")).toBeVisible();
+  await page.getByRole("button", { name: "Desfazer" }).click();
+  await expect(paid).toBeVisible();
+
+  // Another step asks first, and closing it changes nothing.
+  await take(paid, "Enviado");
+  await page.mouse.up();
+  await expect(button("Mover para…")).toBeVisible();
+  await expect(dialog().getByRole("radio", { name: "Já enviei por fora" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog()).toHaveCount(0);
+  await expect(paid).toBeVisible();
+
+  // The message can be used while the dialog is open, which stays.
+  await paid.getByRole("link", { name }).click();
+  await button("Começar o preparo").click();
+  await expect(dialog()).toContainText("Agora: preparar o envio");
+  await page.getByRole("button", { name: "Desfazer" }).click();
+  await expect(button("Começar o preparo")).toBeVisible();
+  await button("Começar o preparo").click();
+  await expect(dialog()).toContainText("Agora: preparar o envio");
+  await move(/^Voltar para A preparar/);
+  await expect(button("Começar o preparo")).toBeVisible();
+  await expect(dialog()).toContainText(/preparo desfeito/i);
+});
+
+test("a second card can be moved while the first is still being saved", async ({ request }) => {
+  await buy(request, "Primeira Lenta");
+  await buy(request, "Segunda Rápida");
+  await page.setViewportSize(wide);
+  await page.goto("/admin/pedidos");
+  await page.route("**/api/admin/orders/*/preparing", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    await route.continue();
+  });
+  const names = ["Primeira Lenta", "Segunda Rápida"];
+  for (const name of names) {
+    await take(cardOf(name, column("A preparar")), "Em preparo");
+    await page.mouse.up();
+    // At once, long before its answer.
+    await expect(cardOf(name, column("Em preparo"))).toBeVisible({ timeout: 600 });
+  }
+  const moved = async (timeout: number) => {
+    for (const name of names) await expect(cardOf(name, column("Em preparo"))).toBeVisible({ timeout });
+  };
+  await moved(500);
+  await expect(page.getByText("Pedido em preparo.")).toHaveCount(2);
+  await moved(5000);
+  await page.unroute("**/api/admin/orders/*/preparing");
+  await page.reload();
+  await moved(5000);
 });

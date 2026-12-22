@@ -1,11 +1,11 @@
 import type { BoardOrder, BoardSale, TeamShipment } from "@romantize/core";
 import { describe, expect, test } from "vitest";
 import {
-  askOf,
   contactText,
+  doings,
+  dropOf,
   firstColumn,
   isPanelFor,
-  mailUrl,
   mainOf,
   moveOf,
   movesOf,
@@ -15,7 +15,9 @@ import {
   shortDay,
   statusOf,
   whenTime,
+  writePanelOf,
 } from "./card-words.ts";
+import { describeSent, lastSent, messageOf, shortLink, wholeText } from "./message-words.ts";
 
 const now = new Date("2026-12-22T15:00:00Z");
 
@@ -50,6 +52,8 @@ const order = (changes: Partial<BoardOrder> = {}): BoardOrder => ({
   deliveredAt: null,
   expiresAt: "2026-12-22T15:42:00Z",
   payLink: null,
+  trackLink: null,
+  emailFailedAt: null,
   checking: false,
   shipment: null,
   sale: null,
@@ -90,6 +94,8 @@ const sale = (changes: Partial<BoardSale> = {}): BoardSale => ({
   email: "ana@example.com",
   items: [],
   erased: false,
+  linkSentAt: null,
+  emailFailedAt: null,
   ...changes,
 });
 const waiting = (changes: Partial<BoardOrder> = {}) =>
@@ -114,7 +120,7 @@ test("each situation has one main button", () => {
   expect(button(waiting())).toBe("Lembrar");
   expect(button(waiting({ checking: true, payLink: null }))).toBeNull();
   expect(button(waiting({ status: "expired", payLink: null }))).toBe("Escrever");
-  expect(mainOf(order())).toEqual({ does: "prepare", label: "Preparar" });
+  expect(mainOf(order())).toEqual({ does: "act", label: "Preparar", act: "prepare" });
   expect(button(preparing())).toBe("Enviar");
   expect(button(preparing({ shipment: label({ status: "buying", problem: "sem saldo" }) }))).toBe("Enviar");
   expect(button(preparing({ shipment: label() }))).toBe("Imprimir");
@@ -127,18 +133,32 @@ test("each situation has one main button", () => {
   expect(button(sent({ stage: "undelivered" }))).toBe("Resolver");
   expect(button(delivered())).toBeNull();
   for (const card of [order(asked), preparing(asked), sent(asked), delivered(asked)]) expect(button(card)).toBe("Decidir");
+  const changed = { sale: { id: "2", externalId: "deal_1", createdAt: "2026-12-21T10:00:00Z", changed: true, version: 4 } };
+  for (const card of [order(changed), preparing({ ...changed, shipment: label() }), sent(changed), delivered(changed)]) {
+    expect(mainOf(card)).toEqual({ does: "act", label: "Já conferi", act: "check" });
+  }
+  expect(button(sent({ ...changed, stage: "undelivered" }))).toBe("Resolver");
+  expect(button(order({ ...changed, ...asked }))).toBe("Decidir");
+  expect(button(preparing({ ...changed, shipment: label({ canceling: true }) }))).toBeNull();
   expect(button(canceled({ refundByHand: true, parcelOut: true }))).toBe("Já devolvi");
   expect(button(canceled({ parcelOut: true, shipment: byHand }))).toBe("Pacote voltou");
   expect(button(canceled({ parcelOut: true, shipment: label({ canceling: true }) }))).toBeNull();
   expect(button(canceled({ refundLate: true }))).toBeNull();
 });
 
-test("only preparing changes something without the dialog", () => {
+test("only starting and taking back the preparation change something without the dialog", () => {
   const cards = [sale(), waiting(), order(), preparing(), preparing({ pickup: true }), sent({ shipment: byHand }), order(asked), canceled({ refundByHand: true })];
-  expect(cards.filter((card) => mainOf(card)?.does === "prepare")).toEqual([order()]);
+  expect(cards.filter((card) => mainOf(card)?.does === "act")).toEqual([order()]);
   const at = (card: BoardOrder | BoardSale) =>
     (["customer", "paid", "preparing", "sent", "done", "canceling"] as const).filter((to) => moveOf(card, to).verdict === "now");
-  expect(cards.map(at)).toEqual([[], [], ["preparing"], [], [], [], [], []]);
+  expect(cards.map(at)).toEqual([[], [], ["preparing"], ["paid"], ["paid"], [], [], []]);
+  const acts = Object.entries(doings);
+  expect(acts.map(([, { step }]) => step)).toEqual(["preparing", "preparing", "invoice", "invoice", "checked", "checked"]);
+  const { body } = doings.check;
+  const invoice = doings.uninvoice.body;
+  expect(typeof invoice === "function" && [invoice(sent(), false), invoice(sent(), true)]).toEqual([{ issued: false }, { issued: false, stage: "sent" }]);
+  expect(typeof body === "function" && body(order({ sale: { id: "2", externalId: "deal_1", createdAt: "", changed: true, version: 4 } }), false)).toEqual({ checked: true, version: 4 });
+  for (const [name, { undo }] of acts) expect(doings[undo].undo).toBe(name);
 });
 
 describe("the line of a card", () => {
@@ -165,7 +185,7 @@ describe("the line of a card", () => {
       sale({ problem: "refund_due", state: "canceled", itemsCents: 14000 }),
       order({ late: true }),
       order({ stockShort: true }),
-      order({ sale: { id: "2", externalId: "deal_1", createdAt: "2026-12-21T10:00:00Z", changed: true } }),
+      order({ sale: { id: "2", externalId: "deal_1", createdAt: "2026-12-21T10:00:00Z", changed: true, version: 4 } }),
       preparing({ shipment: label({ canceling: true }) }),
       sent({ stage: "undelivered" }),
       order(asked),
@@ -202,10 +222,11 @@ describe("a move", () => {
     expect(verdicts(sale())).toEqual(["received", no, no, no, no]);
     expect(verdicts(sale({ received: true }))).toEqual([no, no, no, no, no]);
     expect(verdicts(waiting())).toEqual([no, no, no, no, "cancel"]);
-    expect(verdicts(waiting({ sale: { id: "2", externalId: "deal_1", createdAt: "2026-12-21T10:00:00Z", changed: false } }))).toEqual(["received", no, no, no, "cancel"]);
+    expect(verdicts(waiting({ sale: { id: "2", externalId: "deal_1", createdAt: "2026-12-21T10:00:00Z", changed: false, version: 3 } }))).toEqual(["received", no, no, no, "cancel"]);
     expect(verdicts(order())).toEqual([no, "now", "send", no, "cancel"]);
     expect(verdicts(order({ pickup: true }))).toEqual([no, "now", no, "collect", "cancel"]);
-    expect(verdicts(preparing())).toEqual([no, no, "send", no, "cancel"]);
+    expect(verdicts(preparing())).toEqual(["now", no, "send", no, "cancel"]);
+    expect(verdicts(preparing({ shipment: label() }))).toEqual([no, no, "send", no, "cancel"]);
     expect(verdicts(sent())).toEqual([no, "returned", no, "delivered", "cancel"]);
     expect(verdicts(delivered())).toEqual([no, no, "undelivered", no, "cancel"]);
     expect(verdicts(delivered({ pickup: true }))).toEqual([no, "undelivered", no, no, "cancel"]);
@@ -215,11 +236,40 @@ describe("a move", () => {
   test("says why it does not fit", () => {
     expect(moveOf(waiting(), "paid")).toMatchObject({ title: "A preparar", detail: "O pagamento é confirmado sozinho." });
     expect(moveOf(order(), "customer").detail).toBe("Este pedido já foi pago.");
+    expect(moveOf(preparing({ shipment: label({ canceling: true }) }), "paid")).toMatchObject({ title: "A preparar", detail: "Cancele a etiqueta antes." });
     expect(moveOf(preparing(), "done")).toMatchObject({ title: "Concluído", detail: "Só depois de enviado." });
   });
   test("is offered with the ones that fit first, and never to the column it is in", () => {
-    expect(movesOf(preparing()).map(({ title }) => title)).toEqual(["Mover para Enviado", "A preparar", "Concluído"]);
+    expect(movesOf(preparing()).map(({ title }) => title)).toEqual(["Voltar para A preparar", "Mover para Enviado", "Concluído"]);
     expect(movesOf(sent()).map(({ title }) => title)).toEqual(["Voltar para Em preparo", "Mover para Concluído", "A preparar"]);
+  });
+});
+
+describe("while a card is in the air", () => {
+  const says = (card: BoardOrder | BoardSale, ...columns: Parameters<typeof dropOf>[1][]) => columns.map((to) => `${dropOf(card, to).title}: ${dropOf(card, to).detail}`);
+  test("each column says what the drop does", () => {
+    expect(says(order(), "customer", "preparing", "sent", "done", "canceling")).toEqual([
+      "Não volta: Este pedido já foi pago.",
+      "Solte aqui: Começa o preparo na hora.",
+      "Abre o envio: Etiqueta ou código de rastreio.",
+      "Ainda não: Só depois de enviado.",
+      "Abre o cancelamento: Nada é cancelado ao soltar.",
+    ]);
+    expect(says(preparing(), "paid")).toEqual(["Solte aqui: Desfaz o preparo na hora."]);
+    expect(says(preparing({ pickup: true }), "done")).toEqual(["Pede confirmação: O cliente já retirou?"]);
+    expect(says(sent(), "preparing", "done")).toEqual(["Pede confirmação: O pacote voltou?", "Pede confirmação: O pedido foi entregue?"]);
+    expect(says(delivered({ pickup: true }), "preparing")).toEqual(["Pede confirmação: Desfazer a retirada?"]);
+    expect(says(sale(), "paid", "canceling")).toEqual([
+      "Abre o pagamento: O dinheiro já entrou?",
+      "Não por aqui: Para desistir da venda, dê ela como perdida no CRM.",
+    ]);
+    expect(says(waiting(), "paid")).toEqual(["Ainda não: O pagamento é confirmado sozinho."]);
+    expect(says(preparing(asked), "sent", "preparing")).toEqual(["Não dá: O cliente pediu para cancelar.", "Pede confirmação: O cliente vai ficar com o pedido?"]);
+  });
+  test("has the same verdicts as the menu", () => {
+    for (const card of [sale(), waiting(), order(), preparing(), sent(), delivered(), order(asked), canceled()]) {
+      for (const move of movesOf(card)) expect(dropOf(card, move.to).verdict).toBe(move.verdict);
+    }
   });
 });
 
@@ -238,19 +288,57 @@ test("the dialog opens on what comes next, and leaves a step that no longer fits
 
 describe("a message", () => {
   test("takes the link only while it can be used", () => {
-    expect(askOf(sale())).toMatchObject({ link: "https://loja.test/venda/2#k", text: expect.stringContaining("Olá, Ana!") });
-    expect(askOf(sale({ problem: "link_expired" }))).toBeNull();
-    expect(askOf(waiting())?.text).toBe(
-      "Olá, Bruno! Seu pedido 1052 está reservado até as 12h42. Para pagar, é só abrir este link: https://loja.test/pedidos/1052#k",
-    );
-    expect(askOf(waiting({ payLink: null, checking: true }))).toBeNull();
-    expect(askOf(waiting({ payLink: null, status: "expired" }))).toMatchObject({ link: null, text: expect.stringContaining("Ainda quer as velas?") });
-    expect(askOf(order())).toBeNull();
+    expect(messageOf(sale())).toEqual({
+      kind: "link",
+      link: "https://loja.test/venda/2#k",
+      text: "Olá, Ana! Aqui está a sua compra na Romantize. Confira, complete os seus dados e pague por aqui:",
+    });
+    expect(messageOf(sale({ problem: "link_expired" }))).toMatchObject({ kind: "talk", link: null });
+    expect(messageOf(waiting())).toMatchObject({
+      link: "https://loja.test/pedidos/1052#k",
+      text: "Olá, Bruno! Seu pedido 1052 está reservado até as 12h42. Para pagar, é só abrir este link:",
+    });
+    expect(messageOf(waiting({ payLink: null, checking: true })).kind).toBe("talk");
+    expect(messageOf(waiting({ payLink: null, status: "expired" }))).toMatchObject({ link: null, text: expect.stringContaining("Ainda quer as velas?") });
+  });
+  test("starts from what fits the purchase", () => {
+    const at = (card: BoardOrder | BoardSale) => messageOf(card).text;
+    expect(at(sale({ received: true }))).toBe("Olá, Ana! Recebemos o seu pagamento. Complete os dados da entrega por aqui:");
+    expect(at(preparing({ pickup: true }))).toBe("Olá, Bruno! Seu pedido 1052 está pronto. Qual dia e horário ficam bons para retirar?");
+    expect(messageOf(sent({ trackLink: "https://loja.test/pedidos/1052#k" }))).toMatchObject({ kind: "sent", link: "https://loja.test/pedidos/1052#k" });
+    expect(at(sent({ stage: "undelivered" }))).toBe("Olá, Bruno! A transportadora não conseguiu entregar o pedido 1052. Podemos conferir o endereço?");
+    for (const card of [order(), preparing(), order(asked), delivered({ name: "" })]) expect(messageOf(card)).toMatchObject({ kind: "talk", link: null });
+    expect(at(delivered({ name: "" }))).toBe("Olá! Sobre o seu pedido 1052 na Romantize:");
+  });
+  test("is written in the step that waits for the customer, or in one of its own", () => {
+    expect([sale(), waiting(), order(), sale({ problem: "sold_out" })].map(writePanelOf)).toEqual(["complete", "pay", "message", "message"]);
+    expect(isPanelFor(order(), "message")).toBe(true);
+    expect(isPanelFor(waiting(), "message")).toBe(false);
+    expect(isPanelFor(order({ whatsapp: "", email: "" }), "message")).toBe(false);
+  });
+  test("goes whole to WhatsApp, and is shown without the key", () => {
+    expect(wholeText("Olá! ", "https://loja.test/venda/2#k")).toBe("Olá!\nhttps://loja.test/venda/2#k");
+    expect(shortLink("https://loja.test/venda/2#k")).toBe("loja.test/venda/…");
+  });
+  test("tells how it went, and when the same one last did", () => {
+    const one = { id: "m", kind: "link", channel: "email", state: "sent", at: "2026-12-22T13:32:00Z", by: "Bia" } as const;
+    expect((["sent", "waiting", "failed", "held", "dropped"] as const).map((state) => describeSent({ ...one, state }))).toEqual([
+      "Link enviado por email",
+      "Link saindo por email",
+      "Link por email não saiu",
+      "Link por email não saiu: a loja em teste só escreve para a equipe",
+      "Link por email não precisou sair",
+    ]);
+    expect(describeSent({ kind: "talk", channel: "whatsapp", state: "sent" })).toBe("Mensagem enviada por WhatsApp");
+    expect(lastSent([{ ...one, state: "failed" }, one], "link", now)).toBe("Já enviada hoje, 10:32, por email.");
+    expect(lastSent([{ ...one, state: "failed" }], "link", now)).toBeNull();
+    expect(lastSent([one], "talk", now)).toBeNull();
+    expect(statusOf(sale({ linkSentAt: one.at }), now)).toEqual({ icon: "send", text: "Link enviado hoje, 10:32", bad: false });
+    expect(statusOf(sale({ linkSentAt: one.at, problem: "link_expired" }), now).text).toBe("O link venceu");
   });
   test("goes to the WhatsApp, or to the email of who has none", () => {
     expect(contactText(sale())).toBe("(48) 99999-0010");
     expect(contactText(sale({ whatsapp: "" }))).toBe("ana@example.com");
-    expect(mailUrl("a+b@x.com", { subject: "Oi & tal", text: "Um\ndois", link: null })).toBe("mailto:a%2Bb%40x.com?subject=Oi%20%26%20tal&body=Um%0Adois");
   });
 });
 
@@ -276,7 +364,7 @@ test("dates are the ones of São Paulo", () => {
 });
 
 test("a label being canceled is told before anything else is wrong", () => {
-  const changed = { id: "2", externalId: "deal_1", createdAt: "2026-12-21T10:00:00Z", changed: true };
+  const changed = { id: "2", externalId: "deal_1", createdAt: "2026-12-21T10:00:00Z", changed: true, version: 4 };
   for (const problem of [{ sale: changed }, { stockShort: true }]) {
     expect(statusOf(preparing({ shipment: label({ canceling: true }), ...problem }), new Date())).toMatchObject({
       text: "Etiqueta em cancelamento. Não poste com ela",

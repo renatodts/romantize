@@ -7,9 +7,10 @@ import {
   formatPhone,
   formatPrice,
   type ListFilter,
+  messageKind,
   type OrderStage,
 } from "@romantize/core";
-import { saleMessage, saleTotal } from "./sale-words.ts";
+import { saleTotal } from "./sale-words.ts";
 
 export const columnNames: Record<BoardColumn, string> = {
   customer: "Aguardando cliente",
@@ -69,14 +70,15 @@ export type OrderPanel =
   | "cancel"
   | "refund"
   | "parcel"
+  | "message"
   | "over";
 
-export type SalePanel = "complete" | "received" | "resolve" | "refund" | "over";
+export type SalePanel = "complete" | "message" | "received" | "resolve" | "refund" | "over";
 export type Panel = OrderPanel | SalePanel;
 
 const zone = { timeZone: "America/Sao_Paulo" } as const;
 const dayOf = (at: Date) => new Intl.DateTimeFormat("en-CA", zone).format(at);
-const timeOf = (at: Date) => new Intl.DateTimeFormat("pt-BR", { ...zone, hour: "2-digit", minute: "2-digit" }).format(at);
+export const timeOf = (at: Date) => new Intl.DateTimeFormat("pt-BR", { ...zone, hour: "2-digit", minute: "2-digit" }).format(at);
 
 /** `24/12`, from `2026-12-24`. */
 export const shortDay = (day: string) => day.split("-").slice(1).reverse().join("/");
@@ -99,7 +101,7 @@ function timeLeft(until: string, now: Date) {
   return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")}`;
 }
 
-export type LineIcon = "clock" | "user" | "calendar" | "store" | "tag" | "truck" | "check" | "alert" | "off" | "card";
+export type LineIcon = "clock" | "user" | "calendar" | "store" | "tag" | "truck" | "check" | "alert" | "off" | "card" | "send";
 
 export interface Line {
   icon: LineIcon;
@@ -114,7 +116,7 @@ const bad = (text: string): Line => ({ icon: "alert", text, bad: true });
 /** The money of a purchase that has to go back, or went. */
 export const refundText = (card: BoardCard) => formatPrice(card.kind === "sale" ? saleTotal(card) : (card.refundCents ?? 0));
 
-function saleLine(sale: BoardSale): Line {
+function saleLine(sale: BoardSale, now: Date): Line {
   if (sale.problem === "refund_due") return bad(`Venda perdida. Falta devolver ${refundText(sale)}`);
   if (sale.state === "canceled") return line("off", "Perdida no CRM");
   if (sale.problem === "sold_out") return bad("Faltam velas no estoque");
@@ -122,6 +124,7 @@ function saleLine(sale: BoardSale): Line {
   if (sale.problem === "link_expired") return bad("O link venceu");
   if (sale.erased) return line("off", "Dados do cliente apagados");
   if (sale.received) return line("user", "Já paga, faltam os dados");
+  if (sale.linkSentAt) return line("send", `Link enviado ${whenTime(sale.linkSentAt, now)}`);
   return line("user", "Falta completar");
 }
 
@@ -167,56 +170,10 @@ function orderLine(order: BoardOrder, now: Date): Line {
 }
 
 /** The line of a card that says how the purchase is. */
-export const statusOf = (card: BoardCard, now: Date) => (card.kind === "sale" ? saleLine(card) : orderLine(card, now));
+export const statusOf = (card: BoardCard, now: Date) => (card.kind === "sale" ? saleLine(card, now) : orderLine(card, now));
 
 /** Whether a card is drawn as one that needs someone to look at it. */
 export const isRed = (card: BoardCard) => card.alert || card.column === "canceling";
-
-export interface Message {
-  text: string;
-  subject: string;
-  /** What it takes to the customer, to be copied alone. */
-  link: string | null;
-}
-
-const hello = (name: string) => (name ? `Olá, ${name.split(" ")[0]}!` : "Olá!");
-
-/** The message of the main button: it takes the customer to what is missing. Null when there is nothing to ask. */
-export function askOf(card: BoardCard): Message | null {
-  if (card.kind === "sale") {
-    if (card.state !== "waiting" || card.problem || card.erased) return null;
-    return { text: saleMessage(card), subject: "Sua compra na Romantize", link: card.link };
-  }
-  if (card.payLink) {
-    const until = timeOf(new Date(card.expiresAt)).replace(":", "h");
-    return {
-      text: `${hello(card.name)} Seu pedido ${card.number} está reservado até as ${until}. Para pagar, é só abrir este link: ${card.payLink}`,
-      subject: `Seu pedido ${card.number} na Romantize`,
-      link: card.payLink,
-    };
-  }
-  if (card.status === "expired") {
-    return {
-      text: `${hello(card.name)} O tempo para pagar o seu pedido ${card.number} na Romantize acabou. Ainda quer as velas? É só responder aqui que a gente ajuda.`,
-      subject: `Seu pedido ${card.number} na Romantize`,
-      link: null,
-    };
-  }
-  return null;
-}
-
-/** What starts any other conversation. */
-export const talkOf = (card: BoardCard): Message => ({
-  text:
-    card.kind === "sale"
-      ? `${hello(card.name)} Sobre a sua compra na Romantize:`
-      : `${hello(card.name)} Sobre o seu pedido ${card.number} na Romantize:`,
-  subject: card.kind === "sale" ? "Sua compra na Romantize" : `Seu pedido ${card.number} na Romantize`,
-  link: null,
-});
-
-export const mailUrl = (email: string, { subject, text }: Message) =>
-  `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;
 
 /** How to reach a customer, as the card shows it. */
 export const contactText = ({ whatsapp, email }: BoardCard) => (whatsapp ? formatPhone(whatsapp) : email);
@@ -224,11 +181,36 @@ export const contactText = ({ whatsapp, email }: BoardCard) => (whatsapp ? forma
 export const cardName = (card: BoardCard) =>
   card.name || (card.kind === "sale" && card.erased ? "Dados apagados" : "Cliente sem nome");
 
+/** What changes an order at once. Each one has another that takes it back. */
+export type Act = "prepare" | "unprepare" | "invoice" | "uninvoice" | "check" | "uncheck";
+
+interface Doing {
+  step: "preparing" | "invoice" | "checked";
+  body: object | ((order: BoardOrder, isUndo: boolean) => object);
+  done: string;
+  undo: Act;
+}
+
+/** Taking it back is only for an order that nobody went on with. */
+const invoicing = (issued: boolean) => (order: BoardOrder, isUndo: boolean) => (isUndo ? { issued, stage: order.stage } : { issued });
+
+/** With the version that was on the page, because a newer one may have something else to look at. */
+const checking = (checked: boolean) => (order: BoardOrder) => ({ checked, version: order.sale?.version });
+
+export const doings: Record<Act, Doing> = {
+  prepare: { step: "preparing", body: { started: true }, done: "Pedido em preparo.", undo: "unprepare" },
+  unprepare: { step: "preparing", body: { started: false }, done: `Pedido de volta em “${columnNames.paid}”.`, undo: "prepare" },
+  invoice: { step: "invoice", body: invoicing(true), done: "Nota marcada como emitida.", undo: "uninvoice" },
+  uninvoice: { step: "invoice", body: invoicing(false), done: "Nota marcada como não emitida.", undo: "invoice" },
+  check: { step: "checked", body: checking(true), done: "Mudança conferida.", undo: "uncheck" },
+  uncheck: { step: "checked", body: checking(false), done: "A mudança voltou para conferir.", undo: "check" },
+};
+
 export type Main =
-  /** Opens the conversation, or the email of whoever has no WhatsApp. */
-  | { does: "ask"; label: string }
+  /** Opens the message that takes the customer to what is missing. */
+  | { does: "write"; label: string; panel: Panel }
   /** Changes at once. */
-  | { does: "prepare"; label: string }
+  | { does: "act"; label: string; act: Act }
   | { does: "open"; label: string; panel: Panel };
 
 const open = (label: string, panel: Panel): Main => ({ does: "open", label, panel });
@@ -238,9 +220,11 @@ function orderMain(order: BoardOrder): Main | null {
   if (order.askedAt) return open("Decidir", "decide");
   if (order.refundByHand) return open("Já devolvi", "refund");
   if (order.parcelOut) return labelIs(order, "buying", "ready") ? null : open("Pacote voltou", "parcel");
-  if (status === "awaiting_payment") return order.payLink ? { does: "ask", label: "Lembrar" } : null;
-  if (status === "expired") return order.column ? { does: "ask", label: "Escrever" } : null;
-  if (stage === "paid") return { does: "prepare", label: "Preparar" };
+  if (status === "awaiting_payment") return order.payLink ? { does: "write", label: "Lembrar", panel: "pay" } : null;
+  if (status === "expired") return order.column ? { does: "write", label: "Escrever", panel: "expired" } : null;
+  // While a label is being canceled, that is what the card tells first.
+  if (order.sale?.changed && stage !== "undelivered" && !order.shipment?.canceling) return { does: "act", label: "Já conferi", act: "check" };
+  if (stage === "paid") return { does: "act", label: "Preparar", act: "prepare" };
   if (stage === "preparing") {
     if (pickup) return open("Já retirou", "collect");
     if (order.shipment?.canceling) return null;
@@ -257,7 +241,7 @@ export function mainOf(card: BoardCard): Main | null {
   if (card.state !== "waiting" || card.erased) return null;
   if (card.problem) return open("Resolver", "resolve");
   if (!card.whatsapp && !card.email) return open("Enviar link", "complete");
-  return { does: "ask", label: card.whatsapp ? "Enviar link" : "Enviar por email" };
+  return { does: "write", label: card.whatsapp ? "Enviar link" : "Enviar por email", panel: "complete" };
 }
 
 /** What the dialog shows when it is opened without a step. */
@@ -298,9 +282,16 @@ export function othersOf(card: BoardCard): Panel[] {
   return pickup ? ["collect"] : ["send"];
 }
 
+/** Where the message that fits a purchase is written: the step that waits for the customer, or one of its own. */
+export function writePanelOf(card: BoardCard): Panel {
+  const panels: Partial<Record<ReturnType<typeof messageKind>, Panel>> = { link: "complete", pay: "pay", expired: "expired" };
+  return panels[messageKind(card)] ?? "message";
+}
+
 /** Whether a step still fits the purchase. One that somebody else did meanwhile does not. */
 export const isPanelFor = (card: BoardCard, panel: Panel) =>
-  panel === panelOf(card) || othersOf(card).includes(panel) || boardColumns.some((column) => moveOf(card, column).panel === panel);
+  panel === panelOf(card) ||
+  (panel === "message" && writePanelOf(card) === "message" && Boolean(card.whatsapp || card.email)) || othersOf(card).includes(panel) || boardColumns.some((column) => moveOf(card, column).panel === panel);
 
 export interface Move {
   to: BoardColumn;
@@ -310,6 +301,8 @@ export interface Move {
   detail: string;
   /** What opens, when something does. */
   panel?: Panel;
+  /** What happens, when it is at once. */
+  act?: Act;
 }
 
 const stageColumns: Record<OrderStage, BoardColumn> = {
@@ -361,8 +354,11 @@ function orderMove(order: BoardOrder, to: BoardColumn): Verdict {
     if (to === "preparing") return opens("returned", "Confirma que o pacote voltou.", "Voltar para Em preparo");
     return refused("O pacote já saiu.");
   }
-  if (to === "preparing") return { verdict: "now", detail: "Muda na hora." };
-  if (to === "paid") return refused("O preparo já começou.");
+  if (to === "preparing") return { verdict: "now", act: "prepare", detail: "Muda na hora." };
+  if (to === "paid") {
+    if (order.shipment) return refused("Cancele a etiqueta antes.");
+    return { verdict: "now", act: "unprepare", detail: "Muda na hora.", title: `Voltar para ${columnNames.paid}` };
+  }
   if (to === "sent") return pickup ? refused("É retirada: vai direto para Concluído.") : opens("send", "Abre a etiqueta ou o código.");
   return pickup ? opens("collect", "Confirma que o cliente retirou.") : refused("Só depois de enviado.");
 }
@@ -372,6 +368,42 @@ export function moveOf(card: BoardCard, to: BoardColumn): Move {
   const verdict = card.kind === "sale" ? saleMove(card, to) : orderMove(card, to);
   const title = verdict.verdict === "refused" ? columnNames[to] : `Mover para ${columnNames[to]}`;
   return { to, ...verdict, title: verdict.title ?? title };
+}
+
+/** What a column says while a card is over the board, before it is let go. */
+export interface Drop {
+  verdict: Move["verdict"];
+  title: string;
+  detail: string;
+}
+
+const opening: Partial<Record<Panel, [title: string, detail: string]>> = {
+  send: ["Abre o envio", "Etiqueta ou código de rastreio."],
+  cancel: ["Abre o cancelamento", "Nada é cancelado ao soltar."],
+  received: ["Abre o pagamento", "O dinheiro já entrou?"],
+  collect: ["Pede confirmação", "O cliente já retirou?"],
+  delivered: ["Pede confirmação", "O pedido foi entregue?"],
+  returned: ["Pede confirmação", "O pacote voltou?"],
+  decide: ["Pede confirmação", "O cliente vai ficar com o pedido?"],
+};
+
+function refusedTitle(card: BoardCard, to: BoardColumn) {
+  if (card.kind === "sale" ? card.state === "canceled" : card.askedAt || card.status === "canceled" || card.status === "expired") return "Não dá";
+  if (to === "canceling") return "Não por aqui";
+  return boardColumns.indexOf(to) < boardColumns.indexOf(card.column ?? "customer") ? "Não volta" : "Ainda não";
+}
+
+export function dropOf(card: BoardCard, to: BoardColumn): Drop {
+  const { verdict, act, panel, detail } = moveOf(card, to);
+  if (verdict === "now") {
+    return { verdict, title: "Solte aqui", detail: act === "prepare" ? "Começa o preparo na hora." : "Desfaz o preparo na hora." };
+  }
+  if (verdict === "refused") return { verdict, title: refusedTitle(card, to), detail };
+  if (panel === "undelivered") {
+    return { verdict, title: "Pede confirmação", detail: `Desfazer a ${card.kind === "order" && card.pickup ? "retirada" : "entrega"}?` };
+  }
+  const [title, words] = (panel && opening[panel]) ?? ["Pede confirmação", detail];
+  return { verdict, title, detail: words };
 }
 
 /** The destinations to offer, the ones that fit first. "Cancelamento" is told apart, and nothing goes back to the customer. */

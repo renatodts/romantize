@@ -87,19 +87,28 @@ export function refuseAsked(order: Standing) {
 
 const isStage = ({ stage }: Standing, ...stages: OrderStage[]) => stage !== null && stages.includes(stage);
 
-export const startPreparing = (store: Store, author: Author, number: string) =>
+/** `started` false takes back a preparation that was a mistake. */
+export const startPreparing = (store: Store, author: Author, number: string, body: Record<string, unknown> = {}) =>
   step(store, author, number, async (queries, order) => {
     if (!isStage(order, "paid", "preparing")) throw new Refusal("not_now");
     refuseAsked(order);
+    if (body.started === false) {
+      if (order.stage === "paid") return null;
+      // It could still be posted, by someone who sees an order that nobody prepares.
+      if (await liveParcel(queries, order.id)) throw new Refusal("has_label");
+      await queries.query("UPDATE orders SET preparing_at = NULL WHERE id = $1", [order.id]);
+      return { field: "stage", from: "preparing", to: "paid" };
+    }
     if (order.stage === "preparing") return null;
     await queries.query("UPDATE orders SET preparing_at = now() WHERE id = $1", [order.id]);
     return { field: "stage", from: "paid", to: "preparing" };
   });
 
+/** With a `stage`, only while the order is still there. */
 export const markInvoice = (store: Store, author: Author, number: string, body: Record<string, unknown>) =>
   step(store, author, number, async (queries, order) => {
     if (typeof body.issued !== "boolean") throw new Refusal("invalid", { issued: "invalid" });
-    if (!order.paid_at) throw new Refusal("not_now");
+    if (!order.paid_at || (body.stage !== undefined && body.stage !== order.stage)) throw new Refusal("not_now");
     if (order.invoice_issued === body.issued) return null;
     await queries.query("UPDATE orders SET invoice_issued = $2 WHERE id = $1", [order.id, body.issued]);
     return { field: "invoiceIssued", from: order.invoice_issued, to: body.issued };

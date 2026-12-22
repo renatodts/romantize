@@ -60,16 +60,24 @@ export interface BoardOrder extends BoardPlace {
   expiresAt: string;
   /** Null when it can no longer be paid, or while a card is in review. */
   payLink: string | null;
+  /** Where its customer follows it, while it is on its way. */
+  trackLink: string | null;
+  /** When the last email about it did not leave, and nothing was sent after. */
+  emailFailedAt: string | null;
   /** A card is in review, so nothing else can be paid. */
   checking: boolean;
   shipment: TeamShipment | null;
-  /** The sale of the CRM it came from. `changed`: it changed there after it was paid. */
-  sale: { id: string; externalId: string; createdAt: string; changed: boolean } | null;
+  /** The sale of the CRM it came from. `changed`: it changed there after it was paid, and nobody checked that. */
+  sale: { id: string; externalId: string; createdAt: string; changed: boolean; version: number } | null;
 }
 
 /** A sale of the CRM that no order paid. */
 export interface BoardSale extends BoardPlace, TeamSale {
   kind: "sale";
+  /** When its link last went to whoever its customer still is. */
+  linkSentAt: string | null;
+  /** When the last email about it did not leave, and nothing was sent after. */
+  emailFailedAt: string | null;
 }
 
 export type BoardCard = BoardOrder | BoardSale;

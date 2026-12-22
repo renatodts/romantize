@@ -16,6 +16,7 @@ import { ServiceError } from "./outside.ts";
 import type { StaffEnv } from "../staff/routes.ts";
 import type { Store } from "./store.ts";
 import { boardRoutes } from "./board.ts";
+import { messageRoutes } from "./writing.ts";
 import { teamOrderRoutes } from "./team-routes.ts";
 import { teamSaleRoutes } from "./team-sales.ts";
 
@@ -220,7 +221,7 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
   shared ??= createTestDatabase();
   const { database, pool } = await shared;
   await database.query(
-    "TRUNCATE admin_log, orders, shipments, order_items, payments, webhook_events, refunds, outbox_emails, simulated_ends, stock_movements, customers, customer_sessions, customer_logins, customer_links, customer_addresses, won_sales, integration_messages, order_changes, order_sends, contacts RESTART IDENTITY",
+    "TRUNCATE admin_log, purchase_messages, orders, shipments, order_items, payments, webhook_events, refunds, outbox_emails, simulated_ends, stock_movements, customers, customer_sessions, customer_logins, customer_links, customer_addresses, won_sales, integration_messages, order_changes, order_sends, contacts RESTART IDENTITY",
   );
   await database.query("UPDATE integration_state SET feed_next = NULL, feed_asked_at = NULL, feed_read_at = NULL, feed_problem = ''");
   await database.query(
@@ -312,6 +313,7 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
   panel.route("/board", boardRoutes(store));
   panel.route("/orders", teamOrderRoutes(store));
   panel.route("/sales", teamSaleRoutes(store));
+  panel.route("/messages", messageRoutes(store));
   panel.route("/", teamIntegrationRoutes(store, integration));
   /** What someone of the team, already inside the panel, asks about an order. The guard has its own tests. */
   const team = (number: number | string, step?: string, body?: unknown) =>
@@ -325,7 +327,7 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
   const board = (show = "") => read<Board>(`/board?show=${show}`);
   const list = (query = "") => read<BoardList>(`/board/list?${query}`);
   /** What someone of the team does with a sale. */
-  const teamSale = (path: string) => panel.request(`/sales/${path}`, { method: "POST" });
+  const teamSale = (path: string, body: object = {}) => panel.request(`/sales/${path}`, { method: "POST", body: JSON.stringify(body) });
   /** The sales that wait for something, or the ones that were lost, the newest first. */
   const teamSales = async (show: "open" | "lost" = "open") => {
     const { rows } = await database.query<{ id: string }>(

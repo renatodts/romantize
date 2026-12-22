@@ -7,6 +7,7 @@ import {
   CreditCard,
   Mail,
   Phone,
+  Send,
   Store,
   Tag,
   TriangleAlert,
@@ -30,6 +31,7 @@ const icons: Record<LineIcon, typeof Clock> = {
   alert: TriangleAlert,
   off: CircleSlash,
   card: CreditCard,
+  send: Send,
 };
 
 /** The address of the dialog of a purchase. */
@@ -38,14 +40,24 @@ export const pathOf = (card: BoardCard) =>
 
 export const isFromCrm = (card: BoardCard) => card.kind === "sale" || card.sale !== null;
 
+const lineLook = "flex items-start gap-1.5 lg:text-[13.5px]";
+
 export function StatusLine({ card, now }: { card: BoardCard; now: Date }) {
   const { icon, text, bad } = statusOf(card, now);
   const Icon = icons[icon];
   return (
-    <p className={cn("flex items-start gap-1.5 lg:text-[13.5px]", bad && "font-semibold text-destructive")}>
-      <Icon className="mt-[3px] size-[15px] lg:mt-0.5 shrink-0" aria-hidden="true" />
-      <span className="min-w-0 break-words">{text}</span>
-    </p>
+    <>
+      <p className={cn(lineLook, bad && "font-semibold text-destructive")}>
+        <Icon className="mt-[3px] size-[15px] lg:mt-0.5 shrink-0" aria-hidden="true" />
+        <span className="min-w-0 break-words">{text}</span>
+      </p>
+      {card.emailFailedAt && (
+        <p className={cn(lineLook, "font-semibold text-destructive")}>
+          <Mail className="mt-[3px] size-[15px] lg:mt-0.5 shrink-0" aria-hidden="true" />
+          <span className="min-w-0 break-words">O último email não saiu</span>
+        </p>
+      )}
+    </>
   );
 }
 
@@ -57,6 +69,7 @@ export function CardLink({ card, className }: { card: BoardCard; className?: str
       to={{ pathname: pathOf(card), search }}
       state={{ fromBoard: true }}
       preventScrollReset
+      draggable={false}
       className={cn("min-w-0 truncate outline-none after:absolute after:inset-0 after:rounded-[inherit] focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50", className)}
     >
       {cardName(card)}
@@ -78,7 +91,7 @@ export function Contact({ card }: { card: BoardCard }) {
 
 const mostItems = 3;
 
-export function PurchaseCard({ card, now, children }: { card: BoardCard; now: Date; children?: ReactNode }) {
+export function PurchaseCard({ card, now, className, children }: { card: BoardCard; now: Date; className?: string; children?: ReactNode }) {
   const items = card.items.slice(0, mostItems);
   const others = card.items.length - items.length;
   return (
@@ -86,6 +99,7 @@ export function PurchaseCard({ card, now, children }: { card: BoardCard; now: Da
       className={cn(
         "relative grid grid-cols-[minmax(0,1fr)] gap-[5px] rounded-[10px] border bg-card p-3.5 text-[15px] shadow-xs lg:p-2.5 lg:text-sm lg:leading-[1.4]",
         isRed(card) && "border-l-4 border-l-destructive",
+        className,
       )}
     >
       <h3 className="flex items-baseline gap-1.5 text-base font-semibold lg:text-[15px]">

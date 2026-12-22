@@ -12,14 +12,6 @@ export const saleProblems: Record<SaleProblem, string> = {
 /** What is to pay, before a shipping that nobody agreed on. */
 export const saleTotal = ({ itemsCents, discountCents, shippingCents }: TeamSale) => itemsCents - discountCents + (shippingCents ?? 0);
 
-/** The message that takes the link to the customer. */
-export function saleMessage({ name, link, received }: Pick<TeamSale, "name" | "link" | "received">) {
-  const hello = name ? `Olá, ${name.split(" ")[0]}!` : "Olá!";
-  return received
-    ? `${hello} Recebemos o seu pagamento. Complete os dados da entrega por aqui: ${link}`
-    : `${hello} Aqui está a sua compra na Romantize. Confira, complete os seus dados e pague por aqui: ${link}`;
-}
-
 const types: Record<string, string> = {
   "contact.changed": "Contato",
   "contact.deleted": "Contato apagado",

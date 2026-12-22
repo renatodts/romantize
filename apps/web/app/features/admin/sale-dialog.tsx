@@ -4,17 +4,17 @@ import { type ReactNode, useEffect } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { api } from "./api";
-import { askOf, contactText, moveOf, type SalePanel } from "./card-words";
+import { contactText, moveOf, type SalePanel, writePanelOf } from "./card-words";
 import { PurchaseValues } from "./order-dialog";
-import { Preview } from "./order-panels";
 import { saleMoments } from "./purchase-history";
 import { Box, Customer, Hint, History, MainButton, MainPlace, PurchaseFrame } from "./purchase-frame";
 import { menuItems } from "./purchase-menu";
 import { saleProblems, saleTotal } from "./sale-words";
 import { SaveError, useSave } from "./save";
-import { copyText, SendButton, TalkButton } from "./send-button";
+import { copyText, TalkButton } from "./send-button";
 import { Button } from "./ui/button";
 import { useDialog } from "./use-dialog";
+import { WriteBox } from "./write-box";
 
 type Dialog = ReturnType<typeof useDialog<TeamSaleDetail>>;
 
@@ -29,6 +29,8 @@ export function SaleDialog({ found }: { found: TeamSaleDetail }) {
   useEffect(() => {
     if (card.order) void navigate({ pathname: `/admin/pedidos/${card.order}`, search }, { replace: true, state: { fromBoard: true } });
   }, [card.order, navigate, search]);
+  const write = writePanelOf(card);
+  const onWrite = panel === write ? undefined : () => open(write);
   const isWaiting = card.state === "waiting" && !card.erased;
   const day = new Date(card.linkUntil).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit" });
 
@@ -39,10 +41,11 @@ export function SaleDialog({ found }: { found: TeamSaleDetail }) {
       column={card.state === "canceled" ? null : "customer"}
       menu={menuItems(card, { open, act: () => {} })}
       moves={[]}
+      onWrite={onWrite}
       onClose={close}
       side={
         <>
-          <Customer card={card} whatsapp={card.whatsapp && formatPhone(card.whatsapp)} email={card.email} talk={panel !== "complete" && panel !== "resolve"} />
+          <Customer card={card} whatsapp={card.whatsapp && formatPhone(card.whatsapp)} email={card.email} onWrite={panel === "resolve" ? undefined : onWrite} />
           <PurchaseValues
             side
             items={card.items}
@@ -75,19 +78,32 @@ export function SaleDialog({ found }: { found: TeamSaleDetail }) {
   );
 }
 
-function Complete({ current: { card }, open }: Dialog) {
-  const message = askOf(card);
-  const contact = card.whatsapp ? formatPhone(card.whatsapp) : card.email;
+const Write = ({ current, now, channel, done, fail, reload }: Dialog) => (
+  <WriteBox current={current} now={now} channel={channel} onDone={done} onFail={fail} reload={reload} />
+);
+
+function Talk(dialog: Dialog) {
+  return (
+    <Box title="Escrever para o cliente">
+      <Write {...dialog} />
+      {dialog.back && (
+        <Button variant="ghost" className="justify-self-start" onClick={dialog.back}>
+          Voltar
+        </Button>
+      )}
+    </Box>
+  );
+}
+
+function Complete(dialog: Dialog) {
+  const { card } = dialog.current;
   return (
     <>
       <Box title={card.received ? "o cliente completa os dados" : "o cliente completa e paga"} now>
         {card.erased && <Hint>Os dados do cliente foram apagados a pedido dele, então a venda não pode mais ser completada.</Hint>}
-        {message && <Preview text={message.text} />}
-        {message &&
-          (contact ? (
-            <MainPlace>
-              <SendButton card={card} message={message} label="Enviar para" large />
-            </MainPlace>
+        {!card.erased &&
+          (contactText(card) ? (
+            <Write {...dialog} />
           ) : (
             <>
               <Hint>A venda veio sem WhatsApp e sem email. Mande o link do seu jeito, ou complete o contato no CRM.</Hint>
@@ -95,7 +111,7 @@ function Complete({ current: { card }, open }: Dialog) {
             </>
           ))}
       </Box>
-      <AskReceived card={card} open={open} />
+      <AskReceived card={card} open={dialog.open} />
     </>
   );
 }
@@ -173,7 +189,7 @@ function Resolve({ current: { card }, open }: Dialog) {
       <Box title="resolver a venda" now>
         <Hint>{card.problem && saleProblems[card.problem]}</Hint>
         <MainPlace>
-          <TalkButton card={card} label={`Escrever para ${contactText(card)}`} className="h-11 min-w-0 flex-1 lg:h-[42px]" />
+          <TalkButton card={card} onWrite={() => open("message")} label={`Escrever para ${contactText(card)}`} className="h-11 min-w-0 flex-1 lg:h-[42px]" />
         </MainPlace>
       </Box>
       <AskReceived card={card} open={open} />
@@ -187,4 +203,4 @@ const Over = () => (
   </Box>
 );
 
-const panels: Record<SalePanel, (dialog: Dialog) => ReactNode> = { complete: Complete, received: Received, resolve: Resolve, refund: Refund, over: Over };
+const panels: Record<SalePanel, (dialog: Dialog) => ReactNode> = { complete: Complete, message: Talk, received: Received, resolve: Resolve, refund: Refund, over: Over };

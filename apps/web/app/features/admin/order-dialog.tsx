@@ -1,6 +1,6 @@
 import { formatPhone, formatPrice, keptCosts, paidWith, type TeamOrder } from "@romantize/core";
 import type { ReactNode } from "react";
-import { moveOf, type OrderPanel, type Panel } from "./card-words";
+import { type Act, moveOf, type OrderPanel, type Panel, writePanelOf } from "./card-words";
 import { Invoice, orderPanels } from "./order-panels";
 import { orderMoments } from "./purchase-history";
 import { Box, Customer, History, Notice, PurchaseFrame, SideBox, Values } from "./purchase-frame";
@@ -15,11 +15,14 @@ const withInvoice: Panel[] = ["prepare", "send", "collect", "done"];
 
 export function OrderDialog({ found }: { found: TeamOrder }) {
   const dialog = useDialog(`/admin/orders/${found.order.number}`, found);
-  const { current, panel, now, close, done, update, fail, open, back, reload } = dialog;
+  const { current, panel, channel, now, close, done, update, fail, open, back, reload } = dialog;
   const { card } = current;
-  const { act } = useActs(card.number, reload);
+  const { act: does, busy } = useActs(reload);
+  const act = (name: Act) => does(card, name);
   const tools = { open, act };
   const Panel = orderPanels[panel as OrderPanel];
+  const write = writePanelOf(card);
+  const onWrite = panel === write ? undefined : () => open(write);
   const canCancel = card.askedAt === null && moveOf(card, "canceling").verdict !== "refused";
 
   return (
@@ -30,6 +33,7 @@ export function OrderDialog({ found }: { found: TeamOrder }) {
       column={card.column}
       menu={menuItems(card, tools)}
       moves={card.askedAt || card.status === "canceled" || card.status === "expired" ? [] : moveItems(card, tools)}
+      onWrite={onWrite}
       onClose={close}
       side={
         <>
@@ -39,7 +43,7 @@ export function OrderDialog({ found }: { found: TeamOrder }) {
             email={card.email}
             cpf={current.cpf}
             address={card.address}
-            talk
+            onWrite={onWrite}
           />
           <History moments={orderMoments(current)} now={now} />
         </>
@@ -53,7 +57,7 @@ export function OrderDialog({ found }: { found: TeamOrder }) {
         )
       }
     >
-      <Notes current={current} />
+      <Notes current={current} act={act} busy={busy} />
       <Panel
         key={panel}
         current={current}
@@ -61,10 +65,14 @@ export function OrderDialog({ found }: { found: TeamOrder }) {
         onDone={done}
         onUpdate={update}
         onFail={fail}
+        channel={channel}
+        reload={reload}
         onReceived={() => {
           void reload();
           close();
         }}
+        act={act}
+        busy={busy}
         open={open}
         onBack={back}
       />
@@ -78,12 +86,20 @@ export function OrderDialog({ found }: { found: TeamOrder }) {
   );
 }
 
-function Notes({ current: { card } }: { current: TeamOrder }) {
+function Notes({ current: { card }, act, busy }: { current: TeamOrder; act: (name: Act) => Promise<void>; busy: boolean }) {
   const isHere = card.stage === "paid" || card.stage === "preparing";
   return (
     <>
       {card.sale?.changed && (
-        <Notice title="A venda mudou no CRM depois de paga" bad>
+        <Notice
+          title="A venda mudou no CRM depois de paga"
+          bad
+          action={
+            <Button variant="outline" size="sm" className="mt-1.5 h-11 border-input bg-card text-foreground lg:h-9" disabled={busy} onClick={() => void act("check")}>
+              Já conferi
+            </Button>
+          }
+        >
           {saleProblems.changed_after_order}
         </Notice>
       )}

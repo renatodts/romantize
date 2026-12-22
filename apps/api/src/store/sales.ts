@@ -1,10 +1,11 @@
 import { randomBytes } from "node:crypto";
-import type { AgreedItem, AgreedSale, OrderAccess, SaleAnswer, SaleProblem, SaleState } from "@romantize/core";
+import type { AgreedItem, AgreedSale, FieldProblem, OrderAccess, SaleAnswer, SaleProblem, SaleState } from "@romantize/core";
 import { type Author, writeLog } from "../admin/log.ts";
 import type { Queries } from "../database.ts";
 import { cancelWaiting } from "./cancel.ts";
 import { sameKey } from "./orders.ts";
 import { logged } from "./outside.ts";
+import { lockOrder, logOrder, orderNumber } from "./progress.ts";
 import { Refusal } from "./refusal.ts";
 import { warnOfSale } from "./sale-emails.ts";
 import { isSelling, isUuid, readItem } from "./sale.ts";
@@ -77,6 +78,9 @@ export interface SaleRow {
   lost: boolean;
   erased: boolean;
   late: boolean;
+  /** What the last version says, when it differs from what was paid, and what of that somebody looked at. */
+  late_terms: string | null;
+  checked_terms: string | null;
   /** Its prices no longer hold. */
   over: boolean;
   /** The version that waits for a payment to end. */
@@ -92,7 +96,7 @@ export const saleDays = 30;
 export const saleColumns = `id, external_id, version::float8 AS version, access_key, contact_id, name, whatsapp, email, items, discount_cents,
   shipping_cents, received OR received_by_team_at IS NOT NULL AS received,
   received_by_team_at IS NOT NULL AS received_by_team, agreed_at, renewed_at, lost_at IS NOT NULL AS lost,
-  erased_at IS NOT NULL AS erased, late_at IS NOT NULL AS late, agreed_at < now() - interval '${saleDays} days' AS over,
+  erased_at IS NOT NULL AS erased, late_at IS NOT NULL AS late, late_terms, checked_terms, agreed_at < now() - interval '${saleDays} days' AS over,
   next, latest, order_id`;
 
 /** SQL: whether the version that waits for a payment says that nobody should pay: it was lost, or its money came. */
@@ -192,13 +196,17 @@ export const agreementOf = ({ items, discount_cents: discountCents, shipping_cen
 /** Applies a newer version, or only notes whether it differs from what was paid. */
 async function settle(store: Store, queries: Queries, row: SaleRow, version: Version) {
   if (row.order_id) {
-    const late = version.lost || commercialOf(version, row) !== commercialOf(inForce(row), row);
+    const says = version.lost ? "lost" : commercialOf(version, row);
+    const late = says !== commercialOf(inForce(row), row);
+    // One that somebody looked at asks again only for something else.
+    const wasSeen = !row.late || row.late_terms === row.checked_terms;
     await queries.query(
       `UPDATE won_sales SET version = $2, next = NULL, late_at = CASE WHEN $3 THEN COALESCE(late_at, now()) END,
-         latest = CASE WHEN $3 THEN COALESCE($4, latest) END, updated_at = now() WHERE id = $1`,
-      [row.id, version.version, late, version.lost ? null : JSON.stringify(termsIn(version))],
+         latest = CASE WHEN $3 THEN COALESCE($4, latest) END, late_terms = CASE WHEN $3 THEN $5 END,
+         checked_terms = CASE WHEN $3 THEN checked_terms END, updated_at = now() WHERE id = $1`,
+      [row.id, version.version, late, version.lost ? null : JSON.stringify(termsIn(version)), says],
     );
-    if (late && !row.late) await warnOfSale(store, queries, row, "changed_after_order");
+    if (late && wasSeen && says !== row.checked_terms) await warnOfSale(store, queries, row, "changed_after_order");
     return;
   }
   // One that was won and lost during the same payment is lost with what it said last, such as money that came.
@@ -248,11 +256,13 @@ export async function tieOrder(store: Store, queries: Queries, saleId: string, o
     discountCents: order.discount,
     shippingCents: keepsShipping ? now.shippingCents : null,
   };
-  const late = commercialOf(paid, row) !== commercialOf(now, row);
+  const says = commercialOf(now, row);
+  const late = commercialOf(paid, row) !== says;
   await queries.query(
     `UPDATE won_sales SET order_id = $2, items = $3, discount_cents = $4, shipping_cents = $5,
-       late_at = CASE WHEN $6 THEN now() END, latest = CASE WHEN $6 THEN $7::jsonb ELSE latest END WHERE id = $1`,
-    [saleId, orderId, JSON.stringify(paid.items), paid.discountCents, paid.shippingCents, late, JSON.stringify(now)],
+       late_at = CASE WHEN $6 THEN now() END, latest = CASE WHEN $6 THEN $7::jsonb ELSE latest END,
+       late_terms = CASE WHEN $6 THEN $8 END, checked_terms = NULL WHERE id = $1`,
+    [saleId, orderId, JSON.stringify(paid.items), paid.discountCents, paid.shippingCents, late, JSON.stringify(now), says],
   );
   if (late) await warnOfSale(store, queries, { ...row, order_id: orderId }, "changed_after_order");
 }
@@ -493,6 +503,29 @@ export async function markReceived(store: Store, author: Author, id: string) {
       [sale.id],
     );
     await logSale(queries, author, sale, "received");
+  });
+}
+
+/**
+ * Someone looked at what changed in a sale after it was paid, or takes that back. `version` is the one they saw: with
+ * another one there may be something else to look at.
+ */
+export async function markChecked(store: Store, author: Author, number: string, { version, checked }: Record<string, unknown>) {
+  const problems: Record<string, FieldProblem> = {};
+  if (typeof version !== "number") problems.version = "invalid";
+  if (typeof checked !== "boolean") problems.checked = "invalid";
+  if (Object.keys(problems).length > 0) throw new Refusal("invalid", problems);
+  await store.database.transaction(async (queries) => {
+    const order = await lockOrder(queries, "number", orderNumber(number));
+    const { rows } = await queries.query<{ id: string }>("SELECT id FROM won_sales WHERE order_id = $1", [order.id]);
+    const sale = rows[0] && (await lockSale(store, queries, "id", rows[0].id));
+    if (!sale || order.status === "canceled") throw new Refusal("not_now");
+    if (sale.version !== version) throw new Refusal("changed_elsewhere");
+    if (!sale.late) throw new Refusal("not_now");
+    const was = sale.late_terms === sale.checked_terms;
+    if (was === checked) return;
+    await queries.query("UPDATE won_sales SET checked_terms = CASE WHEN $2 THEN late_terms END WHERE id = $1", [sale.id, checked]);
+    await logOrder(queries, author, order.number, { field: "saleChecked", from: was, to: checked === true });
   });
 }
 

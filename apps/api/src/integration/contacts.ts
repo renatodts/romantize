@@ -62,6 +62,7 @@ export async function forgetPerson(queries: Queries, email: string, test: boolea
        AND COALESCE(next->>'received', latest->>'received', 'false') <> 'true'`,
     theirs,
   );
+  await queries.query("UPDATE purchase_messages SET recipient = '' WHERE sale_id IN (SELECT id FROM won_sales WHERE erased_at IS NOT NULL)");
 }
 
 const pageSize = 30;

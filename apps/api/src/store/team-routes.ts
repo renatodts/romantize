@@ -4,9 +4,11 @@ import { failure } from "../failure.ts";
 import { jsonBody, type StaffEnv } from "../staff/routes.ts";
 import { cancelByTeam } from "./cancel.ts";
 import { buyLabel, cancelLabel, labelFile, offerLabel } from "./labels.ts";
+import { writeAboutOrder } from "./writing.ts";
 import { keepOrder, markDelivered, markInvoice, markBack, markSent, recordGaveUp, startPreparing } from "./progress.ts";
 import { answer } from "./routes.ts";
 import { confirmReturned } from "./refunds.ts";
+import { markChecked } from "./sales.ts";
 import type { Store } from "./store.ts";
 import { readTeamOrder } from "./team-orders.ts";
 
@@ -24,6 +26,8 @@ const steps: Record<string, Step> = {
   refunded: confirmReturned,
   label: buyLabel,
   "label/cancel": cancelLabel,
+  messages: writeAboutOrder,
+  checked: markChecked,
 };
 
 /** The orders for the team, for `/api/admin/orders`, behind the panel's guard. */

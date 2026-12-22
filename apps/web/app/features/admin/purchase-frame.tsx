@@ -75,11 +75,13 @@ interface FrameProps {
   children: ReactNode;
   side: ReactNode;
   footer?: ReactNode;
+  /** Opens the message to the customer. Absent while it is what the dialog shows. */
+  onWrite?: () => void;
   onClose: () => void;
 }
 
 /** The purchase, over the board on a computer and in the whole screen of a phone. */
-export function PurchaseFrame({ card, about, isCrm, column, menu, moves, children, side, footer, onClose }: FrameProps) {
+export function PurchaseFrame({ card, about, isCrm, column, menu, moves, children, side, footer, onWrite, onClose }: FrameProps) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const isWide = useIsWide();
   const number = card.kind === "order" ? card.number : "Venda";
@@ -91,6 +93,10 @@ export function PurchaseFrame({ card, about, isCrm, column, menu, moves, childre
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
+        }}
+        // The message of what was just done is over the dialog, and is not outside it.
+        onInteractOutside={(event) => {
+          if (event.target instanceof Element && event.target.closest("[data-sonner-toaster]")) event.preventDefault();
         }}
         className="flex h-dvh max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 p-0 leading-[1.4] sm:max-w-none lg:h-auto lg:max-h-[calc(100svh-2.5rem)] lg:w-[calc(100%-3rem)] lg:max-w-[1020px] lg:rounded-[14px]"
       >
@@ -119,7 +125,7 @@ export function PurchaseFrame({ card, about, isCrm, column, menu, moves, childre
           </div>
         </SlotContext>
         <footer className="flex gap-2.5 border-t bg-card px-4 pt-3 pb-5 lg:hidden">
-          <TalkButton card={card} className="size-11 shrink-0 has-[>svg]:px-0" />
+          {onWrite && <TalkButton card={card} onWrite={onWrite} className="size-11 shrink-0 has-[>svg]:px-0" />}
           <div ref={setSlot} className="flex min-w-0 flex-1" />
           {!isWide && menu.length > 0 && (
             <CardMenu title={`${cardName(card)} · ${number}`} items={menu}>
@@ -169,7 +175,7 @@ export function Box({ title, now, children }: { title?: string; now?: boolean; c
 export function SideBox({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="grid grid-cols-[minmax(0,1fr)] gap-2.5 max-lg:rounded-xl max-lg:border max-lg:bg-card max-lg:p-4">
-      <h3 className="text-[15px] font-semibold">{title}</h3>
+      <h3 className="text-[15px] font-semibold lg:mb-1.5">{title}</h3>
       {children}
     </section>
   );
@@ -178,12 +184,13 @@ export function SideBox({ title, children }: { title: string; children: ReactNod
 export const Hint = ({ children }: { children: ReactNode }) => <p className="text-sm text-muted-foreground">{children}</p>;
 
 /** Something to know before going on. */
-export function Notice({ title, children, bad = false }: { title: string; children: ReactNode; bad?: boolean }) {
+export function Notice({ title, children, bad = false, action }: { title: string; children: ReactNode; bad?: boolean; action?: ReactNode }) {
   return (
     <Alert role="note" className={cn("bg-card", bad && "border-l-4 border-l-destructive")}>
       <AlertTitle className="line-clamp-none">{title}</AlertTitle>
       <AlertDescription>
         <p>{children}</p>
+        {action}
       </AlertDescription>
     </Alert>
   );
@@ -270,13 +277,13 @@ interface CustomerProps {
   email: string;
   cpf?: string;
   address?: string[];
-  talk?: boolean;
+  onWrite?: () => void;
 }
 
-export function Customer({ card, whatsapp, email, cpf, address = [], talk }: CustomerProps) {
+export function Customer({ card, whatsapp, email, cpf, address = [], onWrite }: CustomerProps) {
   return (
     <section className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:gap-2.5">
-      <h3 className="text-[15px] font-semibold max-lg:sr-only">Cliente</h3>
+      <h3 className="text-[15px] font-semibold max-lg:sr-only lg:mb-1.5">Cliente</h3>
       <div className={cn("grid gap-2.5 text-[14.5px]", phoneBox)}>
         {whatsapp && <p>{whatsapp}</p>}
         {email && <p className="break-all">{email}</p>}
@@ -299,7 +306,7 @@ export function Customer({ card, whatsapp, email, cpf, address = [], talk }: Cus
             </Button>
           </div>
         )}
-      {talk && <TalkButton card={card} label="Escrever" className="max-lg:hidden" />}
+      {onWrite && <TalkButton card={card} onWrite={onWrite} label="Escrever" className="max-lg:hidden" />}
     </section>
   );
 }

@@ -108,7 +108,7 @@ export function describeChange({ field, size, from, to }: LogChange, area: LogAr
 /** What someone of the team did with an order. */
 function describeStep({ field, from, to }: LogChange) {
   const steps: Record<string, string> = {
-    stage: "preparo começou",
+    stage: to === "paid" ? "preparo desfeito" : "preparo começou",
     invoiceIssued: to ? "nota marcada como emitida" : "nota marcada como não emitida",
     sent: from === null ? `enviado: ${to}` : `envio corrigido: ${to}`,
     delivered: to ? "marcado como entregue" : "entrega desfeita",
@@ -118,6 +118,7 @@ function describeStep({ field, from, to }: LogChange) {
     refunded: `devolução de ${formatPrice(Number(to))} confirmada`,
     label: to === null ? "pediu o cancelamento da etiqueta" : `etiqueta pedida por ${formatPrice(Number(to))}`,
     returned: "o pacote voltou",
+    saleChecked: to ? "mudança da venda no CRM conferida" : "conferência da venda desfeita",
     gaveUp: to ? `cancelamento pedido pelo cliente em ${formatDay(String(to))}` : "o cliente vai ficar com o pedido",
   };
   return steps[field] ?? field;
@@ -207,6 +208,7 @@ export function errorMessage(error: unknown) {
     changed_elsewhere: "Outra pessoa mudou isto depois que você abriu a página. Nada foi salvo.",
     not_found: "Isto não existe mais.",
     not_now: "O pedido mudou, e isto não se aplica mais. A página já mostra como ele está agora.",
+    has_label: "Este pedido tem uma etiqueta. Cancele a etiqueta antes de voltar para A preparar.",
     asked_to_cancel: "O cliente pediu para cancelar este pedido. Decida isso antes de preparar ou enviar.",
     no_label:
       "A transportadora escolhida pelo cliente não faz esta entrega com uma etiqueta daqui. Envie por fora e marque como enviado.",
