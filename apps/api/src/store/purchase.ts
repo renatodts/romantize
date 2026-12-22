@@ -180,6 +180,6 @@ async function findRequest(queries: Queries, requestKey: unknown, hash: string):
   );
   const row = rows[0];
   if (!row) return null;
-  if (row.hash !== hash || row.status === "expired") throw new Refusal("request_reused");
+  if (row.hash !== hash || ["expired", "canceled"].includes(row.status)) throw new Refusal("request_reused");
   return { number: row.number, key: row.key };
 }

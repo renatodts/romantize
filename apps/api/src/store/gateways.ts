@@ -33,8 +33,8 @@ export interface CardRequest {
 export interface GatewayPayment {
   /** Empty when the gateway refused without saying it. */
   id: string;
-  /** `closed`: it can no longer be paid. */
-  state: "open" | "paid" | "closed";
+  /** `closed`: it can no longer be paid. `refunded`: all of the money went back. */
+  state: "open" | "paid" | "closed" | "refunded";
   reference: string;
   cents: number;
   /** What the customer pays, with the interest of the installments. */
@@ -52,6 +52,8 @@ export interface Gateway {
   find(reference: string, since: Date): Promise<string | null>;
   read(id: string): Promise<GatewayPayment>;
   cancel(id: string): Promise<void>;
+  /** Asks for all of the money back. Whether it went back is what `read` says afterwards. */
+  refund(id: string): Promise<void>;
 }
 
 /** How long a Pix can be paid. Mercado Pago takes 30 minutes or more. */
@@ -71,7 +73,7 @@ export function wasRefused(error: unknown) {
   return error.status >= 400 && error.status < 500 && ![408, 409, 423].includes(error.status);
 }
 
-const over = ["canceled", "cancelled", "failed", "expired", "refunded", "charged_back"];
+const over = ["canceled", "cancelled", "failed", "expired", "charged_back"];
 
 /** Mercado Pago, with the credential of a test account only. */
 export function mercadoPagoTest(token: string, base = "https://api.mercadopago.com"): Gateway {
@@ -150,6 +152,9 @@ export function mercadoPagoTest(token: string, base = "https://api.mercadopago.c
     async cancel(id) {
       await call(`/v1/orders/${encodeURIComponent(id)}/cancel`, "POST", undefined, `cancel-${id}`);
     },
+    async refund(id) {
+      await call(`/v1/orders/${encodeURIComponent(id)}/refund`, "POST", undefined, `refund-${id}`);
+    },
   };
 }
 
@@ -161,7 +166,7 @@ function readPayment(order: Record<string, unknown>): GatewayPayment {
   const { status_detail: reason } = firstPayment(order);
   return {
     id: typeof order.id === "string" ? order.id : "",
-    state: paid ? "paid" : closed ? "closed" : "open",
+    state: paid ? "paid" : status === "refunded" ? "refunded" : closed ? "closed" : "open",
     reference: String(order.external_reference ?? ""),
     cents,
     chargedCents: Math.round(Number(order.total_paid_amount) * 100) || cents,
@@ -242,11 +247,18 @@ export function simulatedGateway(database: Queries): Gateway {
       return null;
     },
     async read(id) {
-      const { rows } = await database.query("SELECT state FROM simulated_ends WHERE gateway_id = $1", [id]);
-      return rows[0] ? { ...readSimulated(id), state: "closed" } : readSimulated(id);
+      const { rows } = await database.query<{ state: string }>(
+        "SELECT state FROM simulated_ends WHERE gateway_id = $1",
+        [id],
+      );
+      if (!rows[0]) return readSimulated(id);
+      return { ...readSimulated(id), state: rows[0].state === "refunded" ? "refunded" : "closed" };
     },
     async cancel(id) {
       if ((await this.read(id)).state === "open") await end(id, "canceled");
+    },
+    async refund(id) {
+      if ((await this.read(id)).state === "paid") await end(id, "refunded");
     },
   };
 }

@@ -523,20 +523,15 @@ describe("when the hour is over", () => {
     expect(await status()).toBe("paid");
   });
 
-  test("a payment that arrives later still pays, and says when no unit was left", async () => {
+  test("a payment that arrives later still pays while there are units", async () => {
     shop = await createTestStore({ stock: 1, test: false });
     await shop.order();
-    const { id, payment } = shop.gateway.last;
     await past();
     await tendOrders(shop.store);
-    await shop.order();
-    payment.state = "paid";
-    await notice(id);
-    const { rows } = await shop.database.query("SELECT status, stock_short FROM orders ORDER BY number");
-    expect(rows).toEqual([
-      { status: "paid", stock_short: true },
-      { status: "awaiting_payment", stock_short: false },
-    ]);
+    shop.gateway.last.payment.state = "paid";
+    await notice(shop.gateway.last.id);
+    expect(await status()).toBe("paid");
+    expect(await stock()).toBe(0);
   });
 });
 

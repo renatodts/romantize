@@ -127,6 +127,40 @@ test("the way to pay can change on the order, from card to Pix and back", async 
   await expect(page.getByText("Você pagou com cartão.")).toBeVisible();
 });
 
+test("an order that was not paid is canceled after one question", async ({ page }) => {
+  await openCheckout(page);
+  await fillCustomer(page);
+  await carriers(page).first().check();
+  await page.getByRole("button", { name: "Pagar com Pix" }).click();
+  await page.getByRole("button", { name: "Cancelar pedido" }).click();
+  const question = page.getByRole("group", { name: /^Cancelar o pedido \d+\?/ });
+  await expect(question).toBeFocused();
+  await expect(question).toContainText("Nada foi cobrado");
+  await question.getByRole("button", { name: "Não, manter" }).click();
+  await expect(page.getByRole("button", { name: "Cancelar pedido" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await question.getByRole("button", { name: "Sim, cancelar" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pedido cancelado");
+  await expect(page.getByText("Nada foi cobrado.")).toBeVisible();
+  await expect(page.getByRole("img", { name: "QR code do Pix" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Cancelar pedido" })).toHaveCount(0);
+});
+
+test("a paid order is canceled, and the page says what came back", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 812 });
+  await orderByCard(page);
+  await page.getByRole("button", { name: "Pagar", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pagamento confirmado");
+  await page.getByRole("button", { name: "Cancelar e receber o dinheiro de volta" }).click();
+  await expect(page.getByText("Devolvemos todo o valor")).toBeVisible();
+  expect(await fitsScreen(page)).toBe(true);
+  await page.getByRole("button", { name: "Sim, cancelar" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pedido cancelado");
+  await expect(page.getByText(/Dinheiro devolvido: R\$/)).toBeVisible({ timeout: 30_000 });
+  await page.reload();
+  await expect(page.getByText(/Dinheiro devolvido: R\$/)).toBeVisible();
+});
+
 test("the Pix code can be copied", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await openCheckout(page);

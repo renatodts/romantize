@@ -4,7 +4,7 @@ import type { Queries } from "../database.ts";
 import { wasRefused } from "./gateways.ts";
 import { openOrder, readOrder } from "./orders.ts";
 import { logged } from "./outside.ts";
-import { endPayment, isLost, recordAnswer } from "./payments.ts";
+import { endPix, recordAnswer } from "./payments.ts";
 import { Refusal, unavailable } from "./refusal.ts";
 import type { Store } from "./store.ts";
 
@@ -88,18 +88,4 @@ async function refusedCards(queries: Queries, orderId: string) {
     [orderId],
   );
   return rows[0]?.count ?? 0;
-}
-
-/** Ends the Pix of an order, so that the same order is not paid in two ways. */
-async function endPix(store: Store, orderId: string) {
-  // One without a code was never shown, so nobody can pay it.
-  await store.database.query(
-    `UPDATE payments SET status = 'closed' WHERE order_id = $1 AND status = 'creating' AND NOT ${isLost}`,
-    [orderId],
-  );
-  const { rows } = await store.database.query<{ id: string }>(
-    "SELECT id FROM payments WHERE order_id = $1 AND status = 'open' AND method = 'pix'",
-    [orderId],
-  );
-  if (rows[0] && (await endPayment(store, rows[0].id).catch(unavailable)) === "open") throw new Refusal("unavailable");
 }

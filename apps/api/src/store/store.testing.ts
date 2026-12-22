@@ -28,6 +28,9 @@ export class FakeGateway implements Gateway {
   readonly payments = new Map<string, GatewayPayment>();
   readonly requests: PixRequest[] = [];
   readonly canceled: string[] = [];
+  readonly refunded: string[] = [];
+  /** Refunds are accepted and do not happen yet. */
+  keeps = false;
   /** Thrown by the next calls, until it is cleared. */
   error: Error | null = null;
   readonly charges: CardRequest[] = [];
@@ -75,6 +78,14 @@ export class FakeGateway implements Gateway {
     if (payment?.state === "open") payment.state = "closed";
   }
 
+  async refund(id: string) {
+    this.refunded.push(id);
+    if (this.error) throw this.error;
+    const payment = this.payments.get(id);
+    if (payment?.state === "paid" && !this.keeps) payment.state = "refunded";
+    if (this.loses) throw new ServiceError("Mercado Pago", 0);
+  }
+
   get last() {
     const id = [...this.payments.keys()].at(-1) ?? "";
     return { id, payment: this.payments.get(id) as GatewayPayment };
@@ -111,7 +122,7 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
   shared ??= createTestDatabase().then(({ database }) => database);
   const database = await shared;
   await database.query(
-    "TRUNCATE orders, order_items, payments, webhook_events, outbox_emails, simulated_ends, stock_movements RESTART IDENTITY",
+    "TRUNCATE orders, order_items, payments, webhook_events, refunds, outbox_emails, simulated_ends, stock_movements RESTART IDENTITY",
   );
   await database.query("UPDATE products SET published = true");
   await database.query("UPDATE product_sizes SET price_cents = CASE label WHEN '100 g' THEN 5000 ELSE 6500 END");
@@ -181,6 +192,7 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
       { token: "9f1c2ab34de5f6a7b8c9d0e1f2a3b4c5", method: "visa", type: "credit_card", installments: 3, ...changes },
       { "x-order-key": key },
     );
+  const cancel = ({ number, key }: OrderAccess) => post(`/orders/${number}/cancel`, {}, { "x-order-key": key });
   /** Puts the end of every waiting order in the past. */
   const expire = (interval = "1 second") =>
     database.query(`UPDATE orders SET expires_at = now() - interval '${interval}' WHERE status = 'awaiting_payment'`);
@@ -194,5 +206,5 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
   };
   const count = async (table: string) =>
     Number((await database.query<{ count: string }>(`SELECT count(*) FROM ${table}`)).rows[0]?.count);
-  return { api, store, database, gateway, sent, carriers, size, sizeId, post, form, order, show, pay, expire, notice, count };
+  return { api, store, database, gateway, sent, carriers, size, sizeId, post, form, order, show, pay, cancel, expire, notice, count };
 }

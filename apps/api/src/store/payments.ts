@@ -1,10 +1,8 @@
 import type { Order, OrderStatus } from "@romantize/core";
-import { readSettings } from "../admin/settings.ts";
 import type { Queries } from "../database.ts";
-import { paidEmail, receivedEmail, teamEmail } from "./emails.ts";
+import { announce } from "./announce.ts";
 import { type GatewayPayment, needsNewKey, pixMinutes } from "./gateways.ts";
-import { openOrder, orderLink, readOrder } from "./orders.ts";
-import { queueEmail } from "./outbox.ts";
+import { openOrder, readOrder } from "./orders.ts";
 import { logged, ServiceError } from "./outside.ts";
 import { Refusal, unavailable } from "./refusal.ts";
 import { heldUnits } from "./sale.ts";
@@ -93,9 +91,7 @@ export async function startPix(store: Store, orderId: string) {
       orderId,
       pixMinutes,
     ]);
-    const { order, key } = await readOrder(queries, orderId);
-    const link = orderLink(store, { number: order.number, key });
-    await queueEmail(queries, `order-received:${orderId}`, order.email, order.test, receivedEmail(order, link));
+    await (await announce(store, queries, orderId)).received();
   });
 }
 
@@ -112,7 +108,7 @@ interface PaymentRow {
 }
 
 /** The gateway that made a payment. A missing credential is a silence: it says nothing about the money. */
-async function gatewayOf(store: Store, provider: string) {
+export async function gatewayOf(store: Store, provider: string) {
   if (provider === store.simulation.name) return store.simulation;
   const gateway = await store.gateway();
   if (gateway.name !== provider) throw new ServiceError(provider, 0, "no_credential");
@@ -170,6 +166,7 @@ export async function recordAnswer(store: Store, payment: Charged, answer: Gatew
     [payment.id, answer.id || null, answer.state],
   );
   if (answer.state === "paid") await markPaid(store, payment, answer.chargedCents);
+  if (answer.state === "refunded") await markReturned(store, payment, answer.chargedCents);
   if (answer.state === "closed") return close(store, payment.id, payment.method === "card" ? answer.problem || "refused" : null);
   return answer.state;
 }
@@ -179,62 +176,140 @@ async function close(store: Store, paymentId: string, problem: string | null) {
     "UPDATE payments SET status = 'closed', problem = $2 WHERE id = $1 AND status IN ('creating', 'open')",
     [paymentId, problem],
   );
+  const { rows } = await store.database.query("SELECT 1 FROM payments WHERE id = $1 AND status = 'paid'", [paymentId]);
+  // The order stays as it is: a person has to look at it there.
+  if (rows[0]) console.error(`payment ${paymentId} was paid, and is now in dispute or partly returned at the gateway`);
   return "closed" as const;
 }
 
+/**
+ * Records a payment that arrived. It pays its order, unless the order is over or was paid by another one: then
+ * the money goes back by itself.
+ */
 async function markPaid(store: Store, payment: Charged, chargedCents: number) {
   await store.database.transaction(async (queries) => {
     const { rows } = await queries.query<{ status: OrderStatus; test: boolean }>(
       "SELECT status, test FROM orders WHERE id = $1 FOR UPDATE",
       [payment.order_id],
     );
-    await queries.query("UPDATE payments SET status = 'paid', charged_cents = $2 WHERE id = $1", [
-      payment.id,
-      chargedCents,
-    ]);
-    const before = rows[0];
-    if (!before || before.status === "paid") return;
-    const short = await takeUnits(queries, payment.order_id, before.test);
+    const order = rows[0];
+    const { rows: news } = await queries.query(
+      "UPDATE payments SET status = 'paid', charged_cents = $2 WHERE id = $1 AND status <> 'paid' RETURNING id",
+      [payment.id, chargedCents],
+    );
+    if (!order || !news[0]) return;
+    if (order.status === "paid" || order.status === "canceled") return askRefund(queries, payment.id);
+
+    const items = await lockItems(queries, payment.order_id, order.test);
+    const short = items.some(({ free, quantity }) => free < quantity);
+    // Its units were let go when its time ended, and someone else may have them.
+    if (order.status === "expired" && short) {
+      await queries.query(
+        "UPDATE orders SET status = 'canceled', paid_at = now(), canceled_at = now(), paid_by = $2 WHERE id = $1",
+        [payment.order_id, payment.id],
+      );
+      await askRefund(queries, payment.id);
+      return (await announce(store, queries, payment.order_id)).canceled("no_units");
+    }
+    if (!order.test) await takeUnits(queries, payment.order_id, items);
     await queries.query("UPDATE orders SET status = 'paid', paid_at = now(), paid_by = $3, stock_short = $2 WHERE id = $1", [
       payment.order_id,
       short,
       payment.id,
     ]);
-    const { order, key, whatsapp } = await readOrder(queries, payment.order_id);
-    const link = orderLink(store, { number: order.number, key });
-    await queueEmail(queries, `order-paid:${payment.order_id}`, order.email, order.test, paidEmail(order, link));
-    const { company } = await readSettings(queries);
-    if (company.email) {
-      const email = teamEmail(order, whatsapp, short);
-      await queueEmail(queries, `order-paid-team:${payment.order_id}`, company.email, order.test, email);
-    }
+    await (await announce(store, queries, payment.order_id)).paid(short);
   });
 }
 
-/** Takes the units of a paid order from the stock, unless it is a test. Tells whether any was missing. */
-async function takeUnits(queries: Queries, orderId: string, test: boolean) {
-  const { rows } = await queries.query<{ size_id: string; quantity: number }>(
-    "SELECT size_id, quantity FROM order_items WHERE order_id = $1 ORDER BY size_id",
+/** Leaves a payment to be returned, once. `returnMoney` does it. */
+export async function askRefund(queries: Queries, paymentId: string) {
+  await queries.query("INSERT INTO refunds (payment_id) VALUES ($1) ON CONFLICT (payment_id) DO NOTHING", [paymentId]);
+}
+
+/** Records that the gateway gave the money back, whether the store asked for it or a person did it there. */
+async function markReturned(store: Store, payment: Charged, chargedCents: number) {
+  await store.database.transaction(async (queries) => {
+    const { rows } = await queries.query<{ status: OrderStatus; paid_by: string | null }>(
+      `SELECT status, COALESCE(paid_by, (SELECT id FROM payments WHERE order_id = orders.id AND status = 'paid'
+         ORDER BY created_at LIMIT 1)) AS paid_by FROM orders WHERE id = $1 FOR UPDATE`,
+      [payment.order_id],
+    );
+    await queries.query("UPDATE payments SET status = 'paid', charged_cents = COALESCE(charged_cents, $2) WHERE id = $1", [
+      payment.id,
+      chargedCents,
+    ]);
+    await askRefund(queries, payment.id);
+    const { rows: news } = await queries.query(
+      "UPDATE refunds SET status = 'done', done_at = now() WHERE payment_id = $1 AND status = 'waiting' RETURNING id",
+      [payment.id],
+    );
+    if (!news[0]) return;
+    const order = rows[0];
+    const outside = order?.status === "paid" && order.paid_by === payment.id;
+    if (outside) {
+      await queries.query("UPDATE orders SET status = 'canceled', canceled_at = now() WHERE id = $1", [payment.order_id]);
+    }
+    const emails = await announce(store, queries, payment.order_id);
+    if (outside) await emails.canceled("outside");
+    await emails.returned(payment.id, chargedCents);
+  });
+}
+
+interface OrderedItem {
+  size_id: string;
+  quantity: number;
+  stock: number;
+  /** Units that no other order holds. */
+  free: number;
+}
+
+/** What an order has, with its sizes locked in the same order that everyone locks them. */
+async function lockItems(queries: Queries, orderId: string, test: boolean) {
+  await queries.query(
+    `SELECT 1 FROM product_sizes WHERE id IN (SELECT size_id FROM order_items WHERE order_id = $1)
+     ORDER BY id FOR UPDATE`,
     [orderId],
   );
-  let short = false;
-  for (const { size_id: sizeId, quantity } of rows) {
-    await queries.query("SELECT 1 FROM product_sizes WHERE id = $1 FOR UPDATE", [sizeId]);
-    const { rows: sizes } = await queries.query<{ stock: number; free: number }>(
-      `SELECT stock, stock - ${heldUnits("$2", "$3")} AS free FROM product_sizes WHERE id = $1`,
-      [sizeId, test, orderId],
-    );
-    const { stock = 0, free = 0 } = sizes[0] ?? {};
-    if (free < quantity) short = true;
-    const left = Math.max(0, stock - quantity);
-    if (test || left === stock) continue;
-    await queries.query("UPDATE product_sizes SET stock = $2 WHERE id = $1", [sizeId, left]);
+  const { rows } = await queries.query<OrderedItem>(
+    `SELECT order_items.size_id, order_items.quantity, product_sizes.stock,
+       product_sizes.stock - ${heldUnits("$2", "$1")} AS free
+     FROM order_items JOIN product_sizes ON product_sizes.id = order_items.size_id
+     WHERE order_items.order_id = $1 ORDER BY order_items.size_id`,
+    [orderId, test],
+  );
+  return rows;
+}
+
+/** Takes the units of a paid order from the stock, and remembers how many there were to take. */
+async function takeUnits(queries: Queries, orderId: string, items: OrderedItem[]) {
+  for (const { size_id: sizeId, quantity, stock } of items) {
+    const taken = Math.min(stock, quantity);
+    if (taken === 0) continue;
+    await queries.query("UPDATE product_sizes SET stock = $2 WHERE id = $1", [sizeId, stock - taken]);
+    await queries.query("UPDATE order_items SET taken = $3 WHERE order_id = $1 AND size_id = $2", [orderId, sizeId, taken]);
     await queries.query(
       "INSERT INTO stock_movements (size_id, from_quantity, to_quantity, reason) VALUES ($1, $2, $3, 'sale')",
-      [sizeId, stock, left],
+      [sizeId, stock, stock - taken],
     );
   }
-  return short;
+}
+
+/** Puts back what a canceled order had taken. Nothing for a test, which took nothing. */
+export async function returnUnits(queries: Queries, orderId: string) {
+  await queries.query(
+    `SELECT 1 FROM product_sizes WHERE id IN (SELECT size_id FROM order_items WHERE order_id = $1 AND taken > 0)
+     ORDER BY id FOR UPDATE`,
+    [orderId],
+  );
+  await queries.query(
+    `WITH back AS (
+       UPDATE product_sizes SET stock = stock + order_items.taken FROM order_items
+       WHERE order_items.order_id = $1 AND order_items.size_id = product_sizes.id AND order_items.taken > 0
+       RETURNING product_sizes.id, stock - order_items.taken AS before, stock AS after)
+     INSERT INTO stock_movements (size_id, from_quantity, to_quantity, reason) SELECT id, before, after, 'cancel' FROM back`,
+    [orderId],
+  );
+  await queries.query("UPDATE order_items SET taken = 0 WHERE order_id = $1", [orderId]);
 }
 
 /** Makes sure that a payment can no longer be made. A card is never called off: its answer is waited for. */
@@ -250,4 +325,18 @@ export async function endPayment(store: Store, paymentId: string) {
   await (await gatewayOf(store, rows[0].provider)).cancel(rows[0].gateway_id).catch(logged);
   state = await checkPayment(store, paymentId);
   return state;
+}
+
+/** Ends the Pix of an order, so that the same order is not paid in two ways. */
+export async function endPix(store: Store, orderId: string) {
+  // One without a code was never shown, so nobody can pay it.
+  await store.database.query(
+    `UPDATE payments SET status = 'closed' WHERE order_id = $1 AND status = 'creating' AND NOT ${isLost}`,
+    [orderId],
+  );
+  const { rows } = await store.database.query<{ id: string }>(
+    "SELECT id FROM payments WHERE order_id = $1 AND status = 'open' AND method = 'pix'",
+    [orderId],
+  );
+  if (rows[0] && (await endPayment(store, rows[0].id).catch(unavailable)) === "open") throw new Refusal("unavailable");
 }

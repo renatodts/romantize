@@ -12,6 +12,7 @@ export type StoreProblem =
   | "not_awaiting"
   | "card_checking"
   | "too_many_cards"
+  | "not_cancelable"
   | "unavailable";
 
 /** Why something was not done. Inside a transaction, it also undoes it. */

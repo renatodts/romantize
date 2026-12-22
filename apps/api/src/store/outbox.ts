@@ -6,16 +6,18 @@ export interface Message extends Email {
   /** The provider sends one email for each key, however many times it is asked. */
   key: string;
   to: string;
+  /** The store's own address, where an answer is read. */
+  replyTo: string;
 }
 
 export type Mailer = (message: Message) => Promise<void>;
 
 export function resend(apiKey: string, from: string, base = "https://api.resend.com"): Mailer {
-  return async ({ key, to, subject, html, text }) => {
+  return async ({ key, to, replyTo, subject, html, text }) => {
     await callService("Resend", `${base}/emails`, {
       method: "POST",
       headers: { authorization: `Bearer ${apiKey}`, "idempotency-key": key },
-      body: { from, to: [to], subject, html, text },
+      body: { from, to: [to], ...(replyTo ? { reply_to: replyTo } : {}), subject, html, text },
     });
   };
 }
@@ -32,6 +34,7 @@ export async function queueEmail(queries: Queries, key: string, recipient: strin
 interface Waiting extends Email {
   id: string;
   recipient: string;
+  reply_to: string;
   late: boolean;
   allowed: boolean;
 }
@@ -45,19 +48,19 @@ export async function sendEmails({ database, sendEmail }: { database: Database; 
      WHERE id IN (
        SELECT id FROM outbox_emails WHERE outcome IS NULL AND next_at <= now()
        ORDER BY next_at LIMIT 20 FOR UPDATE SKIP LOCKED)
-     RETURNING id, recipient, subject, html, text,
+     RETURNING id, recipient, subject, html, text, (SELECT email FROM store_settings) AS reply_to,
        first_attempt_at < now() - interval '23 hours' AS late,
        (NOT test OR lower(recipient) IN (
          SELECT lower(email) FROM store_settings UNION SELECT lower(email) FROM "user" WHERE role = 'staff')) AS allowed`,
   );
-  for (const { id, recipient, late, allowed, ...email } of rows) {
+  for (const { id, recipient, reply_to: replyTo, late, allowed, ...email } of rows) {
     let outcome = "sent";
     if (!allowed) outcome = "held_back";
     else if (late) outcome = "given_up";
     else if (!sendEmail) outcome = "simulated";
     else {
       try {
-        await sendEmail({ key: id, to: recipient, ...email });
+        await sendEmail({ key: id, to: recipient, replyTo, ...email });
       } catch (error) {
         console.error(`email ${id} not sent:`, error instanceof Error ? error.message : "");
         continue;

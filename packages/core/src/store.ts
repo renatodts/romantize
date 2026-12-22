@@ -95,7 +95,7 @@ export interface OrderAccess {
   key: string;
 }
 
-export type OrderStatus = "awaiting_payment" | "paid" | "expired";
+export type OrderStatus = "awaiting_payment" | "paid" | "expired" | "canceled";
 
 export interface OrderCard {
   state: "checking" | "refused" | "paid";
@@ -123,6 +123,10 @@ export interface Order {
   shipping: { name: string; days: number };
   /** In lines, as on an envelope. None for a pickup. */
   address: string[];
+  /** Whether the customer can call it off on its page. */
+  canCancel: boolean;
+  /** Of a canceled order that had been paid. `waiting` lasts until the gateway says that it was returned. */
+  refund: { state: "waiting" | "done"; cents: number } | null;
   /** The way that was tried last, or that paid. Null before any. */
   payment: "pix" | "card" | null;
   /** The last card, if there was one. `checking`: nothing else can be paid until it has an answer. */

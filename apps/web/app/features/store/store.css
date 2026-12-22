@@ -253,6 +253,23 @@
   color: var(--soft);
 }
 
+.cancel {
+  width: 100%;
+}
+
+.cancel-question {
+  display: grid;
+  gap: 1rem;
+  border: 1px solid var(--line);
+  padding: 1rem;
+}
+
+.cancel-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
 .pix-image {
   border: 1px solid var(--line);
 }

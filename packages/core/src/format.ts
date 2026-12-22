@@ -12,6 +12,15 @@ export function formatWhatsapp(digits: string) {
   return digits.replace(/^(55)(\d{2})(\d{4,5})(\d{4})$/, "$1 $2 $3-$4").replace(/^/, "+");
 }
 
+/** Opens a conversation with this number, with the message already typed. */
+export function whatsappUrl(digits: string, message: string) {
+  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+}
+
+export function orderQuestion(number: number) {
+  return `Olá! Preciso de ajuda com o pedido ${number}.`;
+}
+
 export function formatCnpj(cnpj: string) {
   return cnpj.replace(/^(.{2})(.{3})(.{3})(.{4})(.{2})$/, "$1.$2.$3/$4-$5");
 }
@@ -41,6 +50,16 @@ export function paidWith({ payment, card, totalCents }: Pick<Order, "payment" | 
   const total = card.chargedCents && card.chargedCents !== totalCents ? `, ${formatPrice(card.chargedCents)} no total` : "";
   return `cartão${times}${total}`;
 }
+
+/** How long returned money takes to be seen, after the gateway gave it back. */
+const refundTimes = {
+  pix: "No Pix, costuma chegar em minutos.",
+  card: "No cartão, aparece em uma das próximas faturas.",
+};
+
+/** When money given back shows up, for both ways to pay if it is not known which one. */
+export const refundTime = (method: "pix" | "card" | null = null) =>
+  method ? refundTimes[method] : `${refundTimes.pix} ${refundTimes.card}`;
 
 /** When a pickup can be collected, counted from the payment. */
 export const readyIn = (days: number) => (days === 0 ? "pronta no mesmo dia" : `pronta em até ${workingDays(days)}`);

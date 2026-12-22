@@ -133,7 +133,8 @@ test.each([
   ["processing", "in_process", "open"],
   ["canceled", "expired", "closed"],
   ["failed", "failed", "closed"],
-  ["refunded", "refunded", "closed"],
+  ["refunded", "refunded", "refunded"],
+  ["charged_back", "in_process", "closed"],
 ])("a payment in %s / %s is %s", async (status, detail, state) => {
   answers["GET /v1/orders/ORD01"] = [
     200,
@@ -278,15 +279,32 @@ test("only the credential of a test account is used", async () => {
 
 test("Resend gets the email with its key", async () => {
   answers["POST /emails"] = [200, { id: "e" }];
-  await resend("t", "Romantize <a@b.c>", base)({ key: "k", to: "x@y.z", subject: "s", html: "h", text: "t" });
+  await resend("t", "Romantize <a@b.c>", base)({ key: "k", to: "x@y.z", replyTo: "loja@y.z", subject: "s", html: "h", text: "t" });
   expect(received[0]?.headers).toMatchObject({ authorization: "Bearer t", "idempotency-key": "k" });
   expect(JSON.parse(received[0]?.body ?? "")).toEqual({
     from: "Romantize <a@b.c>",
     to: ["x@y.z"],
+    reply_to: "loja@y.z",
     subject: "s",
     html: "h",
     text: "t",
   });
+});
+
+test("a refund asks for everything, with a key of its own", async () => {
+  answers["POST /v1/orders/ORD01/refund"] = [201, { id: "ORD01", status: "refunded" }];
+  await mercadoPagoTest("t", base).refund("ORD01");
+  expect(received[0]).toMatchObject({ body: "", headers: { "x-idempotency-key": "refund-ORD01" } });
+});
+
+test("a simulated payment is returned only after it was paid, and stays returned", async () => {
+  const charge = { cents: 100, key: "k", method: "visa", type: "credit_card" as const, installments: 1 };
+  const paid = await simulation.chargeCard({ ...charge, reference: "a", token: "simulated-approved" });
+  const review = await simulation.chargeCard({ ...charge, reference: "b", token: "simulated-review" });
+  await simulation.refund(paid.id);
+  await simulation.refund(review.id);
+  const again = simulatedGateway(database);
+  expect([(await again.read(paid.id)).state, (await again.read(review.id)).state]).toEqual(["refunded", "open"]);
 });
 
 test("a signature covers the payment, the request and the time", () => {

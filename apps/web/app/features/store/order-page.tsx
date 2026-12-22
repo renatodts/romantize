@@ -1,12 +1,13 @@
-import { type Cards, formatPrice, type Order, paidWith, readyIn, workingDays } from "@romantize/core";
+import { type Cards, formatPrice, type Order, orderQuestion, paidWith, readyIn, refundTime, workingDays } from "@romantize/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { renderSVG } from "uqr";
 import { ApiError, api } from "../../components/api";
-import { generalQuestion, orderQuestion } from "../../components/whatsapp";
+import { generalQuestion } from "../../components/whatsapp";
 import { WhatsappButton } from "../../components/whatsapp-button";
 import type { SiteCatalog } from "../site/catalog-reader";
 import { Notice } from "../site/notice";
 import { SitePage } from "../site/site-page";
+import { CancelOrder } from "./cancel-order";
 import { CardPayment } from "./card-payment";
 import { readKey } from "./order-key";
 import { TestNotice } from "./test-notice";
@@ -17,7 +18,8 @@ type View = { state: "loading" | "missing" | "offline" } | { state: "ready"; ord
 
 export function OrderPage({ site, number }: { site: SiteCatalog; number: string }) {
   const [view, setView] = useState<View>({ state: "loading" });
-  const waiting = view.state === "ready" && view.order.status === "awaiting_payment";
+  const waiting =
+    view.state === "ready" && (view.order.status === "awaiting_payment" || view.order.refund?.state === "waiting");
 
   const read = useCallback(async () => {
     try {
@@ -96,6 +98,7 @@ const titles = {
   awaiting_payment: "Falta só o pagamento",
   paid: "Pagamento confirmado",
   expired: "O tempo para pagar acabou",
+  canceled: "Pedido cancelado",
 };
 
 interface OrderViewProps {
@@ -143,6 +146,12 @@ function OrderView({ order, question, ...paying }: OrderViewProps) {
               </a>
             </>
           )}
+          {order.status === "canceled" && <Refund order={order} />}
+          {order.canCancel ? (
+            <CancelOrder order={order} onOrder={paying.onOrder} onReload={paying.onReload} />
+          ) : (
+            order.status === "paid" && <p>Para cancelar este pedido, fale com a gente no WhatsApp.</p>
+          )}
           <WhatsappButton className="text-link" message={question}>
             Ajuda no WhatsApp
           </WhatsappButton>
@@ -189,6 +198,25 @@ function EmailNote({ order }: { order: Order }) {
     <p>Durante os testes, os emails só chegam a quem é da equipe.</p>
   ) : (
     <p>Enviamos a confirmação para {order.email}.</p>
+  );
+}
+
+function Refund({ order: { refund, payment } }: { order: Order }) {
+  if (!refund) return <p>Nada foi cobrado.</p>;
+  const amount = <strong>{formatPrice(refund.cents)}</strong>;
+  const way = payment === "card" ? "no mesmo cartão" : "na conta que fez o Pix";
+  return (
+    <p role="status">
+      {refund.state === "waiting" ? (
+        <>
+          Estamos devolvendo {amount} {way}. Esta página muda sozinha quando terminar, e avisamos por email.
+        </>
+      ) : (
+        <>
+          Dinheiro devolvido: {amount} {way}. {refundTime(payment)}
+        </>
+      )}
+    </p>
   );
 }
 

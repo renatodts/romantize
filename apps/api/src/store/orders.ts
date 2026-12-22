@@ -26,6 +26,8 @@ interface OrderRow {
   shipping_name: string;
   shipping_days: number;
   paid_by: string | null;
+  /** Paid few enough days ago to be called off on its page. */
+  recent: boolean;
   pickup: boolean;
 }
 
@@ -42,9 +44,12 @@ function cardOf({ status, installments, charged_cents: chargedCents, problem }: 
   return { state: "refused", installments, chargedCents: null, problem: problem ?? "not_made" };
 }
 
+/** SQL: whether a paid order can still be canceled by its customer, without anyone of the team. */
+export const isRecent = "COALESCE(orders.paid_at > now() - interval '7 days', false)";
+
 /** The order as its page and its emails show it. */
 export async function readOrder(queries: Queries, id: string) {
-  const { rows } = await queries.query<OrderRow>("SELECT * FROM orders WHERE id = $1", [id]);
+  const { rows } = await queries.query<OrderRow>(`SELECT *, ${isRecent} AS recent FROM orders WHERE id = $1`, [id]);
   const row = rows[0];
   if (!row) throw new Error("the order does not exist");
   const items = await queries.query<Order["items"][number]>(
@@ -63,7 +68,14 @@ export async function readOrder(queries: Queries, id: string) {
      WHERE order_id = $1 ORDER BY id = $2 DESC NULLS LAST, status = 'paid' DESC, created_at DESC`,
     [id, row.paid_by],
   );
+  const refunds = await queries.query<{ waiting: boolean; cents: number }>(
+    `SELECT refunds.status = 'waiting' AS waiting, COALESCE(payments.charged_cents, orders.total_cents) AS cents
+     FROM refunds JOIN payments ON payments.id = refunds.payment_id JOIN orders ON orders.id = payments.order_id
+     WHERE orders.id = $1`,
+    [id],
+  );
   const card = tries.rows.find(({ method }) => method === "card");
+  const checking = card?.status === "creating" || card?.status === "open";
   const order: Order = {
     number: row.number,
     test: row.test,
@@ -84,6 +96,14 @@ export async function readOrder(queries: Queries, id: string) {
           `${row.city}, ${row.state}`,
           `CEP ${formatCep(row.cep)}`,
         ],
+    canCancel: row.status === "awaiting_payment" ? !checking : row.status === "paid" && row.recent,
+    refund:
+      row.status === "canceled" && refunds.rows[0]
+        ? {
+            state: refunds.rows.some(({ waiting }) => waiting) ? "waiting" : "done",
+            cents: refunds.rows.reduce((sum, { cents }) => sum + cents, 0),
+          }
+        : null,
     payment: tries.rows[0]?.method ?? null,
     card: card ? cardOf(card) : null,
     pix: row.status === "awaiting_payment" ? (pix.rows[0] ?? null) : null,

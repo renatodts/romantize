@@ -62,3 +62,48 @@ test("what the team typed before the collections became records stays as it was"
     connection.query("INSERT INTO products (slug, collection, name, position) VALUES ('b', 'outra', 'B', 9)"),
   ).rejects.toThrow();
 });
+
+test("orders of the version before cards and refunds open as they were", async () => {
+  const connection = connect(new PGlite());
+  const dir = await folder({});
+  for (const file of await readdir(migrationsDir)) {
+    if (file < "20261222200000") await cp(new URL(file, migrationsDir), new URL(file, dir));
+  }
+  await migrate(connection, dir);
+  const order = (key: string, status: string) => `
+    INSERT INTO orders (access_key, request_key, request_hash, test, status, name, email, whatsapp, cpf, cep, street,
+      street_number, complement, district, city, state, items_cents, shipping_cents, total_cents, shipping_service,
+      shipping_name, shipping_days, expires_at, paid_at)
+    VALUES ('${key}', gen_random_uuid(), 'h', true, '${status}', 'Ana', 'ana@example.com', '5548936182576', '1', '01310100',
+      'Avenida Paulista', '1', '', 'Bela Vista', 'São Paulo', 'SP', 6500, 1890, 8390, '1', 'PAC', 8, now(), now());
+    INSERT INTO order_items SELECT orders.id, product_sizes.id, 'Calma', '170 g', 6500, 1
+      FROM orders, (SELECT id FROM product_sizes LIMIT 1) AS product_sizes WHERE access_key = '${key}';
+    INSERT INTO payments (order_id, provider, status, gateway_id)
+      SELECT id, 'simulation', '${status === "paid" ? "paid" : "open"}', '${key}' FROM orders WHERE access_key = '${key}';`;
+  await connection.query("UPDATE store_settings SET pickup = true, preparation_days = 4");
+  await connection.query("UPDATE product_sizes SET stock = 7");
+  for (const statement of (order("a", "paid") + order("b", "awaiting_payment")).split(";")) {
+    if (statement.trim()) await connection.query(statement);
+  }
+  const read = async () => {
+    const tables = ["orders", "order_items", "payments", "products", "product_sizes", "store_settings"];
+    return Promise.all(tables.map(async (name) => (await connection.query(`SELECT * FROM ${name}`)).rows));
+  };
+  const before = await read();
+  await migrate(connection);
+  const after = await read();
+  before.forEach((rows, table) => {
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) expect(after[table]).toContainEqual(expect.objectContaining(row));
+  });
+  const { rows } = await connection.query(
+    `SELECT access_key, pickup, canceled_at, paid_by = payments.id AS named, method FROM orders
+     JOIN payments ON payments.order_id = orders.id ORDER BY access_key`,
+  );
+  expect(rows).toEqual([
+    { access_key: "a", pickup: false, canceled_at: null, named: true, method: "pix" },
+    { access_key: "b", pickup: false, canceled_at: null, named: null, method: "pix" },
+  ]);
+  // The version still running keeps making orders as it did.
+  for (const statement of order("c", "expired").split(";")) if (statement.trim()) await connection.query(statement);
+});

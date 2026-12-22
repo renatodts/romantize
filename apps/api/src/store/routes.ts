@@ -3,6 +3,7 @@ import { bodyLimit } from "hono/body-limit";
 import { parseCep } from "../admin/fields.ts";
 import { failure } from "../failure.ts";
 import { jsonBody } from "../staff/routes.ts";
+import { cancelOrder } from "./cancel.ts";
 import { chargeCard } from "./cards.ts";
 import { isSigned } from "./gateways.ts";
 import { limited } from "./limits.ts";
@@ -23,6 +24,7 @@ const statuses: Record<StoreProblem, 404 | 409 | 422 | 503> = {
   not_awaiting: 409,
   card_checking: 409,
   too_many_cards: 409,
+  not_cancelable: 409,
   unavailable: 503,
 };
 
@@ -72,6 +74,9 @@ export function storeRoutes(store: Store | null) {
     answer(c, () => restartPix(store, c.req.param("number"), c.req.header("x-order-key") ?? "")),
   );
 
+  routes.post("/orders/:number/cancel", lookups, (c) =>
+    answer(c, () => cancelOrder(store, c.req.param("number"), c.req.header("x-order-key") ?? "")),
+  );
   // Someone with a list of stolen cards finds out little here.
   const charges = limited({ windowMs: 60 * minute, each: 10, all: 100 });
   routes.post("/orders/:number/card", charges, async (c) => {

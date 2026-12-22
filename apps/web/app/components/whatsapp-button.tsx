@@ -1,5 +1,5 @@
+import { whatsappUrl } from "@romantize/core";
 import { createContext, type ReactNode, type Ref, useContext } from "react";
-import { whatsappUrl } from "./whatsapp";
 
 /** The store's number, digits only. Null while it is not known: the buttons are left out. */
 export const WhatsappNumber = createContext<string | null>(null);
