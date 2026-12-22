@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { generalQuestion } from "../../components/whatsapp";
 import { WhatsappButton } from "../../components/whatsapp-button";
 import { collectionPath, openCollections } from "./collections";
+import { helpLinks } from "./help-links";
 import { SidePanel, useSidePanel } from "./side-panel";
 
 export const instagram = { url: "https://instagram.com/romantize.home", name: "@romantize.home" };
@@ -28,15 +29,32 @@ export function SiteHeader({ products, overPhoto }: SiteHeaderProps) {
       <a className="wordmark" href="/">
         <img src="/assets/wordmark.svg" alt="Romantize" width="1131" height="345" />
       </a>
-      <a className="header-link" href="/velas">
-        Todas as velas
+      <a className="search-link" href="/busca" aria-label="Pesquisar">
+        <span>Pesquisar</span>
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <circle cx="10.5" cy="10.5" r="7" />
+          <path d="m16 16 5.5 5.5" />
+        </svg>
       </a>
+      <div className="header-links">
+        <a href="/velas">Todas as velas</a>
+        <a href="/ajuda">Ajuda</a>
+      </div>
       <SidePanel panel={menu} title="Menu" side="left">
         <nav className="menu-links" aria-label="Menu">
           <a href="/velas">Todas as velas</a>
           {openCollections(products).map((collection) => (
             <a key={collection.id} href={collectionPath(collection)}>
               {collection.name}
+            </a>
+          ))}
+          <a href="/nossa-historia">Nossa história</a>
+        </nav>
+        <nav className="menu-more" aria-label="Pesquisa e ajuda">
+          <a href="/busca">Pesquisar</a>
+          {helpLinks.map(({ href, name }) => (
+            <a key={href} href={href}>
+              {name}
             </a>
           ))}
         </nav>

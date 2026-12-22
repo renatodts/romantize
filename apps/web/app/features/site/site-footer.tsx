@@ -3,6 +3,7 @@ import { Logo } from "../../components/logo";
 import { generalQuestion } from "../../components/whatsapp";
 import { WhatsappButton } from "../../components/whatsapp-button";
 import { collectionPath, openCollections } from "./collections";
+import { helpLinks, policyLinks } from "./help-links";
 import { instagram } from "./site-header";
 
 interface SiteFooterProps {
@@ -25,6 +26,14 @@ export function SiteFooter({ products, store }: SiteFooterProps) {
             </a>
           ))}
         </nav>
+        <nav aria-labelledby="footer-help">
+          <h2 id="footer-help">Ajuda</h2>
+          {[...helpLinks, ...policyLinks].map(({ href, name }) => (
+            <a key={href} href={href}>
+              {name}
+            </a>
+          ))}
+        </nav>
         <div>
           <h2>Atendimento</h2>
           {store && (
@@ -39,6 +48,7 @@ export function SiteFooter({ products, store }: SiteFooterProps) {
           <h2>Romantize Home</h2>
           <p>Velas artesanais, 100% vegetais, feitas à mão em Florianópolis.</p>
           <p>Enviamos para todo o Brasil.</p>
+          <a href="/nossa-historia">Nossa história</a>
         </div>
       </div>
       {company.length > 0 && <p className="footer-company">{company.join(" · ")}</p>}

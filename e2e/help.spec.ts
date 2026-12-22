@@ -1,0 +1,68 @@
+import { expect, test } from "./test";
+
+const pages = [
+  { path: "/nossa-historia", title: "Nossa história", draft: false },
+  { path: "/como-acender", title: "Como acender", draft: false },
+  { path: "/ajuda", title: "Ajuda", draft: false },
+  { path: "/envio-e-trocas", title: "Envio e trocas", draft: true },
+  { path: "/privacidade", title: "Privacidade", draft: true },
+  { path: "/termos", title: "Termos", draft: true },
+];
+
+for (const { path, title, draft } of pages) {
+  test(`the footer leads to ${path}, which has its own metadata`, async ({ page }) => {
+    await page.goto("/velas");
+    await page.getByRole("contentinfo").getByRole("link", { name: title, exact: true }).click();
+    await expect(page).toHaveURL(path);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
+    await expect(page).toHaveTitle(`${title} · Romantize`);
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", `https://romantize.com${path}`);
+    await expect(page.getByText("Texto provisório, em revisão.")).toHaveCount(draft ? 1 : 0);
+  });
+
+  test(`${path} opens without the API`, async ({ page }) => {
+    const response = await page.goto(`http://localhost:4176${path}`);
+    expect(response?.status()).toBe(200);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
+    await expect(page.locator('a[href*="wa.me"]')).toHaveCount(0);
+  });
+}
+
+test("the home, the menu and the candle's panels lead to the new pages", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "Conhecer: Nossa história" })).toHaveAttribute("href", "/nossa-historia");
+  await page.getByRole("button", { name: "Abrir o menu" }).click();
+  const menu = page.getByRole("dialog", { name: "Menu" });
+  for (const [name, path] of [
+    ["Nossa história", "/nossa-historia"],
+    ["Pesquisar", "/busca"],
+    ["Ajuda", "/ajuda"],
+    ["Como acender", "/como-acender"],
+    ["Envio e trocas", "/envio-e-trocas"],
+  ] as const) {
+    await expect(menu.getByRole("link", { name })).toHaveAttribute("href", path);
+  }
+  await page.goto("/velas/calma");
+  await page.getByRole("button", { name: "Como acender" }).click();
+  await page.getByRole("link", { name: "Ver todos os cuidados" }).click();
+  await expect(page).toHaveURL("/como-acender");
+  await page.goto("/velas/calma");
+  await page.getByRole("button", { name: "Envio" }).click();
+  await page.getByRole("dialog", { name: "Envio" }).getByRole("link", { name: "Envio e trocas" }).click();
+  await expect(page).toHaveURL("/envio-e-trocas");
+});
+
+test("a question opens its answer before any script runs", async ({ page }) => {
+  await page.route("**/static/*.js", (route) => route.abort());
+  await page.goto("/");
+  await page.getByRole("link", { name: "Ajuda", exact: true }).first().click();
+  const answer = page.getByText("Enviamos para todo o Brasil.").first();
+  await expect(answer).toBeHidden();
+  await page.getByText("Vocês entregam na minha cidade?").click();
+  await expect(answer).toBeVisible();
+});
+
+test("without a number to write to, help offers Instagram", async ({ page }) => {
+  await page.goto("http://localhost:4176/ajuda");
+  await expect(page.getByRole("link", { name: "Falar no Instagram" })).toBeVisible();
+});

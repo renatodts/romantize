@@ -57,6 +57,9 @@ export function CandleDetails({ candle }: { candle: CatalogProduct }) {
         <WhatsappButton className="text-link" message={generalQuestion}>
           Falar no WhatsApp
         </WhatsappButton>
+        <a className="text-link" href="/envio-e-trocas">
+          Envio e trocas
+        </a>
       </SidePanel>
       <SidePanel panel={lighting} title="Como acender">
         <ol className="care">
@@ -64,6 +67,9 @@ export function CandleDetails({ candle }: { candle: CatalogProduct }) {
             <li key={step}>{step}</li>
           ))}
         </ol>
+        <a className="text-link" href="/como-acender">
+          Ver todos os cuidados
+        </a>
       </SidePanel>
     </div>
   );

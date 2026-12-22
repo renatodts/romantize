@@ -44,6 +44,7 @@ export function homeSections(products: CatalogProduct[]): HomeSection[] {
       name: "Nossa história",
       text: "Não vendemos velas. Criamos pausas.",
       photo: "home-historia",
+      link: { href: "/nossa-historia", label: "Conhecer" },
     },
   ];
 }

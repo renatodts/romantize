@@ -1,5 +1,8 @@
 import { expect, readings, readingUrl, test } from "./test";
 
+// No answer about cookies: a reading measures without asking.
+test.use({ cookies: null });
+
 for (const { slug, name, first } of readings) {
   const url = readingUrl(slug);
 

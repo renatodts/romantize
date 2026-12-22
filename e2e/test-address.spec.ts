@@ -1,5 +1,7 @@
 import { expect, readingUrl, test } from "./test";
 
+test.use({ cookies: null });
+
 test("the test address works without loading the Google tag", async ({ page }) => {
   await page.addInitScript(() => {
     document.addEventListener("securitypolicyviolation", (event) => {

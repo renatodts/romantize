@@ -59,7 +59,7 @@
 /* The last thing in the block, so it stays at the bottom of the screen while any photo is there. */
 .photo-index {
   position: sticky;
-  bottom: 0;
+  bottom: var(--notice, 0px);
   z-index: 2;
   display: flex;
   flex-wrap: wrap;
