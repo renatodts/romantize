@@ -35,6 +35,7 @@ const statuses: Record<StoreProblem, 404 | 409 | 422 | 503> = {
   not_now: 409,
   changed_elsewhere: 409,
   refund_over: 409,
+  not_returned: 409,
   no_label: 409,
   other_origin: 409,
   label_refused: 409,

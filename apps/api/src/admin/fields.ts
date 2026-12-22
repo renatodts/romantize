@@ -38,14 +38,6 @@ export class Fields {
   }
 }
 
-/** `69,90`, `R$ 1.250` or `70`, in cents. Null for zero, and for `69.90`, which could mean two things. */
-export function parsePrice(text: string) {
-  const match = /^(?:R\$\s*)?(\d{1,3}(?:\.\d{3})+|\d{1,5})(?:,(\d{1,2}))?$/.exec(text);
-  if (!match?.[1]) return null;
-  const cents = Number(match[1].replaceAll(".", "")) * 100 + Number((match[2] ?? "").padEnd(2, "0"));
-  return cents > 0 && cents < 10_000_000 ? cents : null;
-}
-
 export const wholeNumber = (min: number, max: number) => (text: string) => {
   if (!/^\d{1,9}$/.test(text)) return null;
   const number = Number(text);

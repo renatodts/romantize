@@ -18,6 +18,7 @@ export type StoreProblem =
   | "not_now"
   | "changed_elsewhere"
   | "refund_over"
+  | "not_returned"
   | "no_label"
   | "other_origin"
   | "label_refused"

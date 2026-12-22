@@ -1,4 +1,4 @@
-import type { Order, OrderStage, OrderStatus } from "./store.ts";
+import type { Order, OrderStage, OrderStatus, Payer } from "./store.ts";
 
 /** Why a field was refused. The panel turns each one into a sentence. */
 export type FieldProblem = "required" | "invalid" | "duplicate" | "too_long" | "unchanged";
@@ -263,6 +263,10 @@ export interface TeamOrder {
   deliveredAt: string | null;
   whatsapp: string;
   cpf: string;
+  /** What was paid, with the interest of the installments. */
+  paidCents: number;
+  /** The store stopped asking for the refund, and waits for someone to return the money and say so. */
+  refundByHand: boolean;
   /** Paid when the units had ended. */
   stockShort: boolean;
   /** Null for an order that was never paid. */
@@ -294,6 +298,18 @@ export interface LabelForm {
 export interface SentForm {
   carrier: string;
   tracking: string;
+}
+
+/** Body of `POST /api/admin/orders/:number/cancel`. All but `stage` only for a paid order. */
+export interface CancelForm {
+  /** Where the order was on the page. */
+  stage: string;
+  shippingBy: Payer;
+  returnBy: Payer;
+  /** As it was typed. Empty when nothing is to be taken for the way back. */
+  returnPrice: string;
+  /** What the page showed that goes back. */
+  refundCents: number;
 }
 
 export function sizeGaps(size: PanelSize, { tracksStock }: Pick<PanelProduct, "tracksStock">): SizeGap[] {

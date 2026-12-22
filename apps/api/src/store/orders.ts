@@ -71,6 +71,12 @@ const lastDay = `((greatest(orders.delivered_at, orders.withdrawal_closed_at) ${
 export const periodLasts = (at: string) => `(orders.delivered_at IS NULL OR ${at} < (${lastDay} + 1)::timestamp ${zone})`;
 export const inPeriod = periodLasts("now()");
 
+/** SQL: the payment of an order that was paid. The version before cards did not write which one it was. */
+export const paidBy = `COALESCE(orders.paid_by, (SELECT id FROM payments WHERE order_id = orders.id AND status = 'paid'
+  ORDER BY created_at LIMIT 1))`;
+/** SQL: what it was paid for, with the interest of the installments. */
+export const paidCents = `COALESCE((SELECT charged_cents FROM payments WHERE id = ${paidBy}), orders.total_cents)`;
+
 const shipmentOf = (row: { service: string; tracking: string; provider: string }, test: boolean) => ({
   carrier: row.service,
   code: row.tracking,
@@ -109,8 +115,10 @@ export async function readOrder(queries: Queries, id: string) {
     [id, row.paid_by],
   );
   // One that was paid twice had the other payment returned before, which is not part of canceling it.
-  const refunds = await queries.query<{ waiting: boolean; cents: number }>(
-    `SELECT refunds.status = 'waiting' AS waiting, COALESCE(payments.charged_cents, orders.total_cents) AS cents
+  const refunds = await queries.query<{ waiting: boolean; cents: number; shipping: number; back: number }>(
+    `SELECT refunds.status = 'waiting' AS waiting,
+       COALESCE(refunds.cents, payments.charged_cents, orders.total_cents) AS cents,
+       kept_shipping_cents AS shipping, kept_return_cents AS back
      FROM refunds JOIN payments ON payments.id = refunds.payment_id JOIN orders ON orders.id = payments.order_id
      WHERE orders.id = $1 AND payments.id = COALESCE(orders.paid_by, payments.id)`,
     [id],
@@ -154,6 +162,7 @@ export async function readOrder(queries: Queries, id: string) {
         ? {
             state: refunds.rows.some(({ waiting }) => waiting) ? "waiting" : "done",
             cents: refunds.rows.reduce((sum, { cents }) => sum + cents, 0),
+            kept: { shippingCents: refunds.rows[0].shipping, returnCents: refunds.rows[0].back },
           }
         : null,
     payment: tries.rows[0]?.method ?? null,

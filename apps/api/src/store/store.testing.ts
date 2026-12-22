@@ -6,7 +6,7 @@ import type { Database } from "../database.ts";
 import { createTestDatabase } from "../pglite.testing.ts";
 import { type Label, type LabelQuote, type LabelRequest, type Labels, simulatedLabels } from "./carrier-labels.ts";
 import type { CarrierOption, Parcel } from "./carriers.ts";
-import { type CardRequest, type Gateway, type GatewayPayment, type PixRequest, simulatedGateway } from "./gateways.ts";
+import { type CardRequest, type Gateway, type GatewayPayment, type PixRequest, type RefundRequest, simulatedGateway } from "./gateways.ts";
 import type { Message } from "./outbox.ts";
 import { ServiceError } from "./outside.ts";
 import type { StaffEnv } from "../staff/routes.ts";
@@ -33,6 +33,9 @@ export class FakeGateway implements Gateway {
   readonly requests: PixRequest[] = [];
   readonly canceled: string[] = [];
   readonly refunded: string[] = [];
+  readonly refunds: RefundRequest[] = [];
+  /** Thrown by the next refunds, which do not happen. */
+  refuses: Error | null = null;
   /** Refunds are accepted and do not happen yet. */
   keeps = false;
   /** Thrown by the next calls, until it is cleared. */
@@ -82,11 +85,15 @@ export class FakeGateway implements Gateway {
     if (payment?.state === "open") payment.state = "closed";
   }
 
-  async refund(id: string) {
+  async refund(id: string, request: RefundRequest) {
     this.refunded.push(id);
-    if (this.error) throw this.error;
+    this.refunds.push(request);
+    if (this.error ?? this.refuses) throw this.error ?? this.refuses;
     const payment = this.payments.get(id);
-    if (payment?.state === "paid" && !this.keeps) payment.state = "refunded";
+    const { cents } = request;
+    if (payment && !this.keeps && (payment.state === "paid" || (payment.state === "partial" && cents === null))) {
+      payment.state = cents === null ? "refunded" : "partial";
+    }
     if (this.loses) throw new ServiceError("Mercado Pago", 0);
   }
 

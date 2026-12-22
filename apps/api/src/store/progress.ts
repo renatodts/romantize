@@ -78,8 +78,8 @@ function step(store: Store, author: Author, number: string, work: Work) {
 }
 
 /** The history has no data of the customer, only the number. */
-export const logOrder = (queries: Queries, author: Author, number: number, change: LogChange) =>
-  writeLog(queries, author, "order", String(number), [change]);
+export const logOrder = (queries: Queries, author: Author, number: number, ...changes: LogChange[]) =>
+  writeLog(queries, author, "order", String(number), changes);
 
 const isStage = ({ stage }: Standing, ...stages: OrderStage[]) => stage !== null && stages.includes(stage);
 

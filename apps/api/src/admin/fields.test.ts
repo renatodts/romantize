@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { parseCep, parseCnpj, parsePrice, parseState, parseWhatsapp, wholeNumber } from "./fields.ts";
+import { parsePrice } from "@romantize/core";
+import { parseCep, parseCnpj, parseState, parseWhatsapp, wholeNumber } from "./fields.ts";
 
 test.each([
   ["69,90", 6990],

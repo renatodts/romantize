@@ -1,7 +1,7 @@
 # Cancel and refund in the panel, choosing who pays what
 
 **Approved**: not given. The owner has not read this plan. It is built under his standing mandate to work on his own (2026-12-21, quoted in Sources), after he asked for the feature itself. The mandate does not cover the live site, credentials or real charges
-**Settled mid-build:** none
+**Settled mid-build:** 2026-12-22, asked if he wanted a button that only tells the team: "Sim, e daí um email dizendo que o cancelamento está em progresso, etc. a equipe resolve o cancelamento, mas um botão comunicando a intenção é legal, pro sistema até mudar o status para Em cancelamento, dentro do período legal". The button and its email are built in "Trocar desistência por email e WhatsApp"; here, criteria 15 to 18
 **Review:** pending
 **Fix pass:** pending
 **Break the plan:** round 1 - critical: 1, high: 5 - an answer that a refund is already in process was not told apart from a refusal, and a new key would have returned a part twice; now only a clear refusal changes the key (6, 7). A part that someone returned by hand never ended the refund, and could be taken for ours: now a person says so in the panel (8). The team is told when the store stops asking (6, 9). The amount is no longer said to come from the gateway, which does not promise it (5). The note about the law always shows when something is kept, with the last day (11). Each recording of a withdrawal sends its own email (15)
@@ -140,17 +140,18 @@ The team cancels a paid order with the delivery on the customer, and the custome
 
 ### S2: The team chooses who pays, and sees what it means (P1)
 
-11. WHEN someone of the team uses "Cancelar e devolver o dinheiro" THEN the dialog SHALL ask who pays "Frete da entrega" (when the customer paid one) and "Frete da volta" (when the order left the store), each starting at "A loja", with a price to type for the way back when it is "O cliente", and show the amount changing with each choice; the button that confirms SHALL carry the amount. WHENEVER the customer pays something, the dialog SHALL say that the law returns everything to who gives up until the last day of the period, with that day, or that the period is still open when there was no delivery
+11. WHEN someone of the team uses "Cancelar e devolver o dinheiro" THEN the dialog SHALL ask who pays "Frete da entrega" (when the customer paid one) and "Frete da volta" (when the order left the store), each starting at "A loja paga", with a price to type for the way back when it is "O cliente paga", and show the amount changing with each choice; the button that confirms SHALL carry the amount. WHENEVER the customer pays something, the dialog SHALL say that the law returns everything to who gives up until the last day of the period, with that day, or that the period is still open when there was no delivery
 12. WHEN the card had interest THEN the dialog SHALL say that it only surely goes back when everything does
 13. WHEN the person confirms THEN the page SHALL show the order canceled, the amount under "Velas e valores" with what was kept, and in the history who paid each cost; IF it was refused THEN the dialog SHALL stay open with what was typed and say why
 14. The dialog SHALL fit at 390 and 1280 pixels wide without scrolling sideways
 
-### S3: A withdrawal that came by email or WhatsApp is recorded (P1)
+### S3: An order being canceled is seen and resolved by the team (P1)
 
 15. WHEN someone of the team uses "O cliente desistiu", with the day of the message, on a paid order that was not given up THEN the system SHALL record it, send the customer "Recebemos a sua desistência", show the order in "Para cuidar" and write it in the history; recorded again after "O cliente vai ficar com o pedido", also for the same day, it SHALL send the email again
 16. IF the day is in the future, before the payment, or after the last day of the period THEN the system SHALL refuse with 400 on `day`
     - delivered on the 10th: the 17th → accepted; the 18th → refused; not delivered → any day since the payment
 17. WHEN the order was already given up or is not paid THEN the system SHALL answer 409 `not_now`, and two at once SHALL record one
+18. WHILE a paid order was given up, by the button on the site or by a message, the panel SHALL call it "Em cancelamento" in the list and on its page, say when it was asked for, and keep it in "Para cuidar", until the team cancels it or marks that the customer keeps it
 
 ## Out of scope
 

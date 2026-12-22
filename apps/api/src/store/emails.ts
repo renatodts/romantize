@@ -1,4 +1,4 @@
-import { formatDay, formatPrice, type Order, orderQuestion, paidWith, readyIn, refundTime, whatsappUrl, workingDays } from "@romantize/core";
+import { formatDay, formatPrice, keptCosts, type Order, orderQuestion, paidWith, readyIn, refundTime, whatsappUrl, workingDays } from "@romantize/core";
 
 export interface Email {
   subject: string;
@@ -126,6 +126,14 @@ export const teamEmail = (letter: Letter, stockShort: boolean) =>
     ...customerOf(letter),
   ]);
 
+/** How much of the money goes back, when the customer pays something of the order that ended. */
+function partOf({ refund, payment }: Order) {
+  const costs = refund ? keptCosts(refund.kept) : [];
+  if (!refund || costs.length === 0) return null;
+  const list = costs.map(([name, cents]) => `${name}: ${formatPrice(cents)}`).join("\n");
+  return { amount: formatPrice(refund.cents), costs: `Descontamos do valor pago:\n${list}`, time: refundTime(payment) };
+}
+
 const money = {
   unpaid: "Nada foi cobrado.",
   asked: `Vamos devolver todo o valor, pelo mesmo meio do pagamento. ${refundTime()}`,
@@ -134,25 +142,35 @@ const money = {
   outside: "O valor pago já foi devolvido, pelo mesmo meio do pagamento.",
 } satisfies Record<CanceledWhy, string>;
 
-export const canceledEmail = (letter: Letter, why: CanceledWhy) =>
-  write(letter.order, `Pedido ${letter.order.number} cancelado`, [
+export const canceledEmail = (letter: Letter, why: CanceledWhy) => {
+  const part = partOf(letter.order);
+  return write(letter.order, `Pedido ${letter.order.number} cancelado`, [
     { title: `Pedido ${letter.order.number} cancelado` },
-    { text: money[why] },
+    ...(part
+      ? [
+          { text: `Cancelamos o seu pedido e vamos devolver ${part.amount}, pelo mesmo meio do pagamento. ${part.time}` },
+          { text: part.costs },
+        ]
+      : [{ text: money[why] }]),
     { text: summary(letter.order) },
     { link: "Ver o pedido", url: letter.link },
     ...contact(letter),
   ]);
+};
 
-export const returnedEmail = (letter: Letter, cents: number) =>
-  write(letter.order, `Dinheiro devolvido, pedido ${letter.order.number}`, [
+export const returnedEmail = (letter: Letter, cents: number) => {
+  const part = partOf(letter.order);
+  return write(letter.order, `Dinheiro devolvido, pedido ${letter.order.number}`, [
     { title: "Dinheiro devolvido" },
     { text: `Devolvemos ${formatPrice(cents)} do pedido ${letter.order.number}, pelo mesmo meio do pagamento. ${refundTime()}` },
     ...(letter.order.status === "paid"
       ? [{ text: "Era um pagamento repetido. O seu pedido continua valendo, e nada muda nele." }]
       : []),
+    ...(part ? [{ text: part.costs }] : []),
     { link: "Ver o pedido", url: letter.link },
     ...contact(letter),
   ]);
+};
 
 /** Again for each code, because one may come later or be corrected. */
 export const sentEmail = (letter: Letter) => {
@@ -264,5 +282,19 @@ export const lateRefundEmail = (letter: Letter, cents: number) =>
     {
       text: `A loja tenta devolver ${formatPrice(cents)} do pedido ${letter.order.number} há mais de um dia, e o Mercado Pago ainda não confirmou. Confira o saldo da conta e a venda no Mercado Pago. A loja continua tentando.`,
     },
+    ...customerOf(letter),
+  ]);
+
+/** The store does not know whether a part went back, so it does not ask again. */
+export const refundByHandEmail = (letter: Letter, cents: number, panel: string) =>
+  write(letter.order, `Devolva pelo Mercado Pago: pedido ${letter.order.number}`, [
+    { title: "Uma devolução precisa de vocês" },
+    {
+      text: `O cliente do pedido ${letter.order.number} deve receber ${formatPrice(cents)} de volta no total, e a loja não conseguiu confirmar essa devolução. Para não devolver duas vezes, ela parou de pedir.`,
+    },
+    {
+      text: `Abra a venda no Mercado Pago e veja quanto já voltou para o cliente. Se faltar, devolva a diferença por lá. Quando o total devolvido for ${formatPrice(cents)}, marque no painel, na página do pedido.`,
+    },
+    { link: "Abrir no painel", url: panel },
     ...customerOf(letter),
   ]);

@@ -2,7 +2,7 @@ import { type OrderView, orderViews, type TeamOrder, type TeamOrderLine, type Te
 import { formatCpf } from "@romantize/core";
 import { readLog } from "../admin/log.ts";
 import type { Queries } from "../database.ts";
-import { gaveUp, readOrder, stageOf } from "./orders.ts";
+import { gaveUp, paidBy, paidCents, readOrder, stageOf } from "./orders.ts";
 import { orderNumber } from "./progress.ts";
 import { Refusal } from "./refusal.ts";
 
@@ -67,6 +67,8 @@ interface TeamRow {
   paid_at: Date | null;
   delivered_at: Date | null;
   cpf: string;
+  paid_cents: number;
+  by_hand: boolean;
   stock_short: boolean;
   invoice_issued: boolean;
   parcel_out: boolean;
@@ -80,7 +82,8 @@ export const wasSent = `(orders.sent_at IS NOT NULL OR orders.delivered_at IS NO
 export async function readTeamOrder(queries: Queries, number: string): Promise<TeamOrder> {
   const { rows } = await queries.query<TeamRow>(
     `SELECT id, created_at, paid_at, delivered_at, cpf, stock_short, invoice_issued, ${parcelOut} AS parcel_out,
-       ${wasSent} AS was_sent
+       ${wasSent} AS was_sent, ${paidCents} AS paid_cents, orders.status = 'canceled' AND EXISTS (
+         SELECT 1 FROM refunds WHERE payment_id = ${paidBy} AND status = 'waiting' AND by_hand) AS by_hand
      FROM orders WHERE number = $1`,
     [orderNumber(number)],
   );
@@ -100,6 +103,8 @@ export async function readTeamOrder(queries: Queries, number: string): Promise<T
     deliveredAt: row.delivered_at?.toISOString() ?? null,
     whatsapp,
     cpf: formatCpf(row.cpf),
+    paidCents: row.paid_cents,
+    refundByHand: row.by_hand,
     stockShort: row.stock_short,
     invoiceIssued: row.paid_at ? row.invoice_issued : null,
     wasSent: row.was_sent,
