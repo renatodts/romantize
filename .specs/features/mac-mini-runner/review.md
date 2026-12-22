@@ -57,3 +57,9 @@ verified_sha: 7d56b6a0cebb03223dc296c492f15a58a20971fa
 - The clean-up keeps images and build cache for 7 days, inside a 25 GB limit. Growth was not measured.
 - The branch `claude/runner-smoke` is on GitHub and must be deleted, not merged.
 - `romantize-ci` was left as found after the failure: its service is stopped and `containers` is waiting. `sudo systemctl start actions.runner.renatodts-romantize.romantize-ci` inside it brings it back.
+
+## Fix pass
+
+Findings 1 to 4 are fixed and 5 is documented. `e2e` runs with one worker and passed. The runner's service survives an out-of-memory kill, seen on 2026-12-22 at 09:59. The firewall was tried from both machines. `register.sh` first removes a local registration, tried on a copy of the runner's folder. `remove.sh` was read, not run.
+
+After the review, the owner asked to publish the test address from the Mac too ("publicar o beta pelo mac"). `romantize-deploy`, the x64 build and the wait for free memory are from then, and no reviewer read them.
