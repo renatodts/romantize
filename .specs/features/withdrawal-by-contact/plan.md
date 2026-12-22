@@ -2,7 +2,7 @@
 
 **Approved**: 2026-12-22 - user: "Quero que você assuma esse projeto como a minha software factory. Só me chame quando precisar resolver questões que você não pode ser proativo por motivos importantes." (standing mandate of 2026-12-21, given before this plan was written; he has not read this plan. He asked for the change itself on 2026-12-22, quoted in Sources)
 **Settled mid-build:** none
-**Review:** pending
+**Review:** sent at 0fc9fbb
 **Fix pass:** pending
 **Break the plan:** not owed - no write to a third party is added and no door is one-way; a write that existed, the refund a customer could start, goes away
 
