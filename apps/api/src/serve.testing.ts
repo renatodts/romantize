@@ -12,11 +12,13 @@ import { fillStore } from "./store/store.testing.ts";
 
 // The API on a new in-memory database, for the browser tests. With SITE, it also stands in front of
 // the site, as the server's proxy does, so the panel works at one address. With STORE, it sells, with
-// the same simulations that the test address uses before it has the services' accounts.
-const { PORT, SITE, STORE } = process.env;
+// the same simulations that the test address uses before it has the services' accounts. With CARD_KEY, the
+// order page opens Mercado Pago's form instead of the simulated one.
+const { PORT, SITE, STORE, CARD_KEY } = process.env;
 const { database, pool } = await createTestDatabase();
 const siteUrl = `http://localhost:${PORT}`;
 const auth = createAuth(pool as never, { siteUrl, secret: "k3Jd9".repeat(8) });
+const simulation = simulatedGateway(database);
 const store: Store = {
   database,
   siteUrl,
@@ -24,7 +26,9 @@ const store: Store = {
   findAddress: async (cep) =>
     cep === "01310100" ? { street: "Avenida Paulista", district: "Bela Vista", city: "São Paulo", state: "SP" } : null,
   quoteShipping: simulatedCarriers,
-  gateway: async () => simulatedGateway,
+  gateway: async () => simulation,
+  simulation,
+  cards: { publicKey: CARD_KEY ?? null },
   sendEmail: null,
   webhookSecret: null,
 };
@@ -34,9 +38,10 @@ const api = createApi(database, { staff: { auth, siteUrl }, store: STORE ? store
 const app = new Hono();
 // What the staff command does, for a test to begin with.
 app.post("/testing/invite/:email", async (c) => c.text(await inviteStaff(database, siteUrl, c.req.param("email"))));
-app.post("/testing/sell-out/:slug", async (c) => {
-  await database.query("UPDATE product_sizes SET stock = 0 FROM products WHERE products.id = product_id AND slug = $1", [
+app.post("/testing/stock/:slug/:units", async (c) => {
+  await database.query("UPDATE product_sizes SET stock = $2 FROM products WHERE products.id = product_id AND slug = $1", [
     c.req.param("slug"),
+    Number(c.req.param("units")),
   ]);
   return c.body(null, 204);
 });

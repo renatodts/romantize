@@ -9,6 +9,7 @@ import {
   tidy,
   tidyForm,
   wholeCep,
+  withoutAddress,
 } from "./checkout.ts";
 
 const paulista = { street: "Avenida Paulista", district: "Bela Vista", city: "São Paulo", state: "SP" };
@@ -54,12 +55,18 @@ test("the form is sent the same before and after its last field is left", () => 
 test("the same order keeps its key, and any change gives another", () => {
   let made = 0;
   const keys = createRequestKeys(() => `key-${++made}`);
-  const order = { ...emptyForm, sizeId: "s", shippingId: "1", expected: { priceCents: 1, shippingCents: 2 } };
+  const order = { ...emptyForm, items: [{ sizeId: "s", quantity: 1 }], payment: "pix" as const, delivery: "carrier" as const, shippingId: "1", expected: { itemsCents: 1, shippingCents: 2 } };
   expect(keys.keyFor(order)).toBe("key-1");
   expect(keys.keyFor({ ...order })).toBe("key-1");
+  expect(keys.keyFor({ ...order, payment: "card" })).toBe("key-1");
   expect(keys.keyFor({ ...order, number: "12" })).toBe("key-2");
   keys.forget();
   expect(keys.keyFor({ ...order, number: "12" })).toBe("key-3");
+});
+
+test("a pickup sends who comes, and no address", () => {
+  const typed = { ...emptyForm, ...paulista, name: "Ana", cep: "01310100", number: "10" };
+  expect(withoutAddress(typed)).toEqual({ ...emptyForm, name: "Ana" });
 });
 
 test("every problem has a sentence", () => {

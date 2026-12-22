@@ -1,24 +1,25 @@
-import { formatPrice, type Order } from "@romantize/core";
-import { useCallback, useEffect, useState } from "react";
+import { type Cards, formatPrice, type Order, orderQuestion, paidWith, readyIn, refundTime, workingDays } from "@romantize/core";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { renderSVG } from "uqr";
 import { ApiError, api } from "../../components/api";
-import { generalQuestion, orderQuestion } from "../../components/whatsapp";
+import { generalQuestion } from "../../components/whatsapp";
 import { WhatsappButton } from "../../components/whatsapp-button";
 import type { SiteCatalog } from "../site/catalog-reader";
 import { Notice } from "../site/notice";
 import { SitePage } from "../site/site-page";
+import { CancelOrder } from "./cancel-order";
+import { CardPayment } from "./card-payment";
+import { readKey } from "./order-key";
 import { TestNotice } from "./test-notice";
 
 const pause = 5000;
 
 type View = { state: "loading" | "missing" | "offline" } | { state: "ready"; order: Order };
 
-/** The order's key is after the `#`, a part of the address that browsers never send to a server. */
-const readKey = () => ({ "x-order-key": window.location.hash.slice(1) });
-
 export function OrderPage({ site, number }: { site: SiteCatalog; number: string }) {
   const [view, setView] = useState<View>({ state: "loading" });
-  const waiting = view.state === "ready" && view.order.status === "awaiting_payment";
+  const waiting =
+    view.state === "ready" && (view.order.status === "awaiting_payment" || view.order.refund?.state === "waiting");
 
   const read = useCallback(async () => {
     try {
@@ -63,7 +64,13 @@ export function OrderPage({ site, number }: { site: SiteCatalog; number: string 
   return (
     <SitePage site={site} isPurchase>
       {view.state === "ready" ? (
-        <OrderView order={view.order} onOrder={(order) => setView({ state: "ready", order })} question={question} />
+        <OrderView
+          order={view.order}
+          cards={site.store?.cards ?? null}
+          onOrder={(order) => setView({ state: "ready", order })}
+          onReload={read}
+          question={question}
+        />
       ) : view.state === "loading" ? (
         <Notice title="Abrindo o pedido">
           <p role="status">Só um instante.</p>
@@ -88,45 +95,62 @@ export function OrderPage({ site, number }: { site: SiteCatalog; number: string 
 }
 
 const titles = {
-  awaiting_payment: "Falta só o Pix",
+  awaiting_payment: "Falta só o pagamento",
   paid: "Pagamento confirmado",
   expired: "O tempo para pagar acabou",
+  canceled: "Pedido cancelado",
 };
 
 interface OrderViewProps {
   order: Order;
+  /** How to ask for a card, or null when none is accepted. */
+  cards: Cards | null;
   onOrder: (order: Order) => void;
+  onReload: () => Promise<void>;
   question: string;
 }
 
-function OrderView({ order, onOrder, question }: OrderViewProps) {
+function OrderView({ order, question, ...paying }: OrderViewProps) {
   return (
     <div className="order">
       <header>
         <p>Pedido {order.number}</p>
-        <h1 aria-live="polite">{titles[order.status]}</h1>
+        <h1 aria-live="polite">{isChecking(order) ? "Confirmando o pagamento" : titles[order.status]}</h1>
       </header>
       {order.test && <TestNotice />}
       <div className="order-parts">
         <section aria-label="Pagamento">
-          {order.status === "awaiting_payment" &&
-            (order.pix ? <PixPayment pix={order.pix} cents={order.totalCents} /> : <NoPix order={order} onOrder={onOrder} />)}
+          {order.status === "awaiting_payment" && <Payment order={order} {...paying} />}
           {order.status === "paid" && (
             <>
-              <p>Obrigado, {order.name.split(" ")[0]}! Recebemos o seu pagamento e vamos preparar a sua vela.</p>
-              <p>
-                A entrega leva até {order.shipping.days} dias úteis, por {order.shipping.name}.
-              </p>
+              <p>Obrigado, {order.name.split(" ")[0]}! Recebemos o seu pagamento e vamos preparar o seu pedido.</p>
+              {order.pickup ? (
+                <p>
+                  Seu pedido fica {readyIn(order.shipping.days)}. Fale com a gente no WhatsApp para combinar o lugar e o
+                  horário da retirada.
+                </p>
+              ) : (
+                <p>
+                  A entrega leva até {workingDays(order.shipping.days)}, por {order.shipping.name}.
+                </p>
+              )}
+              <p>Você pagou com {paidWith(order)}.</p>
               <EmailNote order={order} />
             </>
           )}
           {order.status === "expired" && (
             <>
-              <p>A vela deixou de ficar reservada e nada foi cobrado. Se ainda quiser, é só comprar de novo.</p>
+              <p>O pedido deixou de ficar reservado e nada foi cobrado. Se ainda quiser, é só comprar de novo.</p>
               <a className="button" href="/velas">
                 Ver as velas
               </a>
             </>
+          )}
+          {order.status === "canceled" && <Refund order={order} />}
+          {order.canCancel ? (
+            <CancelOrder order={order} onOrder={paying.onOrder} onReload={paying.onReload} />
+          ) : (
+            order.status === "paid" && <p>Para cancelar este pedido, fale com a gente no WhatsApp.</p>
           )}
           <WhatsappButton className="text-link" message={question}>
             Ajuda no WhatsApp
@@ -145,20 +169,24 @@ function OrderView({ order, onOrder, question }: OrderViewProps) {
             ))}
             <div>
               <dt>{order.shipping.name}</dt>
-              <dd>{formatPrice(order.shippingCents)}</dd>
+              <dd>{order.pickup ? "Grátis" : formatPrice(order.shippingCents)}</dd>
             </div>
             <div className="total">
               <dt>Total</dt>
               <dd>{formatPrice(order.totalCents)}</dd>
             </div>
           </dl>
-          <h2>Entrega</h2>
-          <address>
-            {order.name}
-            {order.address.map((line) => (
-              <span key={line}>{line}</span>
-            ))}
-          </address>
+          <h2>{order.pickup ? "Retirada" : "Entrega"}</h2>
+          {order.pickup ? (
+            <p>Em Florianópolis. O lugar e o horário a gente combina pelo WhatsApp, depois do pagamento.</p>
+          ) : (
+            <address>
+              {order.name}
+              {order.address.map((line) => (
+                <span key={line}>{line}</span>
+              ))}
+            </address>
+          )}
         </section>
       </div>
     </div>
@@ -170,6 +198,62 @@ function EmailNote({ order }: { order: Order }) {
     <p>Durante os testes, os emails só chegam a quem é da equipe.</p>
   ) : (
     <p>Enviamos a confirmação para {order.email}.</p>
+  );
+}
+
+function Refund({ order: { refund, payment } }: { order: Order }) {
+  if (!refund) return <p>Nada foi cobrado.</p>;
+  const amount = <strong>{formatPrice(refund.cents)}</strong>;
+  const way = payment === "card" ? "no mesmo cartão" : "na conta que fez o Pix";
+  return (
+    <p role="status">
+      {refund.state === "waiting" ? (
+        <>
+          Estamos devolvendo {amount} {way}. Esta página muda sozinha quando terminar, e avisamos por email.
+        </>
+      ) : (
+        <>
+          Dinheiro devolvido: {amount} {way}. {refundTime(payment)}
+        </>
+      )}
+    </p>
+  );
+}
+
+const isChecking = (order: Order) => order.status === "awaiting_payment" && order.card?.state === "checking";
+
+/** The ways to pay an order that waits. A card that has no answer yet leaves none. */
+function Payment({ order, cards, onOrder, onReload }: Omit<OrderViewProps, "question">) {
+  const [chosen, setChosen] = useState<"pix" | "card">();
+  const way = cards ? (chosen ?? (order.pix || order.payment === "pix" ? "pix" : "card")) : "pix";
+  if (isChecking(order)) {
+    return (
+      <p role="status">
+        O pagamento com o cartão está sendo conferido. Costuma levar segundos, e às vezes mais. Você pode fechar esta
+        página: o pedido fica reservado, e avisamos por email.
+      </p>
+    );
+  }
+  return (
+    <>
+      {cards && (
+        <div className="ways" role="group" aria-label="Forma de pagamento">
+          <button type="button" aria-pressed={way === "pix"} onClick={() => setChosen("pix")}>
+            Pix
+          </button>
+          <button type="button" aria-pressed={way === "card"} onClick={() => setChosen("card")}>
+            Cartão
+          </button>
+        </div>
+      )}
+      {way === "card" && cards ? (
+        <CardPayment order={order} cards={cards} onOrder={onOrder} onReload={onReload} />
+      ) : order.pix ? (
+        <PixPayment pix={order.pix} cents={order.totalCents} />
+      ) : (
+        <NoPix order={order} onOrder={onOrder} />
+      )}
+    </>
   );
 }
 
@@ -191,7 +275,7 @@ function PixPayment({ pix, cents }: { pix: NonNullable<Order["pix"]>; cents: num
     <>
       <p>
         Pague <strong>{formatPrice(cents)}</strong> até as{" "}
-        {until.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}. A vela fica reservada para você até lá.
+        {until.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}. O pedido fica reservado para você até lá.
       </p>
       <img className="pix-image" src={image} alt="QR code do Pix" width="220" height="220" />
       <p>Abra o aplicativo do seu banco, escolha pagar com Pix e aponte a câmera, ou use o código:</p>
@@ -208,7 +292,7 @@ function PixPayment({ pix, cents }: { pix: NonNullable<Order["pix"]>; cents: num
   );
 }
 
-function NoPix({ order, onOrder }: Omit<OrderViewProps, "question">) {
+function NoPix({ order, onOrder }: Pick<OrderViewProps, "order" | "onOrder">) {
   const [state, setState] = useState<"idle" | "asking" | "failed">("idle");
 
   async function ask() {
@@ -220,9 +304,21 @@ function NoPix({ order, onOrder }: Omit<OrderViewProps, "question">) {
     }
   }
 
+  // Choosing the Pix is asking for it. One that failed before waits for the button.
+  const isFirst = useRef(order.payment !== "pix");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when it opens
+  useEffect(() => {
+    if (isFirst.current) void ask();
+    isFirst.current = false;
+  }, []);
+
   return (
     <>
-      <p>Seu pedido está guardado, mas o código do Pix não foi gerado. Nada foi cobrado.</p>
+      <p>
+        {state === "asking"
+          ? "Gerando o código do Pix…"
+          : "Seu pedido está guardado, mas o código do Pix não foi gerado. Nada foi cobrado."}
+      </p>
       <button type="button" className="button" onClick={ask} disabled={state === "asking"}>
         {state === "asking" ? "Gerando…" : "Gerar o Pix de novo"}
       </button>

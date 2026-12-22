@@ -1,3 +1,5 @@
+import type { Order } from "./store.ts";
+
 /** `R$ 70`, `R$ 69,90`, `R$ 1.250`: cents appear only when there are any. */
 export function formatPrice(cents: number) {
   const reais = String(Math.trunc(cents / 100)).replace(/\B(?=(\d{3})+$)/g, ".");
@@ -8,6 +10,15 @@ export function formatPrice(cents: number) {
 /** `5548936182576` as `+55 48 93618-2576`. Any other shape keeps only the plus sign. */
 export function formatWhatsapp(digits: string) {
   return digits.replace(/^(55)(\d{2})(\d{4,5})(\d{4})$/, "$1 $2 $3-$4").replace(/^/, "+");
+}
+
+/** Opens a conversation with this number, with the message already typed. */
+export function whatsappUrl(digits: string, message: string) {
+  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+}
+
+export function orderQuestion(number: number) {
+  return `Olá! Preciso de ajuda com o pedido ${number}.`;
 }
 
 export function formatCnpj(cnpj: string) {
@@ -28,3 +39,27 @@ const counts = ["Nenhuma", "Uma", "Duas", "Três", "Quatro", "Cinco", "Seis", "S
 export function fragranceCount(count: number, ending: string) {
   return `${counts[count] ?? count} ${count > 1 ? "fragrâncias" : "fragrância"} ${ending}`.trim();
 }
+
+export const workingDays = (days: number) => (days === 1 ? "1 dia útil" : `${days} dias úteis`);
+
+/** `cartão em 3 vezes, R$ 85,90 no total`: how an order was paid. */
+export function paidWith({ payment, card, totalCents }: Pick<Order, "payment" | "card" | "totalCents">) {
+  if (payment !== "card" || !card) return "Pix";
+  const times = card.installments > 1 ? ` em ${card.installments} vezes` : "";
+  // The interest is between the customer and the card, so it is told apart from the order's own total.
+  const total = card.chargedCents && card.chargedCents !== totalCents ? `, ${formatPrice(card.chargedCents)} no total` : "";
+  return `cartão${times}${total}`;
+}
+
+/** How long returned money takes to be seen, after the gateway gave it back. */
+const refundTimes = {
+  pix: "No Pix, costuma chegar em minutos.",
+  card: "No cartão, aparece em uma das próximas faturas.",
+};
+
+/** When money given back shows up, for both ways to pay if it is not known which one. */
+export const refundTime = (method: "pix" | "card" | null = null) =>
+  method ? refundTimes[method] : `${refundTimes.pix} ${refundTimes.card}`;
+
+/** When a pickup can be collected, counted from the payment. */
+export const readyIn = (days: number) => (days === 0 ? "pronta no mesmo dia" : `pronta em até ${workingDays(days)}`);

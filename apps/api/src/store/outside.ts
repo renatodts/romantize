@@ -3,16 +3,22 @@ export class ServiceError extends Error {
   readonly service: string;
   readonly status: number;
   readonly code: string;
+  /** What it wrote, to be read by whoever called it and never logged. */
+  readonly answer: unknown;
 
-  constructor(service: string, status: number, code = "") {
+  constructor(service: string, status: number, code = "", answer?: unknown) {
     // Goes to the log, so it never carries what was sent or answered.
     super(`${service} answered ${status || "nothing"}${code && ` (${code})`}`);
     this.name = "ServiceError";
     this.service = service;
     this.status = status;
     this.code = code;
+    this.answer = answer;
   }
 }
+
+/** Writes what failed to the log, when there is a later try. */
+export const logged = (error: unknown) => console.error(error instanceof Error ? error.message : "check failed");
 
 interface Call {
   method?: string;
@@ -42,7 +48,7 @@ export async function callService(service: string, url: string, { method = "GET"
     throw new ServiceError(service, 0);
   }
   const answer = parse(text);
-  if (!response.ok) throw new ServiceError(service, response.status, errorCode(answer));
+  if (!response.ok) throw new ServiceError(service, response.status, errorCode(answer), answer);
   if (answer === undefined) throw new ServiceError(service, response.status, "not_json");
   return answer;
 }

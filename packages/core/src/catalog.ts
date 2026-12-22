@@ -1,4 +1,4 @@
-import type { Sale } from "./store.ts";
+import type { Cards, Sale } from "./store.ts";
 
 export interface Image {
   src: string;
@@ -23,6 +23,8 @@ export interface CatalogSize {
   burnHours: number | null;
   photo: Photo;
   sale: Sale;
+  /** How many units can be bought now, never more than the limit of one purchase. */
+  available: number;
 }
 
 export interface CatalogProduct {
@@ -67,6 +69,10 @@ export interface CatalogStore {
   whatsapp: string;
   /** Whether the site sells online at all. A size still says if it can be bought. */
   selling: boolean;
+  /** Working days until an order can be picked up in Florianópolis. Null when that is not offered. */
+  pickupDays: number | null;
+  /** Null when no card is accepted. */
+  cards: Cards | null;
 }
 
 /** Answer of `GET /api/catalog`: only what is published. */

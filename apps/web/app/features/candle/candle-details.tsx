@@ -55,7 +55,7 @@ export function CandleDetails({ candle, selling }: { candle: CatalogProduct; sel
         <p>Enviamos para todo o Brasil.</p>
         <p>
           {selling
-            ? "O frete e o prazo aparecem na compra, assim que você digita o seu CEP."
+            ? "O frete e o prazo aparecem na sacola, assim que você digita o seu CEP."
             : "Para saber o frete e o prazo até o seu endereço, fale com a gente."}
         </p>
         <WhatsappButton className="text-link" message={generalQuestion}>

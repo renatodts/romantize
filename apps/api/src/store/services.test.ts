@@ -2,20 +2,25 @@ import { createHmac } from "node:crypto";
 import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import type { Database } from "../database.ts";
 import { createTestDatabase } from "../pglite.testing.ts";
 import { viaCep } from "./addresses.ts";
-import { melhorEnvio, type Parcel } from "./carriers.ts";
-import { isSigned, mercadoPagoTest, simulatedGateway } from "./gateways.ts";
+import { melhorEnvio, type Parcel, simulatedCarriers } from "./carriers.ts";
+import { type Gateway, isSigned, mercadoPagoTest, simulatedGateway } from "./gateways.ts";
 import { resend } from "./outbox.ts";
 import { onlyTestAccount, readStore } from "./store.ts";
 
 // A local server that answers in the shapes the services document.
 let server: Server;
+let database: Database;
+let simulation: Gateway;
 let base = "";
 let answers: Record<string, [status: number, body: unknown]> = {};
 let received: { path: string; headers: IncomingHttpHeaders; body: string }[] = [];
 
 beforeAll(async () => {
+  ({ database } = await createTestDatabase());
+  simulation = simulatedGateway(database);
   server = createServer(async (request, response) => {
     let body = "";
     for await (const part of request) body += part;
@@ -39,14 +44,12 @@ beforeEach(() => {
 });
 
 const parcel: Parcel = {
-  sizeId: "s",
   fromCep: "88010000",
   toCep: "01310100",
-  weightG: 410,
-  lengthCm: 10,
-  widthCm: 11,
-  heightCm: 12,
-  valueCents: 6990,
+  items: [
+    { sizeId: "s", quantity: 1, weightG: 410, lengthCm: 10, widthCm: 11, heightCm: 12, priceCents: 6990 },
+    { sizeId: "t", quantity: 3, weightG: 250, lengthCm: 8, widthCm: 8, heightCm: 9, priceCents: 5000 },
+  ],
   contact: "loja@romantize.test",
 };
 const quotes = "POST /api/v2/me/shipment/calculate";
@@ -68,7 +71,10 @@ test("Melhor Envio gets kilos and reais, and answers with the store's own prices
   expect(JSON.parse(received[0]?.body ?? "")).toMatchObject({
     from: { postal_code: "88010000" },
     to: { postal_code: "01310100" },
-    products: [{ width: 11, height: 12, length: 10, weight: 0.41, insurance_value: 69.9, quantity: 1 }],
+    products: [
+      { id: "s", width: 11, height: 12, length: 10, weight: 0.41, insurance_value: 69.9, quantity: 1 },
+      { id: "t", width: 8, height: 9, length: 8, weight: 0.25, insurance_value: 50, quantity: 3 },
+    ],
   });
 });
 
@@ -79,6 +85,13 @@ test("Melhor Envio may answer with one service instead of a list, or refuse", as
   await expect(melhorEnvio("t", base)(parcel)).rejects.toThrow("Melhor Envio answered 401");
   answers[quotes] = [200, "<html>"];
   await expect(melhorEnvio("t", base)(parcel)).rejects.toThrow("not_json");
+});
+
+test("the simulated carriers charge for the weight of everything", async () => {
+  const [one] = await simulatedCarriers({ ...parcel, items: parcel.items.slice(0, 1) });
+  const [all] = await simulatedCarriers(parcel);
+  // 410 g fill one step of 500 g, and 1160 g fill three.
+  expect((all?.priceCents ?? 0) - (one?.priceCents ?? 0)).toBe(300);
 });
 
 test("ViaCEP tells an address from a CEP that does not exist", async () => {
@@ -120,13 +133,126 @@ test.each([
   ["processing", "in_process", "open"],
   ["canceled", "expired", "closed"],
   ["failed", "failed", "closed"],
-  ["refunded", "refunded", "closed"],
+  ["refunded", "refunded", "refunded"],
+  ["charged_back", "in_process", "closed"],
 ])("a payment in %s / %s is %s", async (status, detail, state) => {
   answers["GET /v1/orders/ORD01"] = [
     200,
-    { status, status_detail: detail, external_reference: "ref", total_amount: "83.90" },
+    { id: "ORD01", status, status_detail: detail, external_reference: "ref", total_amount: "83.90" },
   ];
-  expect(await mercadoPagoTest("t", base).read("ORD01")).toEqual({ state, reference: "ref", cents: 8390 });
+  expect(await mercadoPagoTest("t", base).read("ORD01")).toMatchObject({ id: "ORD01", state, reference: "ref", cents: 8390 });
+});
+
+const charge = {
+  reference: "pay-1",
+  cents: 8390,
+  key: "k",
+  token: "tok",
+  method: "master",
+  type: "credit_card" as const,
+  installments: 3,
+};
+
+test("Mercado Pago charges a card by its token, and answers with the interest", async () => {
+  answers["POST /v1/orders"] = [
+    201,
+    {
+      id: "ORD02",
+      status: "processed",
+      status_detail: "accredited",
+      external_reference: "pay-1",
+      total_amount: "83.90",
+      total_paid_amount: "91.20",
+    },
+  ];
+  expect(await mercadoPagoTest("t", base).chargeCard(charge)).toEqual({
+    id: "ORD02",
+    state: "paid",
+    reference: "pay-1",
+    cents: 8390,
+    chargedCents: 9120,
+    problem: "",
+  });
+  expect(received[0]?.headers["x-idempotency-key"]).toBe("k");
+  const body = JSON.parse(received[0]?.body ?? "");
+  expect(body).toMatchObject({
+    external_reference: "pay-1",
+    total_amount: "83.90",
+    transactions: {
+      payments: [
+        { amount: "83.90", payment_method: { id: "master", type: "credit_card", token: "tok", installments: 3 } },
+      ],
+    },
+  });
+  expect(JSON.stringify(body)).not.toContain("expiration_time");
+});
+
+test.each([
+  [
+    "the payment inside",
+    {
+      errors: [{ code: "failed" }],
+      data: {
+        id: "ORD03",
+        status: "failed",
+        external_reference: "pay-1",
+        total_amount: "83.90",
+        transactions: { payments: [{ status_detail: "card_disabled" }] },
+      },
+    },
+    { id: "ORD03", problem: "card_disabled" },
+  ],
+  ["the reason alone", { errors: [{ code: "failed", details: ["PAY01: insufficient_amount"] }] }, { id: "", problem: "insufficient_amount" }],
+  ["a sentence", { errors: [{ details: ["PAY01: talk to Ana"] }] }, { id: "", problem: "" }],
+  ["nothing to read", "<html>", { id: "", problem: "" }],
+])("a refused card with %s is an answer", async (_, body, expected) => {
+  answers["POST /v1/orders"] = [402, body];
+  expect(await mercadoPagoTest("t", base).chargeCard(charge)).toMatchObject({ state: "closed", ...expected });
+});
+
+test("a charge is found by its reference, in the days it may be", async () => {
+  const since = new Date(Date.now() - 60_000);
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const query = new URLSearchParams({
+    external_reference: "pay-1",
+    begin_date: new Date(since.getTime() - 600_000).toISOString(),
+    end_date: new Date().toISOString(),
+  });
+  const search = `GET /v1/orders?${query}`;
+  const gateway = mercadoPagoTest("t", base);
+  answers[search] = [200, { data: [{ id: "A", external_reference: "pay-10" }, { id: "B", external_reference: "pay-1" }] }];
+  expect(await gateway.find("pay-1", since)).toBe("B");
+  answers[search] = [200, { data: [] }];
+  expect(await gateway.find("pay-1", since)).toBeNull();
+  // Something else is not a "no".
+  answers[search] = [200, {}];
+  await expect(gateway.find("pay-1", since)).rejects.toThrow("no_list");
+  vi.useRealTimers();
+});
+
+test("a simulated Pix that was canceled is not paid, and a paid one is not canceled", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const make = (key: string) => simulation.createPix({ reference: "ref", cents: 100, key });
+  const [canceled, paid] = [await make("a"), await make("b")];
+  await simulation.cancel(canceled.id);
+  vi.advanceTimersByTime(30_000);
+  await simulation.cancel(paid.id);
+  // Another copy of the API, or the same one after a restart.
+  const again = simulatedGateway(database);
+  expect([(await again.read(canceled.id)).state, (await again.read(paid.id)).state]).toEqual(["closed", "paid"]);
+  vi.useRealTimers();
+});
+
+test("a simulated card ends as it was chosen to", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const pay = (token: string) => simulation.chargeCard({ ...charge, token });
+  expect(await pay("simulated-approved")).toMatchObject({ state: "paid", reference: "pay-1", cents: 8390 });
+  expect(await pay("simulated-refused")).toMatchObject({ state: "closed", problem: "insufficient_amount" });
+  const { id, state } = await pay("simulated-review");
+  expect(state).toBe("open");
+  vi.advanceTimersByTime(60_000);
+  expect((await simulation.read(id)).state).toBe("paid");
+  vi.useRealTimers();
 });
 
 test("an error keeps the service's code, and nothing it wrote", async () => {
@@ -137,15 +263,15 @@ test("an error keeps the service's code, and nothing it wrote", async () => {
 
 test("only the credential of a test account is used", async () => {
   answers["GET /users/me"] = [200, { tags: ["normal", "test_user"] }];
-  expect((await onlyTestAccount("t", base)()).name).toBe("mercado-pago");
+  expect((await onlyTestAccount("t", simulation, base)()).name).toBe("mercado-pago");
   answers["GET /users/me"] = [200, { tags: ["normal"] }];
-  const real = onlyTestAccount("t", base);
+  const real = onlyTestAccount("t", simulation, base);
   expect((await real()).name).toBe("simulation");
   expect((await real()).name).toBe("simulation");
   expect(received).toHaveLength(2);
 
   answers["GET /users/me"] = [500, {}];
-  const later = onlyTestAccount("t", base);
+  const later = onlyTestAccount("t", simulation, base);
   await expect(later()).rejects.toThrow("Mercado Pago answered 500");
   answers["GET /users/me"] = [200, { tags: ["test_user"] }];
   expect((await later()).name).toBe("mercado-pago");
@@ -153,15 +279,32 @@ test("only the credential of a test account is used", async () => {
 
 test("Resend gets the email with its key", async () => {
   answers["POST /emails"] = [200, { id: "e" }];
-  await resend("t", "Romantize <a@b.c>", base)({ key: "k", to: "x@y.z", subject: "s", html: "h", text: "t" });
+  await resend("t", "Romantize <a@b.c>", base)({ key: "k", to: "x@y.z", replyTo: "loja@y.z", subject: "s", html: "h", text: "t" });
   expect(received[0]?.headers).toMatchObject({ authorization: "Bearer t", "idempotency-key": "k" });
   expect(JSON.parse(received[0]?.body ?? "")).toEqual({
     from: "Romantize <a@b.c>",
     to: ["x@y.z"],
+    reply_to: "loja@y.z",
     subject: "s",
     html: "h",
     text: "t",
   });
+});
+
+test("a refund asks for everything, with a key of its own", async () => {
+  answers["POST /v1/orders/ORD01/refund"] = [201, { id: "ORD01", status: "refunded" }];
+  await mercadoPagoTest("t", base).refund("ORD01");
+  expect(received[0]).toMatchObject({ body: "", headers: { "x-idempotency-key": "refund-ORD01" } });
+});
+
+test("a simulated payment is returned only after it was paid, and stays returned", async () => {
+  const charge = { cents: 100, key: "k", method: "visa", type: "credit_card" as const, installments: 1 };
+  const paid = await simulation.chargeCard({ ...charge, reference: "a", token: "simulated-approved" });
+  const review = await simulation.chargeCard({ ...charge, reference: "b", token: "simulated-review" });
+  await simulation.refund(paid.id);
+  await simulation.refund(review.id);
+  const again = simulatedGateway(database);
+  expect([(await again.read(paid.id)).state, (await again.read(review.id)).state]).toEqual(["refunded", "open"]);
 });
 
 test("a signature covers the payment, the request and the time", () => {
@@ -182,22 +325,30 @@ test("a signature covers the payment, the request and the time", () => {
 });
 
 test("a simulated Pix pays itself, with nothing kept in memory", async () => {
-  vi.useFakeTimers();
-  const { id } = await simulatedGateway.createPix({ reference: "ref", cents: 8390, key: "k" });
-  expect(await simulatedGateway.read(id)).toEqual({ state: "open", reference: "ref", cents: 8390 });
-  vi.advanceTimersByTime(12_000);
-  expect((await simulatedGateway.read(id)).state).toBe("paid");
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const { id } = await simulation.createPix({ reference: "ref", cents: 8390, key: "k" });
+  expect(await simulation.read(id)).toMatchObject({ id, state: "open", reference: "ref", cents: 8390 });
+  vi.advanceTimersByTime(29_000);
+  expect((await simulation.read(id)).state).toBe("open");
+  vi.advanceTimersByTime(1_000);
+  expect((await simulation.read(id)).state).toBe("paid");
   vi.useRealTimers();
 });
 
 test("only STORE_MODE=test turns the store on, and what has no credential is simulated", async () => {
-  const { database } = await createTestDatabase();
   const site = { SITE_URL: "https://loja.test" };
   for (const env of [{}, site, { ...site, STORE_MODE: "live" }, { STORE_MODE: "test" }]) {
     expect(readStore(env, database)).toBeNull();
   }
   const store = readStore({ ...site, STORE_MODE: "test" }, database);
-  expect(store).toMatchObject({ test: true, sendEmail: null, webhookSecret: null });
+  expect(store).toMatchObject({ test: true, sendEmail: null, webhookSecret: null, cards: { publicKey: null } });
+  // The key of the form and the credential go together.
+  const token = { ...site, STORE_MODE: "test", MERCADO_PAGO_TOKEN: "t" };
+  expect(readStore(token, database)?.cards).toBeNull();
+  expect(readStore({ ...token, MERCADO_PAGO_PUBLIC_KEY: "k" }, database)?.cards).toEqual({ publicKey: "k" });
+  expect(readStore({ ...site, STORE_MODE: "test", MERCADO_PAGO_PUBLIC_KEY: "k" }, database)?.cards).toEqual({
+    publicKey: null,
+  });
   expect((await store?.gateway())?.name).toBe("simulation");
   expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/MERCADO_PAGO_TOKEN, MELHOR_ENVIO_TOKEN, RESEND_KEY$/));
 });

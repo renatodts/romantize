@@ -1,11 +1,12 @@
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import type { Order, OrderAccess } from "@romantize/core";
 import { createApi } from "../app.ts";
 import type { Database } from "../database.ts";
 import { createTestDatabase } from "../pglite.testing.ts";
-import type { CarrierOption } from "./carriers.ts";
-import type { Gateway, GatewayPayment, PixRequest } from "./gateways.ts";
+import type { CarrierOption, Parcel } from "./carriers.ts";
+import { type CardRequest, type Gateway, type GatewayPayment, type PixRequest, simulatedGateway } from "./gateways.ts";
 import type { Message } from "./outbox.ts";
+import { ServiceError } from "./outside.ts";
 import type { Store } from "./store.ts";
 
 /** Fills in what the store needs to sell, and leaves `stock` units of every size. */
@@ -13,7 +14,7 @@ export async function fillStore(database: Database, stock: number) {
   await database.query(
     `UPDATE store_settings SET legal_name = 'Romantize Ltda', cnpj = '11222333000181', street = 'Rua das Flores',
        number = '10', district = 'Centro', city = 'Florianópolis', state = 'SC', cep = '88010000',
-       email = 'loja@romantize.test', origin_cep = '88010000', preparation_days = 3`,
+       email = 'loja@romantize.test', origin_cep = '88010000', preparation_days = 3, pickup = true`,
   );
   await database.query(
     "UPDATE product_sizes SET weight_g = 400, length_cm = 10, width_cm = 10, height_cm = 12, stock = $1",
@@ -27,15 +28,41 @@ export class FakeGateway implements Gateway {
   readonly payments = new Map<string, GatewayPayment>();
   readonly requests: PixRequest[] = [];
   readonly canceled: string[] = [];
+  readonly refunded: string[] = [];
+  /** Refunds are accepted and do not happen yet. */
+  keeps = false;
   /** Thrown by the next calls, until it is cleared. */
   error: Error | null = null;
+  readonly charges: CardRequest[] = [];
+  /** How the next cards end. */
+  card: Pick<GatewayPayment, "state" | "problem"> = { state: "paid", problem: "" };
+  /** The next charges are made, and their answers do not arrive. */
+  loses = false;
 
   async createPix(request: PixRequest) {
     this.requests.push(request);
     if (this.error) throw this.error;
     const id = `ORD-${request.key}`;
-    this.payments.set(id, { state: "open", reference: request.reference, cents: request.cents });
+    const { reference, cents } = request;
+    this.payments.set(id, { id, state: "open", reference, cents, chargedCents: cents, problem: "" });
     return { id, code: `code-${request.key}`, url: null };
+  }
+
+  async chargeCard(request: CardRequest) {
+    this.charges.push(request);
+    if (this.error) throw this.error;
+    const { reference, cents, installments } = request;
+    const id = `ORD-${request.key}`;
+    // One real a month of interest.
+    const payment = { id, ...this.card, reference, cents, chargedCents: cents + (installments - 1) * 100 };
+    this.payments.set(id, payment);
+    if (this.loses) throw new ServiceError("Mercado Pago", 0);
+    return { ...payment };
+  }
+
+  async find(reference: string) {
+    if (this.error) throw this.error;
+    return [...this.payments.values()].find((payment) => payment.reference === reference)?.id ?? null;
   }
 
   async read(id: string) {
@@ -49,6 +76,14 @@ export class FakeGateway implements Gateway {
     this.canceled.push(id);
     const payment = this.payments.get(id);
     if (payment?.state === "open") payment.state = "closed";
+  }
+
+  async refund(id: string) {
+    this.refunded.push(id);
+    if (this.error) throw this.error;
+    const payment = this.payments.get(id);
+    if (payment?.state === "paid" && !this.keeps) payment.state = "refunded";
+    if (this.loses) throw new ServiceError("Mercado Pago", 0);
   }
 
   get last() {
@@ -74,6 +109,12 @@ export const customer = {
   state: "SP",
 };
 
+/** What a refusal says: its status, its code and the fields. */
+export async function refusal(response: Response) {
+  const { error } = (await response.json()) as { error: { code: string; fields?: Record<string, string> } };
+  return [response.status, error.code, ...(error.fields ? [error.fields] : [])];
+}
+
 let shared: Promise<Database> | undefined;
 
 /** A store that sold nothing yet. The tests of one file share the database, because making one is slow. */
@@ -81,31 +122,41 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
   shared ??= createTestDatabase().then(({ database }) => database);
   const database = await shared;
   await database.query(
-    "TRUNCATE orders, order_items, payments, webhook_events, outbox_emails, stock_movements RESTART IDENTITY",
+    "TRUNCATE orders, order_items, payments, webhook_events, refunds, outbox_emails, simulated_ends, stock_movements RESTART IDENTITY",
   );
   await database.query("UPDATE products SET published = true");
   await database.query("UPDATE product_sizes SET price_cents = CASE label WHEN '100 g' THEN 5000 ELSE 6500 END");
   await fillStore(database, stock);
   const gateway = new FakeGateway();
   const sent: Message[] = [];
-  const carriers = { options: [sedex, pac] as CarrierOption[] };
+  const carriers = { options: [sedex, pac] as CarrierOption[], asked: [] as Parcel[] };
   const store: Store = {
     database,
     siteUrl: "https://loja.test",
     test,
     findAddress: async (cep) =>
       cep === "01310100" ? { street: "Avenida Paulista", district: "Bela Vista", city: "São Paulo", state: "SP" } : null,
-    quoteShipping: async () => carriers.options,
+    quoteShipping: async (parcel) => {
+      carriers.asked.push(parcel);
+      return carriers.options;
+    },
     gateway: async () => gateway,
+    simulation: simulatedGateway(database),
+    cards: { publicKey: "TEST-key" },
     sendEmail: async (message) => void sent.push(message),
     webhookSecret: "segredo",
   };
   const api = createApi(database, { store });
-  const { rows } = await database.query<{ id: string }>(
-    `SELECT product_sizes.id FROM product_sizes JOIN products ON products.id = product_id
-     WHERE slug = 'calma' AND label = '170 g'`,
-  );
-  const sizeId = rows[0]?.id ?? "";
+  /** The size on sale in these tests, unless it is told which. */
+  const size = async (slug: string, label = "170 g") => {
+    const { rows } = await database.query<{ id: string }>(
+      `SELECT product_sizes.id FROM product_sizes JOIN products ON products.id = product_id
+       WHERE slug = $1 AND label = $2`,
+      [slug, label],
+    );
+    return rows[0]?.id ?? "";
+  };
+  const sizeId = await size("calma");
 
   const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
     api.request(`/api${path}`, {
@@ -116,9 +167,11 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
   const form = (changes: Record<string, unknown> = {}) => ({
     ...customer,
     requestKey: randomUUID(),
-    sizeId,
+    items: [{ sizeId, quantity: 1 }],
+    payment: "pix",
+    delivery: "carrier",
     shippingId: "1",
-    expected: { priceCents: 6500, shippingCents: 1890 },
+    expected: { itemsCents: 6500, shippingCents: 1890 },
     ...changes,
   });
   const order = async (changes?: Record<string, unknown>) => {
@@ -132,7 +185,28 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
     const response = await api.request(`/api/orders/${number}`, { headers: { "x-order-key": key } });
     return (await response.json()) as Order;
   };
+  /** Sends a card for an order, as the gateway's form gives it. */
+  const pay = ({ number, key }: OrderAccess, changes: Record<string, unknown> = {}) =>
+    post(
+      `/orders/${number}/card`,
+      { token: "9f1c2ab34de5f6a7b8c9d0e1f2a3b4c5", method: "visa", type: "credit_card", installments: 3, ...changes },
+      { "x-order-key": key },
+    );
+  /** `paid`: whether the page showed the order as paid. */
+  const cancel = ({ number, key }: OrderAccess, paid = true) =>
+    post(`/orders/${number}/cancel`, { paid }, { "x-order-key": key });
+  /** Puts the end of every waiting order in the past. */
+  const expire = (interval = "1 second") =>
+    database.query(`UPDATE orders SET expires_at = now() - interval '${interval}' WHERE status = 'awaiting_payment'`);
+  /** What Mercado Pago sends when something happens to a payment. */
+  const notice = (id: string, { secret = "segredo", requestId = "r-1" } = {}) => {
+    const v1 = createHmac("sha256", secret).update(`id:${id};request-id:${requestId};ts:1700000000;`).digest("hex");
+    return post(`/webhooks/mercado-pago?data.id=${id}&type=order`, { action: "order.processed" }, {
+      "x-signature": `ts=1700000000,v1=${v1}`,
+      "x-request-id": requestId,
+    });
+  };
   const count = async (table: string) =>
     Number((await database.query<{ count: string }>(`SELECT count(*) FROM ${table}`)).rows[0]?.count);
-  return { api, store, database, gateway, sent, carriers, sizeId, post, form, order, show, count };
+  return { api, store, database, gateway, sent, carriers, size, sizeId, post, form, order, show, pay, cancel, expire, notice, count };
 }

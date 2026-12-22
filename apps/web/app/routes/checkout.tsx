@@ -1,46 +1,29 @@
 import { data } from "react-router";
-import { generalQuestion } from "../components/whatsapp";
-import { WhatsappButton } from "../components/whatsapp-button";
 import { readSite } from "../features/site/catalog.server";
 import { siteLinks, siteMeta } from "../features/site/head";
-import { Notice, UnavailableNotice } from "../features/site/notice";
+import { UnavailableNotice } from "../features/site/notice";
 import { SitePage } from "../features/site/site-page";
+import bagStyles from "../features/store/bag.css?url";
 import { CheckoutPage } from "../features/store/checkout-page";
+import { ClosedNotice } from "../features/store/closed-notice";
 import styles from "../features/store/store.css?url";
 import type { Route } from "./+types/checkout";
 
-export async function loader({ request }: Route.LoaderArgs) {
+export async function loader() {
   const site = await readSite();
-  const item = new URL(request.url).searchParams.get("item");
-  const candle = site.products.find(({ sizes }) => sizes.some(({ id }) => id === item));
-  const size = candle?.sizes.find(({ id }) => id === item);
-  const bought = candle && size?.sale === "open" ? { candle, size } : null;
-  const status = bought ? 200 : site.state === "none" ? 503 : 404;
-  return data({ site, bought, soldOut: size?.sale === "sold_out" }, { status });
+  return data({ site }, { status: site.state === "none" ? 503 : site.store?.selling ? 200 : 404 });
 }
 
-export const links = () => siteLinks(styles);
+export const links = () => siteLinks(bagStyles, styles);
 
 export const meta = () =>
   siteMeta({ title: "Sua compra · Romantize", description: "Compra no site da Romantize.", path: "/checkout", hidden: true });
 
-export default function Page({ loaderData: { site, bought, soldOut } }: Route.ComponentProps) {
-  if (bought) return <CheckoutPage site={site} {...bought} />;
+export default function Page({ loaderData: { site } }: Route.ComponentProps) {
+  if (site.state !== "none" && site.store?.selling) return <CheckoutPage site={site} />;
   return (
     <SitePage site={site} isPurchase>
-      {site.state === "none" ? (
-        <UnavailableNotice />
-      ) : (
-        <Notice title={soldOut ? "Esta vela esgotou" : "Esta vela não está à venda pelo site"}>
-          <p>Escolha outra vela, ou fale com a gente.</p>
-          <a className="button" href="/velas">
-            Ver todas as velas
-          </a>
-          <WhatsappButton className="text-link" message={generalQuestion}>
-            Falar no WhatsApp
-          </WhatsappButton>
-        </Notice>
-      )}
+      {site.state === "none" ? <UnavailableNotice /> : <ClosedNotice />}
     </SitePage>
   );
 }

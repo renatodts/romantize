@@ -17,9 +17,17 @@ export interface ShippingOption {
   days: number;
 }
 
+/** The most a customer can buy at once: different sizes, and units of each. */
+export const bagLimits = { sizes: 20, units: 10 };
+
+export interface BagItem {
+  sizeId: string;
+  quantity: number;
+}
+
 /** Answer of `POST /api/shipping/quotes`, the cheapest option first. */
 export interface ShippingQuote {
-  priceCents: number;
+  itemsCents: number;
   options: ShippingOption[];
 }
 
@@ -42,14 +50,43 @@ export type CustomerField = (typeof customerFields)[number];
 /** What the customer types, as it was typed. */
 export type CustomerForm = Record<CustomerField, string>;
 
+/** `pickup`: the customer comes for it, in Florianópolis. */
+export type Delivery = "carrier" | "pickup";
+
+export const cardTypes = ["credit_card", "debit_card", "prepaid_card"] as const;
+
+export type CardType = (typeof cardTypes)[number];
+
+/** Where the simulated form has a choice in the place of a card. */
+export const simulatedCards = ["simulated-approved", "simulated-refused", "simulated-review"] as const;
+
+export const mostInstallments = 12;
+
+/** How the order page asks for a card: Mercado Pago's own form, or a simulated one when there is no key. */
+export interface Cards {
+  publicKey: string | null;
+}
+
+/** Body of `POST /api/orders/:number/card`. The card's number stays in the gateway's form. */
+export interface CardForm {
+  token: string;
+  method: string;
+  type: CardType;
+  installments: number;
+}
+
 /** Body of `POST /api/orders`. */
 export interface OrderForm extends CustomerForm {
   /** A new UUID for each different order. The same one, sent again, answers with the same order. */
   requestKey: string;
-  sizeId: string;
+  items: BagItem[];
+  delivery: Delivery;
+  /** Empty for a pickup, as the address is. */
   shippingId: string;
+  /** What to start with. It can change on the page of the order. */
+  payment: "pix" | "card";
   /** What the page showed. The order is refused when it is no longer so. */
-  expected: { priceCents: number; shippingCents: number };
+  expected: { itemsCents: number; shippingCents: number };
 }
 
 /** The way to an order: `/pedidos/<number>#<key>`. */
@@ -58,7 +95,16 @@ export interface OrderAccess {
   key: string;
 }
 
-export type OrderStatus = "awaiting_payment" | "paid" | "expired";
+export type OrderStatus = "awaiting_payment" | "paid" | "expired" | "canceled";
+
+export interface OrderCard {
+  state: "checking" | "refused" | "paid";
+  installments: number;
+  /** With the interest, once it is known. */
+  chargedCents: number | null;
+  /** The gateway's code for a refusal, or `not_made` when the charge never got there. */
+  problem: string | null;
+}
 
 /** Answer of `GET /api/orders/:number`. */
 export interface Order {
@@ -72,9 +118,19 @@ export interface Order {
   itemsCents: number;
   shippingCents: number;
   totalCents: number;
+  /** Collected in Florianópolis, at a place and time agreed on WhatsApp. */
+  pickup: boolean;
   shipping: { name: string; days: number };
-  /** In lines, as on an envelope. */
+  /** In lines, as on an envelope. None for a pickup. */
   address: string[];
+  /** Whether the customer can call it off on its page. */
+  canCancel: boolean;
+  /** Of a canceled order that had been paid. `waiting` lasts until the gateway says that it was returned. */
+  refund: { state: "waiting" | "done"; cents: number } | null;
+  /** The way that was tried last, or that paid. Null before any. */
+  payment: "pix" | "card" | null;
+  /** The last card, if there was one. `checking`: nothing else can be paid until it has an answer. */
+  card: OrderCard | null;
   /** Null while there is no Pix to pay. */
   pix: { code: string; url: string | null; secondsLeft: number } | null;
 }

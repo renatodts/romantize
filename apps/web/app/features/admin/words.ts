@@ -15,6 +15,7 @@ export const reasonNames: Record<StockReason, string> = {
   sale: "Venda",
   loss: "Perda ou quebra",
   count: "Correção da contagem",
+  cancel: "Venda cancelada",
 };
 
 export const gapNames: Record<SizeGap, string> = {

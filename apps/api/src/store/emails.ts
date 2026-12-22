@@ -1,4 +1,4 @@
-import { formatPrice, type Order } from "@romantize/core";
+import { formatPrice, type Order, orderQuestion, paidWith, readyIn, refundTime, whatsappUrl, workingDays } from "@romantize/core";
 
 export interface Email {
   subject: string;
@@ -10,6 +10,20 @@ type Block = { title: string } | { text: string } | { code: string } | { link: s
 
 const escapes: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const asText = (text: string) => text.replace(/[&<>"']/g, (sign) => escapes[sign] ?? sign);
+
+/** What every email about an order may tell. */
+export interface Letter {
+  order: Order;
+  /** Opens the order. */
+  link: string;
+  /** Digits only. */
+  storeWhatsapp: string;
+  /** As people write it. */
+  customerWhatsapp: string;
+}
+
+/** `no_units`: the payment came when the candles had ended. `outside`: the money was returned at the gateway. */
+export type CanceledWhy = "unpaid" | "asked" | "no_units" | "outside";
 
 /** The same blocks as HTML and as plain text. Everything from outside goes through `asText`. */
 function write(order: Order, subject: string, blocks: Block[]): Email {
@@ -39,40 +53,122 @@ function write(order: Order, subject: string, blocks: Block[]): Email {
   };
 }
 
-function summary({ items, shipping, shippingCents, totalCents }: Order) {
+function summary(order: Order) {
+  const { items, pickup, shipping, shippingCents, totalCents } = order;
   return [
     ...items.map(({ name, size, quantity, priceCents }) => `${quantity} × ${name}, ${size}: ${formatPrice(priceCents * quantity)}`),
-    `Entrega, ${shipping.name}: ${formatPrice(shippingCents)}`,
+    pickup ? `${shipping.name}: grátis` : `Entrega, ${shipping.name}: ${formatPrice(shippingCents)}`,
     `Total: ${formatPrice(totalCents)}`,
+    ...(order.status === "paid" ? [`Pago com ${paidWith(order)}`] : []),
   ].join("\n");
 }
 
-const help = "Se precisar de ajuda, responda a este email ou fale com a gente no WhatsApp.";
+/** How the candles reach the customer, once the order is paid. */
+function delivery({ pickup, shipping, address }: Order) {
+  if (pickup) return `${shipping.name}, ${readyIn(shipping.days)}. O lugar e o horário a gente combina pelo WhatsApp.`;
+  return `Entrega em até ${workingDays(shipping.days)}, neste endereço:\n${address.join("\n")}`;
+}
 
-export const receivedEmail = (order: Order, link: string) =>
-  write(order, `Recebemos seu pedido ${order.number}`, [
-    { title: `Recebemos seu pedido ${order.number}` },
-    { text: summary(order) },
-    { text: "Para concluir, pague com o Pix copia e cola. Ele vale por uma hora, e a vela fica reservada enquanto isso." },
-    { code: order.pix?.code ?? "" },
-    { link: "Ver o pedido", url: link },
-    { text: help },
+/** Closes every email to a customer. */
+const contact = ({ order, storeWhatsapp }: Letter): Block[] => [
+  { text: "Se precisar de ajuda, responda a este email ou fale com a gente:" },
+  { link: "Falar no WhatsApp", url: whatsappUrl(storeWhatsapp, orderQuestion(order.number)) },
+];
+
+/** Closes every email to the team. */
+const customerOf = ({ order, customerWhatsapp }: Letter): Block[] => [
+  { text: `${order.name}\n${order.email}\n${customerWhatsapp}` },
+  {
+    link: "Falar com o cliente no WhatsApp",
+    url: whatsappUrl(customerWhatsapp.replace(/\D/g, ""), `Olá! Falamos da Romantize, sobre o pedido ${order.number}.`),
+  },
+];
+
+export const receivedEmail = (letter: Letter) =>
+  write(letter.order, `Recebemos seu pedido ${letter.order.number}`, [
+    { title: `Recebemos seu pedido ${letter.order.number}` },
+    { text: summary(letter.order) },
+    ...(letter.order.pix
+      ? [
+          {
+            text: "Para concluir, pague com o Pix copia e cola. Ele vale por uma hora, e as velas ficam reservadas enquanto isso.",
+          },
+          { code: letter.order.pix.code },
+        ]
+      : [{ text: "As velas ficam reservadas por uma hora. Na página do pedido você paga e acompanha." }]),
+    { link: "Ver o pedido", url: letter.link },
+    ...contact(letter),
   ]);
 
-export const paidEmail = (order: Order, link: string) =>
-  write(order, `Pagamento confirmado, pedido ${order.number}`, [
+export const paidEmail = (letter: Letter) =>
+  write(letter.order, `Pagamento confirmado, pedido ${letter.order.number}`, [
     { title: "Pagamento confirmado" },
-    { text: summary(order) },
-    { text: `Entrega em até ${order.shipping.days} dias úteis, neste endereço:\n${order.address.join("\n")}` },
-    { link: "Acompanhar o pedido", url: link },
-    { text: help },
+    { text: summary(letter.order) },
+    { text: delivery(letter.order) },
+    { link: "Acompanhar o pedido", url: letter.link },
+    ...contact(letter),
   ]);
 
-export const teamEmail = (order: Order, whatsapp: string, stockShort: boolean) =>
-  write(order, `Novo pedido pago: ${order.number}`, [
-    { title: `Pedido ${order.number} pago` },
-    ...(stockShort ? [{ text: "Atenção: o pagamento chegou quando não havia mais unidade no estoque. Fale com o cliente." }] : []),
-    { text: summary(order) },
-    { text: `${order.name}\n${order.email}\n${whatsapp}` },
-    { text: order.address.join("\n") },
+export const teamEmail = (letter: Letter, stockShort: boolean) =>
+  write(letter.order, `Novo pedido pago: ${letter.order.number}`, [
+    { title: `Pedido ${letter.order.number} pago` },
+    ...(stockShort ? [{ text: "Atenção: não havia mais todas as unidades no estoque. Fale com o cliente." }] : []),
+    { text: summary(letter.order) },
+    {
+      text: letter.order.pickup
+        ? "Retirada: combine o lugar e o horário pelo WhatsApp."
+        : letter.order.address.join("\n"),
+    },
+    ...customerOf(letter),
+  ]);
+
+const money = {
+  unpaid: "Nada foi cobrado.",
+  asked: `Vamos devolver todo o valor, pelo mesmo meio do pagamento. ${refundTime()}`,
+  no_units: `O pagamento chegou depois do prazo, quando as velas já tinham acabado. Vamos devolver todo o valor, pelo mesmo meio do pagamento. ${refundTime()}`,
+  outside: "O valor pago já foi devolvido, pelo mesmo meio do pagamento.",
+} satisfies Record<CanceledWhy, string>;
+
+export const canceledEmail = (letter: Letter, why: CanceledWhy) =>
+  write(letter.order, `Pedido ${letter.order.number} cancelado`, [
+    { title: `Pedido ${letter.order.number} cancelado` },
+    { text: money[why] },
+    { text: summary(letter.order) },
+    { link: "Ver o pedido", url: letter.link },
+    ...contact(letter),
+  ]);
+
+export const returnedEmail = (letter: Letter, cents: number) =>
+  write(letter.order, `Dinheiro devolvido, pedido ${letter.order.number}`, [
+    { title: "Dinheiro devolvido" },
+    { text: `Devolvemos ${formatPrice(cents)} do pedido ${letter.order.number}, pelo mesmo meio do pagamento. ${refundTime()}` },
+    ...(letter.order.status === "paid"
+      ? [{ text: "Era um pagamento repetido. O seu pedido continua valendo, e nada muda nele." }]
+      : []),
+    { link: "Ver o pedido", url: letter.link },
+    ...contact(letter),
+  ]);
+
+const teamReasons = {
+  unpaid: "",
+  asked: "O cliente cancelou pela página do pedido. A loja já pediu a devolução de todo o valor.",
+  no_units: "O pagamento chegou depois do prazo e não havia mais unidades. A loja já pediu a devolução de todo o valor.",
+  outside: "O valor foi devolvido direto no Mercado Pago. O estoque ficou como estava: confira a contagem.",
+} satisfies Record<CanceledWhy, string>;
+
+export const teamCanceledEmail = (letter: Letter, why: CanceledWhy) =>
+  write(letter.order, `Pedido cancelado: ${letter.order.number}`, [
+    { title: `Pedido ${letter.order.number} cancelado` },
+    { text: `${teamReasons[why]} Não envie este pedido.` },
+    { text: summary(letter.order) },
+    ...customerOf(letter),
+  ]);
+
+export const lateRefundEmail = (letter: Letter, cents: number) =>
+  write(letter.order, `Devolução parada: pedido ${letter.order.number}`, [
+    { title: "Uma devolução não terminou" },
+    {
+      text: `A loja tenta devolver ${formatPrice(cents)} do pedido ${letter.order.number} há mais de um dia, e o Mercado Pago ainda não confirmou. Confira o saldo da conta e a venda no Mercado Pago. A loja continua tentando.`,
+    },
+    ...customerOf(letter),
   ]);

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { generalQuestion } from "../../components/whatsapp";
 import { WhatsappButton } from "../../components/whatsapp-button";
+import { candles, unitsOf } from "../store/bag";
+import { useBag } from "../store/use-bag";
 import type { SiteCatalog } from "./catalog-reader";
 import { collectionPath, openCollections } from "./collections";
 import { helpLinks } from "./help-links";
@@ -40,6 +42,7 @@ export function SiteHeader({ site, overPhoto }: SiteHeaderProps) {
         <a href="/velas">Todas as velas</a>
         <a href="/ajuda">Ajuda</a>
       </div>
+      {site.store?.selling && <BagLink site={site} />}
       <SidePanel panel={menu} title="Menu" side="left">
         <nav className="menu-links" aria-label="Menu">
           <a href="/velas">Todas as velas</a>
@@ -66,6 +69,20 @@ export function SiteHeader({ site, overPhoto }: SiteHeaderProps) {
         </div>
       </SidePanel>
     </header>
+  );
+}
+
+function BagLink({ site }: { site: SiteCatalog }) {
+  const lines = useBag(site);
+  const units = lines && unitsOf(lines);
+  return (
+    <a className="bag-link" href="/sacola" aria-label={units === null ? "Sacola" : `Sacola, ${candles(units)}`}>
+      <span className="bag-word">Sacola</span>
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+        <path d="M4.5 8.5h15l1 12h-17zM8.5 8.5V7a3.5 3.5 0 0 1 7 0v1.5" />
+      </svg>
+      {units !== null && <span className="bag-units">{units}</span>}
+    </a>
   );
 }
 

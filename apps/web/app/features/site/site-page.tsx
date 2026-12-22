@@ -15,8 +15,8 @@ interface SitePageProps {
   /** The page has its own order button, which takes the corner's place on a phone. */
   hasOrder?: boolean;
   /**
-   * A step of a purchase. Nothing is measured there, so the cookie question is left for another page, and
-   * the corner button would cover the fields on a phone: these pages have their own link to WhatsApp.
+   * A step of a purchase. The cookie question is left for another page, so nobody is asked in the middle
+   * of buying, and the corner button would cover the fields on a phone: these pages link to WhatsApp.
    */
   isPurchase?: boolean;
   children: ReactNode;

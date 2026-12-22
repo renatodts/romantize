@@ -7,10 +7,12 @@ interface Limit {
   each: number;
   /** For everyone together, so that many addresses cannot use up a service. */
   all: number;
+  /** Does not count a request answered with 400, so that correcting a form uses up nothing. */
+  forgives?: boolean;
 }
 
 /** Refuses with 429 after too many requests. The counts live in memory and start again with the API. */
-export function limited({ windowMs, each, all }: Limit): MiddlewareHandler {
+export function limited({ windowMs, each, all, forgives = false }: Limit): MiddlewareHandler {
   let counts = new Map<string, number>();
   let total = 0;
   let endsAt = 0;
@@ -30,6 +32,9 @@ export function limited({ windowMs, each, all }: Limit): MiddlewareHandler {
     }
     counts.set(address, count);
     total++;
-    return next();
+    await next();
+    if (!forgives || c.res.status !== 400 || !counts.has(address)) return;
+    counts.set(address, (counts.get(address) ?? 1) - 1);
+    total--;
   };
 }

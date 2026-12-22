@@ -73,21 +73,34 @@ To open the panel on your computer, start a Postgres, then run the API with `DAT
 
 ## The store
 
-The store sells one candle at a time, and only in test: nothing is charged, the stock does not go down, and emails go only to the store and the team. Its rules live in `apps/api/src/store`. The purchase pages are in `apps/web/app/features/store`.
+The store sells only in test: nothing is charged, the stock does not go down, and emails go only to the store and the team. Its rules live in `apps/api/src/store`. The purchase pages are in `apps/web/app/features/store`.
 
 | Variable (API) | What it is |
 | --- | --- |
 | `STORE_MODE` | `test` turns the store on. Without it nothing is for sale. No value charges for real yet |
 | `MERCADO_PAGO_TOKEN` | The access token of a Mercado Pago **test** account. The token of a real account is not used and the Pix stays simulated. When the account cannot be read, no Pix is made until it can. The log says which |
 | `MERCADO_PAGO_WEBHOOK_SECRET` | Checks the notices sent to `/api/webhooks/mercado-pago`. Without it they are refused, and the payment is found out by asking |
+| `MERCADO_PAGO_PUBLIC_KEY` | The public key of the same test account. It opens the card form in the browser and is not a secret. Without it, only Pix is offered with that account |
 | `MELHOR_ENVIO_TOKEN` | The token of a Melhor Envio **sandbox** account |
 | `RESEND_KEY`, `EMAIL_FROM` | Sends the emails. Without a domain verified at Resend, it delivers only to the owner of the account, from `onboarding@resend.dev` |
 
-Each service whose variable is missing is simulated: two made-up shipping options, a Pix that pays itself after 12 seconds, and emails that are recorded in `outbox_emails` and not sent. The log names what is simulated when the API starts. The address of a CEP always comes from ViaCEP.
+Each service whose variable is missing is simulated: two made-up shipping options, a Pix that pays itself after 30 seconds, a card whose answer is chosen on the page, and emails that are recorded in `outbox_emails` and not sent. The log names what is simulated when the API starts. The address of a CEP always comes from ViaCEP.
 
-"Comprar" appears on a candle when the panel has the company data, the origin CEP and the preparation time, and that size has its weight, measures, price and stock. "Início" in the panel lists what is missing.
+"Adicionar" appears on a candle when the panel has the company data, the origin CEP and the preparation time, and that size has its weight, measures, price and stock. "Início" in the panel lists what is missing.
 
-An order holds its unit while its Pix is valid, for an hour. The price and shipping are always worked out again by the API, and an order whose total changed is refused. An order opens only with its key, which is in its address after the `#`, so it never reaches a server log. Keep it out of logs, emails to others and analytics.
+The bag holds nothing. An order holds its units for an hour, and an open Pix or a card being checked keeps them. The price and shipping are always worked out again by the API, and an order whose total changed is refused. An order opens only with its key, which is in its address after the `#`, so it never reaches a server log. Keep it out of logs, emails to others and analytics.
+
+Pickup is offered when it is switched on in the panel. Its order has no address and no shipping cost.
+
+Money follows these rules, in `payments.ts`, `cards.ts`, `cancel.ts` and `refunds.ts`:
+
+- Only what the gateway answers when it is asked changes a payment. A notice only says when to ask.
+- An order has one open payment at a time. A Pix is ended at the gateway before a card is charged.
+- A card is charged once. When the answer is lost, the payment is looked up by its reference, and never sent again.
+- A payment is always read, canceled and returned by the gateway that made it, simulated ones included.
+- Money that arrives for an order that is over, or already paid, goes back by itself. So does the money of a canceled order: a row in `refunds` is retried until the gateway says it is done, and the team gets an email after a day.
+- A customer cancels on the order page until 7 days after paying. Before real sending exists (stage 7), this must also depend on the parcel.
+- Canceling returns to the stock only what the order took from it. A refund made at Mercado Pago itself cancels the order and leaves the stock for the team to count.
 
 ## Publishing
 

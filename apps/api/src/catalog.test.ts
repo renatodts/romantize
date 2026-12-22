@@ -32,7 +32,7 @@ test("a new database holds the candles sold on 2026-12-21", async () => {
     width: 1050,
     height: 1400,
   });
-  expect(store).toEqual({ legalName: "", cnpj: "", address: "", email: "", whatsapp: "5548936182576", selling: false });
+  expect(store).toEqual({ legalName: "", cnpj: "", address: "", email: "", whatsapp: "5548936182576", selling: false, pickupDays: null, cards: null });
 });
 
 test("a change shows at once; what is hidden, removed or incomplete does not", async () => {

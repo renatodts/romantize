@@ -127,7 +127,8 @@ export interface BannerForm {
 
 export const stockReasons = ["production", "sale", "loss", "count"] as const;
 
-export type StockReason = (typeof stockReasons)[number];
+/** `cancel` is written by the store itself, and never chosen in a count. */
+export type StockReason = (typeof stockReasons)[number] | "cancel";
 
 /** Body of `POST /api/admin/stock/:sizeId`. */
 export interface StockForm {

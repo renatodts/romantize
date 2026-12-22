@@ -1,11 +1,11 @@
-import { createHmac } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import type { Catalog, ShippingQuote } from "@romantize/core";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { createApi } from "../app.ts";
 import { sendEmails } from "./outbox.ts";
-import { tendOrders } from "./orders.ts";
+import { tendOrders } from "./tending.ts";
 import { ServiceError } from "./outside.ts";
-import { createTestStore } from "./store.testing.ts";
+import { createTestStore, refusal } from "./store.testing.ts";
 
 let shop: Awaited<ReturnType<typeof createTestStore>>;
 beforeEach(async () => {
@@ -14,10 +14,6 @@ beforeEach(async () => {
   return () => vi.restoreAllMocks();
 });
 
-const refusal = async (response: Response) => {
-  const { error } = (await response.json()) as { error: { code: string; fields?: Record<string, string> } };
-  return [response.status, error.code, ...(error.fields ? [error.fields] : [])];
-};
 const calma = async () => {
   const { store, products } = (await (await shop.api.request("/api/catalog")).json()) as Catalog;
   const sizes = products.find(({ slug }) => slug === "calma")?.sizes;
@@ -25,17 +21,8 @@ const calma = async () => {
 };
 const stock = async () =>
   (await shop.database.query("SELECT stock FROM product_sizes WHERE id = $1", [shop.sizeId])).rows[0]?.stock;
-const past = (interval = "1 second") =>
-  shop.database.query(
-    `UPDATE orders SET expires_at = now() - interval '${interval}' WHERE status = 'awaiting_payment'`,
-  );
-const notice = (id: string, { secret = "segredo", requestId = "r-1" } = {}) => {
-  const v1 = createHmac("sha256", secret).update(`id:${id};request-id:${requestId};ts:1700000000;`).digest("hex");
-  return shop.post(`/webhooks/mercado-pago?data.id=${id}&type=order`, { action: "order.processed" }, {
-    "x-signature": `ts=1700000000,v1=${v1}`,
-    "x-request-id": requestId,
-  });
-};
+const past = (interval?: string) => shop.expire(interval);
+const notice = (...args: Parameters<typeof shop.notice>) => shop.notice(...args);
 
 describe("what can be bought", () => {
   test("a size is on sale only while everything it needs is there", async () => {
@@ -64,12 +51,13 @@ describe("what can be bought", () => {
 });
 
 describe("shipping", () => {
-  const quote = (cep: string) => shop.post("/shipping/quotes", { sizeId: shop.sizeId, cep });
+  const quote = (cep: string, items: unknown = [{ sizeId: shop.sizeId, quantity: 1 }]) =>
+    shop.post("/shipping/quotes", { items, cep });
 
   test("lists the options from the cheapest, with the preparation in the days", async () => {
     const answer = (await (await quote("01310-100")).json()) as ShippingQuote;
     expect(answer).toEqual({
-      priceCents: 6500,
+      itemsCents: 6500,
       options: [
         { id: "1", name: "Correios PAC", priceCents: 1890, days: 8 },
         { id: "2", name: "Correios SEDEX", priceCents: 3250, days: 5 },
@@ -119,8 +107,8 @@ describe("making an order", () => {
   });
 
   test.each([
-    ["a price that changed", { expected: { priceCents: 6000, shippingCents: 1890 } }],
-    ["a shipping price that changed", { expected: { priceCents: 6500, shippingCents: 1500 } }],
+    ["a price that changed", { expected: { itemsCents: 6000, shippingCents: 1890 } }],
+    ["a shipping price that changed", { expected: { itemsCents: 6500, shippingCents: 1500 } }],
     ["a service that is gone", { shippingId: "9" }],
     ["no prices at all", { expected: null }],
   ])("refuses %s, and makes no order", async (_, changes) => {
@@ -173,6 +161,159 @@ describe("making an order", () => {
     await past();
     await tendOrders(shop.store);
     expect((await calma()).sale).toBe("open");
+  });
+});
+
+describe("several candles", () => {
+  const two = async () => [
+    { sizeId: shop.sizeId, quantity: 2 },
+    { sizeId: await shop.size("clara-manha", "100 g"), quantity: 1 },
+  ];
+  const expected = { itemsCents: 18000, shippingCents: 1890 };
+
+  test("go in one quote and in one order, with the total of all", async () => {
+    const items = await two();
+    const answer = await shop.post("/shipping/quotes", { items, cep: "01310100" });
+    expect(await answer.json()).toMatchObject({ itemsCents: 18000 });
+    expect(shop.carriers.asked).toHaveLength(1);
+    expect(shop.carriers.asked[0]?.items).toHaveLength(2);
+    expect(shop.carriers.asked[0]?.items).toContainEqual(
+      expect.objectContaining({ sizeId: shop.sizeId, quantity: 2, priceCents: 6500, weightG: 400 }),
+    );
+    const order = await shop.show(await shop.order({ items, expected }));
+    expect(order.items).toEqual([
+      { name: "Calma", size: "170 g", priceCents: 6500, quantity: 2 },
+      { name: "Clara Manhã", size: "100 g", priceCents: 5000, quantity: 1 },
+    ]);
+    expect(order).toMatchObject({ itemsCents: 18000, totalCents: 19890 });
+  });
+
+  test("one size without enough units refuses all of them, and holds none", async () => {
+    const items = await two();
+    await shop.database.query("UPDATE product_sizes SET stock = 1 WHERE id = $1", [shop.sizeId]);
+    expect(await refusal(await shop.post("/orders", shop.form({ items, expected })))).toEqual([409, "sold_out"]);
+    expect(await refusal(await shop.post("/shipping/quotes", { items, cep: "01310100" }))).toEqual([409, "sold_out"]);
+    expect(await shop.count("orders")).toBe(0);
+    expect((await shop.post("/orders", shop.form())).status).toBe(201);
+  });
+
+  test("two orders of the last units, listed in opposite ways, make one order", async () => {
+    shop = await createTestStore({ stock: 1 });
+    const items = (await two()).map(({ sizeId }) => ({ sizeId, quantity: 1 }));
+    const changes = { items, expected: { itemsCents: 11500, shippingCents: 1890 } };
+    const answers = await Promise.all([
+      shop.post("/orders", shop.form(changes)),
+      shop.post("/orders", shop.form({ ...changes, items: [...items].reverse() })),
+    ]);
+    expect(answers.map(({ status }) => status).sort()).toEqual([201, 409]);
+  });
+
+  test("the same bag in another order is the same request", async () => {
+    const items = await two();
+    const form = shop.form({ items, expected });
+    const first = await (await shop.post("/orders", form)).json();
+    expect(await (await shop.post("/orders", { ...form, items: [...items].reverse() })).json()).toEqual(first);
+  });
+
+  test("the total is what counts, and the prices are those of today", async () => {
+    const items = (await two()).map(({ sizeId }) => ({ sizeId, quantity: 1 }));
+    await shop.database.query("UPDATE product_sizes SET price_cents = price_cents + 100 WHERE id = $1", [items[0]?.sizeId]);
+    await shop.database.query("UPDATE product_sizes SET price_cents = price_cents - 100 WHERE id = $1", [items[1]?.sizeId]);
+    const order = await shop.show(await shop.order({ items, expected: { itemsCents: 11500, shippingCents: 1890 } }));
+    expect(order.items.map(({ priceCents }) => priceCents)).toEqual([6600, 4900]);
+  });
+
+  test("the catalog says how many can be bought, up to 10, without the ones held", async () => {
+    const available = async () => {
+      const { products } = (await (await shop.api.request("/api/catalog")).json()) as Catalog;
+      return products.flatMap(({ sizes }) => sizes).find(({ id }) => id === shop.sizeId)?.available;
+    };
+    expect(await available()).toBe(2);
+    await shop.order();
+    expect(await available()).toBe(1);
+    await shop.database.query("UPDATE product_sizes SET stock = 50");
+    expect(await available()).toBe(10);
+    await shop.database.query("UPDATE store_settings SET cnpj = ''");
+    expect(await available()).toBe(0);
+  });
+
+  test.each([
+    ["no list", () => undefined],
+    ["an empty list", () => []],
+    ["something else", () => [null]],
+    ["a size twice", (id: string) => [{ sizeId: id, quantity: 1 }, { sizeId: id, quantity: 1 }]],
+    ["no unit", (id: string) => [{ sizeId: id, quantity: 0 }]],
+    ["11 units", (id: string) => [{ sizeId: id, quantity: 11 }]],
+    ["half a unit", (id: string) => [{ sizeId: id, quantity: 1.5 }]],
+    ["a quantity as text", (id: string) => [{ sizeId: id, quantity: "1" }]],
+    ["21 sizes", () => Array.from({ length: 21 }, () => ({ sizeId: randomUUID(), quantity: 1 }))],
+  ])("%s is not a bag", async (_, items) => {
+    const wrong = { items: items(shop.sizeId) };
+    expect(await refusal(await shop.post("/orders", shop.form(wrong)))).toEqual([400, "invalid", { items: "invalid" }]);
+    expect(await refusal(await shop.post("/shipping/quotes", { ...wrong, cep: "01310100" }))).toEqual([
+      400,
+      "invalid",
+      { items: "invalid" },
+    ]);
+  });
+});
+
+describe("pickup", () => {
+  const pickup = () => ({
+    delivery: "pickup",
+    shippingId: "",
+    cep: "",
+    street: "",
+    number: "",
+    district: "",
+    city: "",
+    state: "",
+    expected: { itemsCents: 6500, shippingCents: 0 },
+  });
+  const pickupDays = async () =>
+    ((await (await shop.api.request("/api/catalog")).json()) as Catalog).store.pickupDays;
+
+  test("is free, asks for no address and no carrier, and is ready with the preparation", async () => {
+    expect(await pickupDays()).toBe(3);
+    const access = await shop.order(pickup());
+    expect(shop.carriers.asked).toEqual([]);
+    const order = await shop.show(access);
+    expect(order).toMatchObject({
+      pickup: true,
+      totalCents: 6500,
+      shippingCents: 0,
+      shipping: { name: "Retirada em Florianópolis", days: 3 },
+      address: [],
+    });
+    shop.gateway.last.payment.state = "paid";
+    await shop.show(access);
+    const { rows } = await shop.database.query<{ key: string; text: string }>("SELECT key, text FROM outbox_emails");
+    expect(rows).toHaveLength(3);
+    for (const { key, text } of rows) {
+      expect(text).toContain("Retirada em Florianópolis: grátis");
+      expect(text).not.toContain("CEP");
+      if (!key.startsWith("order-received")) expect(text).toMatch(/lugar e o horário .*pelo WhatsApp/);
+    }
+  });
+
+  test("still asks who comes, and refuses another delivery", async () => {
+    expect(await refusal(await shop.post("/orders", shop.form({ ...pickup(), name: "" })))).toEqual([
+      400,
+      "invalid",
+      { name: "required" },
+    ]);
+    expect(await refusal(await shop.post("/orders", shop.form({ delivery: "drone" })))).toEqual([
+      400,
+      "invalid",
+      { delivery: "invalid" },
+    ]);
+  });
+
+  test("is not offered or sold once the team turns it off", async () => {
+    await shop.database.query("UPDATE store_settings SET pickup = false");
+    expect(await pickupDays()).toBeNull();
+    expect(await refusal(await shop.post("/orders", shop.form(pickup())))).toEqual([409, "no_pickup"]);
+    expect(await shop.count("orders")).toBe(0);
   });
 });
 
@@ -343,31 +484,54 @@ describe("when the hour is over", () => {
     expect(orders).toEqual([{ status: "paid" }, { status: "awaiting_payment" }]);
   });
 
-  test.each([
-    ["the gateway does not know it", () => (shop.gateway.error = new ServiceError("Mercado Pago", 404))],
-    ["another gateway made it", () => (shop.gateway.name = "simulation")],
-  ])("a payment is over when %s", async (_, change) => {
+  test("a payment is over when the gateway does not know it", async () => {
     await shop.order();
     await past();
-    change();
+    shop.gateway.error = new ServiceError("Mercado Pago", 404);
     await tendOrders(shop.store);
     expect(await status()).toBe("expired");
   });
 
-  test("a payment that arrives later still pays, and says when no unit was left", async () => {
-    shop = await createTestStore({ stock: 1, test: false });
-    await shop.order();
-    const { id, payment } = shop.gateway.last;
+  test("a payment whose credential is gone neither ends nor is replaced, for a day at most", async () => {
+    const access = await shop.order();
+    shop.gateway.last.payment.state = "paid";
+    shop.gateway.name = "simulation";
     await past();
     await tendOrders(shop.store);
+    expect(await status()).toBe("awaiting_payment");
+    expect((await shop.pay(access)).status).toBe(503);
+    shop.gateway.name = "mercado-pago";
+    await tendOrders(shop.store);
+    expect(await status()).toBe("paid");
+
+    shop = await createTestStore();
     await shop.order();
-    payment.state = "paid";
-    await notice(id);
-    const { rows } = await shop.database.query("SELECT status, stock_short FROM orders ORDER BY number");
-    expect(rows).toEqual([
-      { status: "paid", stock_short: true },
-      { status: "awaiting_payment", stock_short: false },
-    ]);
+    shop.gateway.name = "simulation";
+    await past("25 hours");
+    await tendOrders(shop.store);
+    expect(await status()).toBe("expired");
+  });
+
+  test("the simulation answers for its own payments after the credential arrives", async () => {
+    const { gateway } = shop.store;
+    shop.store.gateway = async () => shop.store.simulation;
+    await shop.order();
+    shop.store.gateway = gateway;
+    await past();
+    await shop.database.query("UPDATE payments SET gateway_id = replace(gateway_id, split_part(gateway_id, '.', 1), '1')");
+    await tendOrders(shop.store);
+    expect(await status()).toBe("paid");
+  });
+
+  test("a payment that arrives later still pays while there are units", async () => {
+    shop = await createTestStore({ stock: 1, test: false });
+    await shop.order();
+    await past();
+    await tendOrders(shop.store);
+    shop.gateway.last.payment.state = "paid";
+    await notice(shop.gateway.last.id);
+    expect(await status()).toBe("paid");
+    expect(await stock()).toBe(0);
   });
 });
 
@@ -390,12 +554,19 @@ test("an order opens only with its key, and nothing personal is logged", async (
 
 test("one address cannot ask without end", async () => {
   const quote = (address: string) =>
-    shop.post("/shipping/quotes", { sizeId: shop.sizeId, cep: "01310100" }, { "x-forwarded-for": address });
+    shop.post("/shipping/quotes", { items: [{ sizeId: shop.sizeId, quantity: 1 }], cep: "01310100" }, { "x-forwarded-for": address });
   for (let i = 0; i < 30; i++) expect((await quote("1.1.1.1")).status).toBe(200);
   expect(await refusal(await quote("1.1.1.1"))).toEqual([429, "too_many"]);
   // What the visitor writes before the proxy's part does not give a new count.
   expect((await quote("9.9.9.9, 1.1.1.1")).status).toBe(429);
   expect((await quote("2.2.2.2")).status).toBe(200);
+});
+
+test("a form with a mistake does not use up the orders of an address", async () => {
+  shop = await createTestStore({ stock: 50 });
+  for (let i = 0; i < 12; i++) expect((await shop.post("/orders", shop.form({ cpf: "1" }))).status).toBe(400);
+  for (let i = 0; i < 10; i++) expect((await shop.post("/orders", shop.form())).status).toBe(201);
+  expect(await refusal(await shop.post("/orders", shop.form()))).toEqual([429, "too_many"]);
 });
 
 describe("emails", () => {

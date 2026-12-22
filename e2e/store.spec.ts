@@ -3,11 +3,24 @@ import { expect, test } from "./test";
 
 test.use({ baseURL: "http://localhost:4179", cookies: null, locale: "pt-BR" });
 
+// Each test is a visitor of its own, because the store limits the orders of one address.
+test.beforeEach(({ context }, { line }) => context.setExtraHTTPHeaders({ "x-forwarded-for": `visitor-${line}` }));
+
 const field = (page: Page, name: string) => page.getByRole("textbox", { name });
 
-async function openCheckout(page: Page, slug = "calma") {
+const carriers = (page: Page) => page.getByRole("group", { name: "Entrega", exact: true }).getByRole("radio");
+const sideBag = (page: Page) => page.getByRole("dialog", { name: "Sua sacola" });
+
+async function addCandle(page: Page, slug: string, size?: string) {
   await page.goto(`/velas/${slug}`);
-  await page.getByRole("link", { name: "Comprar" }).first().click();
+  if (size) await page.getByRole("button", { name: size, exact: true }).click();
+  await page.getByRole("button", { name: "Adicionar" }).first().click();
+  await expect(sideBag(page)).toBeVisible();
+}
+
+async function openCheckout(page: Page, slug = "calma") {
+  await addCandle(page, slug);
+  await sideBag(page).getByRole("link", { name: "Finalizar compra" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sua compra");
 }
 
@@ -24,8 +37,8 @@ async function fillCustomer(page: Page) {
 const fitsScreen = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
-test("buys one candle, from its page to the confirmed payment", async ({ page }) => {
-  test.setTimeout(60_000);
+test("buys two candles, from their pages to the confirmed payment", async ({ page }) => {
+  test.setTimeout(90_000);
   const measured: string[] = [];
   page.on("request", (request) => {
     if (request.url().includes("googletagmanager") && /checkout|pedidos/.test(page.url())) measured.push(request.url());
@@ -33,14 +46,16 @@ test("buys one candle, from its page to the confirmed payment", async ({ page })
   // Someone who accepted cookies is not measured here either.
   await page.addInitScript(() => localStorage.setItem("romantize-cookies", "yes"));
   await page.setViewportSize({ width: 390, height: 812 });
-  await openCheckout(page);
+  await addCandle(page, "calma", "100 g");
+  await openCheckout(page, "doce-entardecer");
   await expect(page.getByText("Loja em teste.")).toBeVisible();
+  await expect(page.getByText("2 velas", { exact: true })).toBeVisible();
   await fillCustomer(page);
   await expect(field(page, "CPF")).toHaveValue("529.982.247-25");
   await expect(field(page, "CEP")).toHaveValue("01310-100");
   expect(await fitsScreen(page)).toBe(true);
 
-  const options = page.getByRole("radio");
+  const options = carriers(page);
   await expect(options).toHaveCount(2);
   await page.getByRole("button", { name: "Pagar com Pix" }).click();
   await expect(page.getByRole("alert")).toHaveText("Escolha uma forma de entrega para continuar.");
@@ -50,9 +65,13 @@ test("buys one candle, from its page to the confirmed payment", async ({ page })
   await page.getByRole("button", { name: "Pagar com Pix" }).click();
 
   await expect(page).toHaveURL(/\/pedidos\/\d+#[\w-]{20,}$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Falta só o Pix");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Falta só o pagamento");
   await expect(page.getByRole("img", { name: "QR code do Pix" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Seu pedido" })).toContainText(total);
+  await expect(page.getByRole("region", { name: "Seu pedido" })).toContainText("1 × Calma, 100 g");
+  await expect(page.getByRole("region", { name: "Seu pedido" })).toContainText("1 × Doce Entardecer, 170 g");
+  // What was bought left the bag.
+  await expect(page.getByRole("link", { name: "Sacola, 0 velas" })).toBeVisible();
   expect(await fitsScreen(page)).toBe(true);
   // Without its key the order stays closed.
   const url = page.url();
@@ -60,16 +79,93 @@ test("buys one candle, from its page to the confirmed payment", async ({ page })
   expect(answer.status()).toBe(404);
 
   // Nobody touches the page: the simulated payment comes, and it changes by itself.
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pagamento confirmado", { timeout: 40_000 });
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pagamento confirmado", { timeout: 60_000 });
   await expect(page.getByText("Obrigado, Ana!")).toBeVisible();
   expect(measured).toEqual([]);
+});
+
+async function orderByCard(page: Page) {
+  await openCheckout(page, "tesouros");
+  await fillCustomer(page);
+  await carriers(page).first().check();
+  await page.getByRole("radio", { name: /^Cartão/ }).check();
+  await page.getByRole("button", { name: "Pagar com cartão" }).click();
+  await expect(page.getByRole("button", { name: "Cartão" })).toHaveAttribute("aria-pressed", "true");
+}
+
+test("a card pays in installments, after another one was refused", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 812 });
+  await orderByCard(page);
+  await expect(page.getByRole("img", { name: "QR code do Pix" })).toHaveCount(0);
+  await page.getByRole("radio", { name: /^Recusado/ }).check();
+  await page.getByRole("button", { name: "Pagar", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("não tem limite");
+  expect(await fitsScreen(page)).toBe(true);
+  await page.getByLabel("Parcelas").selectOption("3");
+  await page.getByRole("radio", { name: "Aprovado", exact: true }).check();
+  await page.getByRole("button", { name: "Pagar", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pagamento confirmado");
+  await expect(page.getByText("Você pagou com cartão em 3 vezes.")).toBeVisible();
+});
+
+test("a card in review leaves nothing else to pay", async ({ page }) => {
+  await orderByCard(page);
+  await page.getByRole("radio", { name: /^Em análise/ }).check();
+  await page.getByRole("button", { name: "Pagar", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Confirmando o pagamento");
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Confirmando o pagamento");
+  await expect(page.getByRole("button", { name: "Pix" })).toHaveCount(0);
+});
+
+test("the way to pay can change on the order, from card to Pix and back", async ({ page }) => {
+  await orderByCard(page);
+  await page.getByRole("button", { name: "Pix" }).click();
+  await expect(page.getByRole("img", { name: "QR code do Pix" })).toBeVisible();
+  await page.getByRole("button", { name: "Cartão" }).click();
+  await page.getByRole("button", { name: "Pagar", exact: true }).click();
+  await expect(page.getByText("Você pagou com cartão.")).toBeVisible();
+});
+
+test("an order that was not paid is canceled after one question", async ({ page }) => {
+  await openCheckout(page);
+  await fillCustomer(page);
+  await carriers(page).first().check();
+  await page.getByRole("button", { name: "Pagar com Pix" }).click();
+  await page.getByRole("button", { name: "Cancelar pedido" }).click();
+  const question = page.getByRole("group", { name: /^Cancelar o pedido \d+\?/ });
+  await expect(question).toBeFocused();
+  await expect(question).toContainText("Nada foi cobrado");
+  await question.getByRole("button", { name: "Não, manter" }).click();
+  await expect(page.getByRole("button", { name: "Cancelar pedido" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await question.getByRole("button", { name: "Sim, cancelar" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pedido cancelado");
+  await expect(page.getByText("Nada foi cobrado.")).toBeVisible();
+  await expect(page.getByRole("img", { name: "QR code do Pix" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Cancelar pedido" })).toHaveCount(0);
+});
+
+test("a paid order is canceled, and the page says what came back", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 812 });
+  await orderByCard(page);
+  await page.getByRole("button", { name: "Pagar", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pagamento confirmado");
+  await page.getByRole("button", { name: "Cancelar e receber o dinheiro de volta" }).click();
+  await expect(page.getByText("Devolvemos todo o valor")).toBeVisible();
+  expect(await fitsScreen(page)).toBe(true);
+  await page.getByRole("button", { name: "Sim, cancelar" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pedido cancelado");
+  await expect(page.getByText(/Dinheiro devolvido: R\$/)).toBeVisible({ timeout: 30_000 });
+  await page.reload();
+  await expect(page.getByText(/Dinheiro devolvido: R\$/)).toBeVisible();
 });
 
 test("the Pix code can be copied", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await openCheckout(page);
   await fillCustomer(page);
-  await page.getByRole("radio").first().check();
+  await carriers(page).first().check();
   await page.getByRole("button", { name: "Pagar com Pix" }).click();
   await page.getByRole("button", { name: "Copiar o código" }).click();
   await expect(page.getByText("Código copiado.")).toBeVisible();
@@ -83,21 +179,92 @@ test("a field that is wrong is named and gets the focus", async ({ page }) => {
   await expect(field(page, "CEP")).toBeFocused();
   await fillCustomer(page);
   await field(page, "CPF").fill("11111111111");
-  await page.getByRole("radio").first().check();
+  await carriers(page).first().check();
   await page.getByRole("button", { name: "Pagar com Pix" }).click();
   await expect(field(page, "CPF")).toBeFocused();
   await expect(field(page, "CPF")).toHaveAccessibleDescription(/Este CPF não existe/);
   await expect(field(page, "Nome completo")).toHaveValue("Ana Souza");
 });
 
-test("the fields wait for the page, so that nothing typed early is lost", async ({ browser }) => {
+test("nothing can be pressed or typed before the page is ready, so nothing is lost", async ({ browser }) => {
   const context = await browser.newContext({ javaScriptEnabled: false });
   const page = await context.newPage();
   await page.goto("http://localhost:4179/velas/calma");
-  const href = await page.getByRole("link", { name: "Comprar" }).first().getAttribute("href");
-  await page.goto(`http://localhost:4179${href}`);
+  await expect(page.getByRole("button", { name: "Adicionar" }).first()).toBeDisabled();
+  await page.goto("http://localhost:4179/checkout");
   await expect(field(page, "Nome completo")).toBeDisabled();
   await context.close();
+});
+
+test("the bag changes quantities, quotes by CEP, and stays in the browser", async ({ page, context }) => {
+  await addCandle(page, "calma", "170 g");
+  const button = page.locator(".candle-buy").getByText("Adicionado");
+  await expect(button).toBeVisible();
+  await expect(page.locator(".candle-buy").getByText("Adicionar")).toBeVisible();
+  const bag = sideBag(page);
+  await expect(bag.getByText("Calma 170 g")).toBeVisible();
+  await expect(bag.locator(".bag-total")).toHaveText(/R\$\s65$/);
+  await bag.getByRole("link", { name: "Abrir a sacola" }).click();
+
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sua sacola");
+  const quantity = page.getByRole("group", { name: "Quantidade de Calma, 170 g" });
+  await expect(quantity.getByRole("button", { name: "Menos uma" })).toHaveAttribute("aria-disabled", "true");
+  await quantity.getByRole("button", { name: "Mais uma" }).click();
+  await expect(quantity).toContainText("2");
+  await expect(page.locator(".bag-total")).toHaveText(/R\$\s130$/);
+  await expect(page.getByRole("link", { name: "Sacola, 2 velas" })).toBeVisible();
+  await field(page, "CEP, para saber o frete").fill("01310100");
+  await expect(page.getByText("Correios SEDEX, até")).toBeVisible();
+
+  // Another tab sees the change, and the first one sees what the other does.
+  const other = await context.newPage();
+  await other.goto("/sacola");
+  await other.getByRole("button", { name: "Remover Calma, 170 g" }).click();
+  await expect(other.getByText("Sua sacola está vazia.")).toBeVisible();
+  await expect(page.getByText("Sua sacola está vazia.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Ver as velas" })).toHaveAttribute("href", "/velas");
+  await page.goto("/checkout");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sua sacola está vazia");
+});
+
+test("units that ended bring the quantity down before anything is ordered", async ({ page }) => {
+  await addCandle(page, "belem");
+  await sideBag(page).getByRole("button", { name: "Mais uma" }).click();
+  await sideBag(page).getByRole("link", { name: "Finalizar compra" }).click();
+  await fillCustomer(page);
+  await carriers(page).first().check();
+  await page.request.post("/testing/stock/belem/1");
+  await page.getByRole("button", { name: "Pagar com Pix" }).click();
+  await expect(page.getByRole("alert")).toContainText("Não há mais tantas unidades.");
+  await expect(page.getByText("Só resta 1 agora")).toBeVisible();
+  await expect(page.getByText("1 vela", { exact: true })).toBeVisible();
+  await expect(field(page, "Nome completo")).toHaveValue("Ana Souza");
+  await carriers(page).first().check();
+  await page.getByRole("button", { name: "Pagar com Pix" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Falta só o pagamento");
+});
+
+test("a pickup asks for no address, and says why when it is refused", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 812 });
+  await openCheckout(page, "grande-alegria");
+  await field(page, "Nome completo").fill("Ana Souza");
+  await field(page, "Email").fill("ana@example.com");
+  await field(page, "WhatsApp").fill("48936182576");
+  await field(page, "CPF").fill("52998224725");
+  await page.getByRole("radio", { name: /Retirar em Florianópolis/ }).check();
+  await expect(field(page, "CEP")).toHaveCount(0);
+  await expect(page.locator("dd.total")).toHaveText(/R\$\s70$/);
+  expect(await fitsScreen(page)).toBe(true);
+
+  await page.route("**/api/orders", (route) => route.fulfill({ status: 409, json: { error: { code: "no_pickup" } } }), {
+    times: 1,
+  });
+  await page.getByRole("button", { name: "Pagar com Pix" }).click();
+  await expect(page.getByRole("alert")).toContainText("A retirada deixou de ser oferecida");
+  await page.getByRole("button", { name: "Pagar com Pix" }).click();
+  await expect(page.getByRole("region", { name: "Seu pedido" })).toContainText("Retirada em Florianópolis");
+  await expect(page.getByRole("region", { name: "Seu pedido" })).toContainText("combina pelo WhatsApp");
+  await expect(page.locator("address")).toHaveCount(0);
 });
 
 test("a CEP nobody knows leaves the address to be typed", async ({ page }) => {
@@ -128,7 +295,7 @@ test("without an answer about shipping there is another try, and WhatsApp", asyn
   await expect(page.getByRole("link", { name: "Pedir ajuda no WhatsApp" })).toBeVisible();
   down = false;
   await page.getByRole("button", { name: "Tentar de novo" }).click();
-  await expect(page.getByRole("radio")).toHaveCount(2);
+  await expect(carriers(page)).toHaveCount(2);
 });
 
 test("an answer lost on the way does not make a second order", async ({ page }) => {
@@ -140,7 +307,7 @@ test("an answer lost on the way does not make a second order", async ({ page }) 
   });
   await openCheckout(page);
   await fillCustomer(page);
-  await page.getByRole("radio").first().check();
+  await carriers(page).first().check();
   const requests: string[] = [];
   const answers: number[] = [];
   page.on("request", (request) => {
@@ -154,25 +321,22 @@ test("an answer lost on the way does not make a second order", async ({ page }) 
   await field(page, "CPF").press("Enter");
   await expect(page.getByRole("alert")).toContainText("não é feito duas vezes");
   await page.getByRole("button", { name: "Pagar com Pix" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Falta só o Pix");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Falta só o pagamento");
   expect(requests).toHaveLength(2);
   expect(requests[0]).toBe(requests[1]);
 });
 
-test("a sold out candle cannot be bought, and WhatsApp stays", async ({ page }) => {
-  await page.goto("/velas/clara-manha");
-  const checkout = await page.getByRole("link", { name: "Comprar" }).first().getAttribute("href");
-  await page.request.post("/testing/sell-out/clara-manha");
-  // The page may show for a few seconds what it read before. The checkout and the API never sell it.
-  await expect(async () => {
-    await page.reload();
-    await expect(page.getByText("Esgotada neste tamanho")).toBeVisible({ timeout: 500 });
-  }).toPass({ timeout: 25_000 });
-  await expect(page.getByRole("link", { name: "Comprar" })).toHaveCount(0);
+test("a sold out candle leaves the order, and WhatsApp stays", async ({ page }) => {
+  await addCandle(page, "clara-manha");
+  await page.request.post("/testing/stock/clara-manha/0");
+  await page.reload();
+  await expect(page.getByText("Esgotada neste tamanho").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Adicionar" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Falar no WhatsApp" })).toBeVisible();
-  const response = await page.goto(checkout ?? "");
-  expect(response?.status()).toBe(404);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Esta vela esgotou");
+  await page.goto("/sacola");
+  await expect(page.getByRole("listitem").getByText("Esgotada neste tamanho")).toBeVisible();
+  await expect(page.getByText("Nada na sacola pode ser comprado agora.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Finalizar compra" })).toHaveCount(0);
 });
 
 test("an order link without its last part explains itself", async ({ page }) => {
@@ -185,18 +349,88 @@ test("the purchase can be made with the keyboard, on a wide screen", async ({ pa
   await openCheckout(page);
   await expect(field(page, "Nome completo")).toBeEnabled();
   await field(page, "Nome completo").focus();
-  for (const text of ["Ana Souza", "ana@example.com", "48936182576", "52998224725", "01310100"]) {
+  // The empty one passes by "Como receber".
+  for (const text of ["Ana Souza", "ana@example.com", "48936182576", "52998224725", "", "01310100"]) {
     await page.keyboard.type(text);
     await page.keyboard.press("Tab");
   }
   await expect(field(page, "Rua")).toHaveValue("Avenida Paulista");
   await page.keyboard.press("Tab");
   await page.keyboard.type("1000");
-  await expect(page.getByRole("radio")).toHaveCount(2);
+  await expect(carriers(page)).toHaveCount(2);
   for (let left = 5; left; left--) await page.keyboard.press("Tab");
-  await expect(page.getByRole("radio").first()).toBeFocused();
+  await expect(carriers(page).first()).toBeFocused();
   await page.keyboard.press("Space");
   expect(await fitsScreen(page)).toBe(true);
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Falta só o Pix");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Falta só o pagamento");
 });
+
+test("the bag waits for the visitor's answer to load the Google tag, and the purchase never has it", async ({ page }) => {
+  const canMeasure = () => page.evaluate(() => "loadGoogleTag" in window);
+  const tags = page.locator('script[src*="googletagmanager"]');
+  await addCandle(page, "calma");
+  await page.goto("/sacola");
+  expect(await canMeasure()).toBe(true);
+  await expect(tags).toHaveCount(0);
+  await page.goto("/checkout");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sua compra");
+  expect(await canMeasure()).toBe(false);
+  await page.goto("/pedidos/1");
+  expect(await canMeasure()).toBe(false);
+});
+
+test("the help pages tell how the store works", async ({ page }) => {
+  await page.goto("/ajuda");
+  await expect(page.getByText("Posso cancelar?")).toBeVisible();
+  await expect(page.getByText("Posso retirar em Florianópolis?")).toBeVisible();
+  await page.goto("/envio-e-trocas");
+  await expect(page.getByText("Você pode cancelar na página do pedido")).toBeVisible();
+  await page.goto("/termos");
+  await expect(page.getByText("por Pix ou com cartão")).toBeVisible();
+  await page.goto("/privacidade");
+  await expect(page.getByText("Os dados do cartão são digitados em um formulário do Mercado Pago")).toBeVisible();
+});
+
+for (const width of [390, 1280]) {
+  test(`the bag, the purchase and the order fit ${width} px, and Tab reaches all of their controls`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const check = async () => {
+      expect(await fitsScreen(page)).toBe(true);
+      const main = page.getByRole("main");
+      const wanted = await main.evaluate((element) => {
+        const controls = [...element.querySelectorAll<HTMLElement>("a[href], button, input, select")];
+        // One stop for each group of radios.
+        const stops = controls.filter(
+          (control) =>
+            control.checkVisibility() &&
+            !control.matches(":disabled") &&
+            !(control instanceof HTMLInputElement && control.type === "radio" && !control.checked),
+        );
+        for (const [index, stop] of stops.entries()) stop.dataset.stop = String(index);
+        element.setAttribute("tabindex", "-1");
+        element.focus();
+        return stops.length;
+      });
+      expect(wanted).toBeGreaterThan(0);
+      const reached = new Set<string>();
+      for (let presses = 0; presses < wanted + 5; presses++) {
+        await page.keyboard.press("Tab");
+        const stop = await page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.stop);
+        if (stop) reached.add(stop);
+      }
+      expect(reached.size).toBe(wanted);
+    };
+    await addCandle(page, "calma");
+    await page.goto("/sacola");
+    await expect(page.getByRole("link", { name: "Finalizar compra" })).toBeVisible();
+    await check();
+    await page.getByRole("link", { name: "Finalizar compra" }).click();
+    await fillCustomer(page);
+    await carriers(page).first().check();
+    await check();
+    await page.getByRole("button", { name: "Pagar com Pix" }).click();
+    await expect(page.getByRole("button", { name: "Cancelar pedido" })).toBeVisible();
+    await check();
+  });
+}

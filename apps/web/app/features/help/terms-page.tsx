@@ -11,11 +11,19 @@ export function TermsPage({ site }: { site: SiteCatalog }) {
         <>
           <p>
             Você pode comprar pelo site ou pelo WhatsApp. No site, o preço, o frete e o prazo aparecem antes de você
-            pagar, e o pagamento é por Pix.
+            pagar. O pagamento é pelo Mercado Pago, por Pix
+            {site.store.cards &&
+              " ou com cartão, de uma vez ou parcelado. Os juros do parcelamento, quando houver, são de quem compra e aparecem no total antes de você pagar"}
+            .
           </p>
           <p>
-            A vela fica reservada enquanto o código do Pix vale. Se o tempo acabar sem o pagamento, o pedido é encerrado e
-            nada é cobrado.
+            Pôr uma vela na sacola não a reserva. Ela fica reservada quando você faz o pedido, por uma hora. Se o tempo
+            acabar sem o pagamento, o pedido é encerrado e nada é cobrado. Se um pagamento chegar depois disso e a vela
+            já tiver acabado, cancelamos o pedido e devolvemos todo o valor.
+          </p>
+          <p>
+            Você pode cancelar na página do pedido enquanto não pagou e por 7 dias depois do pagamento. Devolvemos todo o
+            valor pelo mesmo meio do pagamento.
           </p>
         </>
       ) : (

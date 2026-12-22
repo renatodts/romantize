@@ -31,4 +31,10 @@
 | AD-025 | `STORE_MODE=test` is the only mode. Each outside service without a credential is simulated, and a Mercado Pago token that is not of a test account is not used | the brief of the stage: "Tudo é em ambiente de teste, sem cobrança real" | active | 2026-12-22 |
 | AD-026 | An order is at `/pedidos/<number>#<key>`. The key goes to the API in `X-Order-Key`, and the purchase pages load no Google tag | the order shows a name and an address, and there are no accounts yet | active | 2026-12-22 |
 | AD-027 | The CPF is asked for in the purchase | the invoice and the shipping label need it | active | 2026-12-22 |
-| AD-028 | "Comprar" is the main button where a size is for sale, with WhatsApp below it. This ends that part of AD-016; the bag waits for stage 5 | plan `first-test-purchase` | active | 2026-12-22 |
+| AD-028 | "Comprar" is the main button where a size is for sale, with WhatsApp below it. This ends that part of AD-016; the bag waits for stage 5 | plan `first-test-purchase` | replaced by AD-029 | 2026-12-22 |
+| AD-029 | "Adicionar" is the main button where a size is for sale, and opens the bag beside the page. The bag lives in `localStorage["romantize-bag"]`, holds no unit and knows no price | plan `complete-test-purchase`, S1; the approved discovery document | active | 2026-12-22 |
+| AD-030 | A card is charged once. A charge without an answer is looked up by its reference, never repeated, and holds the order meanwhile | paying twice is worse than waiting; plan `complete-test-purchase`, S3 | active | 2026-12-22 |
+| AD-031 | The customer pays the interest of installments, 12 at most | Claude's choice under the standing mandate; the owner can change it in his Mercado Pago account | active | 2026-12-22 |
+| AD-032 | A customer cancels alone until 7 days after paying, and all the money goes back. After stage 7 this must also depend on the parcel | Claude's choice under the standing mandate; plan `complete-test-purchase`, S4 | active | 2026-12-22 |
+| AD-033 | Money that no order is waiting for goes back by itself, through the table `refunds` | plan `complete-test-purchase`, criteria 24 to 26 | active | 2026-12-22 |
+| AD-034 | The place and time of a pickup are agreed on WhatsApp; the site never shows an address for it | the company's address may be the owner's home | active | 2026-12-22 |

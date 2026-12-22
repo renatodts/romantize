@@ -20,8 +20,9 @@ Write code, identifiers, comments, and docs in English. Write visitor-facing cop
 | `/velas`, `/colecoes/<slug>` | `features/listing` | The candles, with views, filters and order, all kept in the address: `listing.ts` |
 | `/velas/<slug>` | `features/candle` | One candle: `candle.ts`, and the side panels' copy in `candle-details.tsx` |
 | `/busca?q=` | `features/search` | What a search finds: `search.ts` |
-| `/checkout?item=<size id>` | `features/store` | The purchase of one candle: `checkout.ts` has its rules. See [Development](development.md#the-store) |
-| `/pedidos/<number>#<key>` | `features/store` | One order, its Pix and its payment |
+| `/sacola` | `features/store` | The bag, which also opens beside any page: `bag.ts` has its rules. The browser keeps sizes and quantities; names, prices and stock come from today's catalog |
+| `/checkout` | `features/store` | The purchase of what is in the bag: `checkout.ts` has its rules. See [Development](development.md#the-store) |
+| `/pedidos/<number>#<key>` | `features/store` | One order: its payment by Pix or card, its cancellation and its refund |
 | `/nossa-historia` | `features/brand` | The brand |
 | `/como-acender`, `/ajuda`, `/envio-e-trocas`, `/privacidade`, `/termos` | `features/help` | Help and policies |
 | `/natal-2026/belem/` | `features/natal` | `candles/belem.tsx`, colors in `candles/belem.css` |

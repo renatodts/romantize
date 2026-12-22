@@ -9,22 +9,31 @@ interface Question {
   answer: ReactNode;
 }
 
-const subjectsFor = (selling: boolean): { title: string; questions: Question[] }[] => [
+const subjectsFor = (selling: boolean, pickup: boolean, cards: boolean): { title: string; questions: Question[] }[] => [
   {
     title: "Pedidos",
     questions: [
       {
         question: "Como faço um pedido?",
         answer: selling
-          ? "Escolha a vela e o tamanho e use o botão “Comprar”. Se preferir, peça pelo WhatsApp."
+          ? "Escolha a vela e o tamanho e use o botão “Adicionar”. A sacola guarda o que você escolheu, de uma ou de várias velas, e dela você finaliza a compra. Se preferir, peça pelo WhatsApp."
           : "Escolha a vela e o tamanho e use o botão “Pedir no WhatsApp”. A mensagem já vai escrita, e combinamos o resto na conversa.",
       },
       {
         question: "Como eu pago?",
         answer: selling
-          ? "No site, por Pix: o código aparece ao fechar o pedido, e a página avisa quando o pagamento chega. Pelo WhatsApp, combinamos com você na conversa."
+          ? `No site, por Pix${cards ? " ou com cartão, de uma vez ou parcelado. O total com os juros do parcelamento, quando houver, aparece antes de você pagar" : ""}. Pelo WhatsApp, combinamos com você na conversa.`
           : "Combinamos a forma de pagamento com você na conversa pelo WhatsApp.",
       },
+      ...(selling
+        ? [
+            {
+              question: "Posso cancelar?",
+              answer:
+                "Sim, na página do pedido, que chega no seu email. Antes de pagar, nada é cobrado. Depois de pagar, você tem 7 dias para cancelar por lá, e devolvemos todo o valor pelo mesmo meio do pagamento. Passado esse prazo, fale com a gente.",
+            },
+          ]
+        : []),
     ],
   },
   {
@@ -34,9 +43,18 @@ const subjectsFor = (selling: boolean): { title: string; questions: Question[] }
       {
         question: "Quanto custa o frete e quanto tempo demora?",
         answer: selling
-          ? "Depende do seu endereço. Na compra, digite o CEP para ver o valor e o prazo antes de pagar."
+          ? "Depende do seu endereço. Na sacola, digite o CEP para ver o valor e o prazo antes de comprar."
           : "Depende do seu endereço. Mande o seu CEP pelo WhatsApp, e informamos o valor e o prazo.",
       },
+      ...(pickup
+        ? [
+            {
+              question: "Posso retirar em Florianópolis?",
+              answer:
+                "Sim, sem frete. Escolha a retirada ao finalizar a compra. Depois do pagamento, combinamos o lugar e o horário pelo WhatsApp.",
+            },
+          ]
+        : []),
       {
         question: "Posso trocar ou devolver?",
         answer: (
@@ -92,7 +110,7 @@ export function HelpPage({ site }: { site: SiteCatalog }) {
             </a>
           ))}
         </nav>
-        {subjectsFor(site.store?.selling ?? false).map(({ title, questions }) => (
+        {subjectsFor(site.store?.selling ?? false, site.store?.pickupDays != null, site.store?.cards != null).map(({ title, questions }) => (
           <section key={title}>
             <h2>{title}</h2>
             {questions.map(({ question, answer }) => (

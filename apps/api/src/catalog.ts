@@ -1,6 +1,7 @@
 import type { Catalog, CatalogBanner, CatalogCollection, CatalogProduct, CatalogSize } from "@romantize/core";
-import { formatCep, formatCnpj } from "@romantize/core";
+import { bagLimits, formatCep, formatCnpj } from "@romantize/core";
 import type { Queries } from "./database.ts";
+import type { Store } from "./store/store.ts";
 import { heldUnits, isPacked, saleOf, storeIsReady } from "./store/sale.ts";
 
 interface SettingsRow {
@@ -15,6 +16,8 @@ interface SettingsRow {
   state: string;
   email: string;
   whatsapp: string;
+  pickup: boolean;
+  preparation_days: number | null;
 }
 
 /** The address a photo is served at. The site already has the files of the seeded ones. */
@@ -25,11 +28,11 @@ const image = (column: string) => `(SELECT json_build_object(
   'src', ${photoSrc()}, 'width', photos.width, 'height', photos.height) FROM photos WHERE photos.id = ${column})`;
 
 type ProductRow = Omit<CatalogProduct, "sizes"> & {
-  sizes: (Omit<CatalogSize, "sale"> & { packed: boolean; free: number })[];
+  sizes: (Omit<CatalogSize, "sale" | "available"> & { packed: boolean; free: number })[];
 };
 
 /** What is published. `store` is null while the site does not sell online. */
-export async function readCatalog(database: Queries, store: { test: boolean } | null = null): Promise<Catalog> {
+export async function readCatalog(database: Queries, store: Pick<Store, "test" | "cards"> | null = null): Promise<Catalog> {
   const selling = store !== null && (await storeIsReady(database));
   const products = await database.query<ProductRow>(
     `
@@ -85,13 +88,15 @@ export async function readCatalog(database: Queries, store: { test: boolean } | 
       email: row.email,
       whatsapp: row.whatsapp,
       selling,
+      pickupDays: selling && row.pickup ? row.preparation_days : null,
+      cards: selling ? store.cards : null,
     },
     products: products.rows.map((product) => ({
       ...product,
-      sizes: product.sizes.map(({ packed, free, ...size }) => ({
-        ...size,
-        sale: selling ? saleOf({ packed, free }) : "off",
-      })),
+      sizes: product.sizes.map(({ packed, free, ...size }) => {
+        const sale = selling ? saleOf({ packed, free }) : "off";
+        return { ...size, sale, available: sale === "open" ? Math.min(free, bagLimits.units) : 0 };
+      }),
     })),
     collections: collections.rows,
     banners: Object.fromEntries(banners.rows.map(({ place, ...banner }) => [place, banner])),
