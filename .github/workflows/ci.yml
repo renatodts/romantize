@@ -47,7 +47,7 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - run: npm run e2e -- --workers=2
+      - run: npm run e2e -- --workers=1
 
   containers:
     needs: check

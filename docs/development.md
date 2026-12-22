@@ -48,7 +48,11 @@ The browser tests and the containers do not run on a pull request, because they 
 | `containers` | yes, with Compose | Postgres and Caddy, on port 8080 | no | any. Here it tests ARM images |
 | `publish` | yes | `ghcr.io` and Coolify, with secrets | no | x64: it builds the images that the server runs |
 
-The machine is isolated: it sees no file, login or SSH key of the Mac, and reaches neither the Mac nor the other OrbStack machines. The other machines on that Mac belong to another project: do not use, change, restart or delete them. Restarting OrbStack restarts them too.
+The machine is isolated: it sees no file, login or SSH key of the Mac. Its own firewall lets the jobs reach the internet only, not the Mac, the house's network or the other OrbStack machines. A job can administer the machine, which Docker needs, so the firewall stops mistakes and not an attacker.
+
+While the tests run, their servers (ports 4173 to 4180, and 8080) also answer at the Mac's address in the house's network, with made-up data only. That comes from OrbStack's "Expose ports to LAN", a setting that the other project shares.
+
+The other machines on that Mac belong to another project: do not use, change, restart or delete them. Restarting OrbStack restarts them too.
 
 Code from a pull request runs in this machine, so the repository must stay private.
 
@@ -69,7 +73,9 @@ When the Mac sleeps or is off, the runner is offline:
 - After sleep, the runner connects again by itself. After a restart it needs someone to sign in to the Mac, because FileVault is on and OrbStack opens at sign-in. After a power cut the Mac also has to be turned on by hand.
 - GitHub forgets a runner that stays offline for 14 days. Run `register.sh` again.
 
-The machine runs one job at a time, so `e2e` and `containers` run one after the other. It may use 3 GB of the 4 GB that OrbStack gives to all of its machines, so the workflow limits the workers of the tests. When the other project runs a heavy job at the same time, the memory can run out and a job of either project can fail: run it again when the other ends. Before each job and after it, a hook removes the containers and volumes that the last one left.
+While GitHub's paid machines are blocked by a payment, `publish` does not start, and what is merged to `main` does not reach the test address.
+
+The machine runs one job at a time, so `e2e` and `containers` run one after the other. It may use 3 GB of the 4 GB that OrbStack gives to all of its machines, so the workflow limits the workers of the tests. When the other project runs a heavy job at the same time, the memory can run out and a job of either project can fail: run it again when the other ends. The runner itself comes back by itself. Before each job and after it, a hook removes the containers and volumes that the last one left.
 
 ## API
 

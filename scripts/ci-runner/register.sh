@@ -18,6 +18,11 @@ gh api --method POST "repos/$REPOSITORY/actions/runners/registration-token" --jq
     cd ~/actions-runner
     read -r ACTIONS_RUNNER_INPUT_TOKEN
     export ACTIONS_RUNNER_INPUT_TOKEN
+    # A registration that GitHub forgot is still written here, and config.sh refuses to write over it.
+    if [ -f .runner ]; then
+      [ ! -f .service ] || sudo ./svc.sh uninstall
+      ./config.sh remove --local
+    fi
     ./config.sh --unattended --replace --url "https://github.com/$1" --name "$2" --labels "$2"
     unset ACTIONS_RUNNER_INPUT_TOKEN
     [ -f .service ] || sudo ./svc.sh install runner

@@ -11,12 +11,60 @@ HOME_DIR=/home/runner/actions-runner
 echo 'net.ipv6.conf.all.disable_ipv6=1' > /etc/sysctl.d/90-no-ipv6.conf
 sysctl --quiet --load /etc/sysctl.d/90-no-ipv6.conf
 
+# OrbStack's isolation still lets the machine reach the Mac by its address in the house, the house's
+# other devices, and OrbStack's other machines. This leaves only the internet, for the jobs and their containers.
+cat > /etc/block-local-network.nft <<'NFT'
+table inet block_local_network
+delete table inet block_local_network
+table inet block_local_network {
+  chain leaving {
+    oifname != "eth0" return
+    ct state established,related accept
+    ip daddr 0.250.250.200 meta l4proto { tcp, udp } th dport 53 accept
+    udp dport 67 accept
+    ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/4 } reject
+    meta nfproto ipv6 reject
+  }
+  chain output { type filter hook output priority -10; jump leaving; }
+  chain forward { type filter hook forward priority -10; jump leaving; }
+}
+NFT
+cat > /etc/systemd/system/block-local-network.service <<'UNIT'
+[Unit]
+Description=Keep the jobs away from the Mac, its network and the other machines
+Before=network-pre.target docker.service
+Wants=network-pre.target
+DefaultDependencies=no
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/block-local-network.nft
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+# When a test runs out of memory, only that test fails: the runner stays, or comes back.
+unit=/etc/systemd/system/actions.runner.renatodts-romantize.romantize-ci.service.d
+mkdir -p "$unit"
+cat > "$unit/survive.conf" <<'UNIT'
+[Service]
+OOMPolicy=continue
+Restart=always
+RestartSec=10
+UNIT
+
 export DEBIAN_FRONTEND=noninteractive
 # A job that installs packages waits for the system's own updates instead of failing.
 echo 'DPkg::Lock::Timeout "300";' > /etc/apt/apt.conf.d/90wait-for-lock
 apt-get update -q
-apt-get install -qy ca-certificates curl git jq unzip docker.io docker-buildx docker-compose-v2
-systemctl enable --now docker
+apt-get install -qy ca-certificates curl git jq unzip nftables docker.io docker-buildx docker-compose-v2
+systemctl daemon-reload
+systemctl enable block-local-network
+systemctl restart block-local-network
+# Docker's newer image store cannot build inside an isolated machine: "operation not permitted".
+echo '{ "features": { "containerd-snapshotter": false } }' > /etc/docker/daemon.json
+systemctl enable docker
+systemctl restart docker
 usermod -aG docker runner
 
 install -d -o runner -g runner "$HOME_DIR"
