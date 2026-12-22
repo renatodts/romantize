@@ -1,6 +1,8 @@
 import type { Cards } from "@romantize/core";
+import { readSettings } from "../admin/settings.ts";
 import type { Database } from "../database.ts";
 import { type FindAddress, viaCep } from "./addresses.ts";
+import { type Labels, melhorEnvioLabels, simulatedLabels } from "./carrier-labels.ts";
 import { melhorEnvio, type QuoteShipping, simulatedCarriers } from "./carriers.ts";
 import { type Gateway, isTestAccount, mercadoPagoTest, simulatedGateway } from "./gateways.ts";
 import { type Mailer, resend } from "./outbox.ts";
@@ -9,6 +11,10 @@ import { type Mailer, resend } from "./outbox.ts";
 export interface Services {
   findAddress: FindAddress;
   quoteShipping: QuoteShipping;
+  /** Who sells the labels now. */
+  labels: Labels;
+  /** Still answers for the labels of when there was no credential. */
+  simulatedLabels: Labels;
   /** The gateway to use now. It may still be finding out whether its credential is safe. */
   gateway: () => Promise<Gateway>;
   /** Made and still answers for the payments of when there was no credential. */
@@ -42,12 +48,16 @@ export function readStore(env: NodeJS.ProcessEnv, database: Database): Store | n
   const missing = Object.entries({ MERCADO_PAGO_TOKEN, MELHOR_ENVIO_TOKEN, RESEND_KEY }).filter(([, key]) => !key);
   console.log(`the store is on, in test. Simulated: ${missing.map(([name]) => name).join(", ") || "nothing"}`);
   const simulation = simulatedGateway(database);
+  const freeLabels = simulatedLabels(database);
+  const contact = async () => (await readSettings(database)).company.email;
   return {
     database,
     siteUrl: new URL(env.SITE_URL).origin,
     test: true,
     findAddress: viaCep(),
     quoteShipping: MELHOR_ENVIO_TOKEN ? melhorEnvio(MELHOR_ENVIO_TOKEN) : simulatedCarriers,
+    labels: MELHOR_ENVIO_TOKEN ? melhorEnvioLabels(MELHOR_ENVIO_TOKEN, contact) : freeLabels,
+    simulatedLabels: freeLabels,
     simulation,
     cards: cardsOf(MERCADO_PAGO_TOKEN, MERCADO_PAGO_PUBLIC_KEY),
     gateway: MERCADO_PAGO_TOKEN ? onlyTestAccount(MERCADO_PAGO_TOKEN, simulation) : async () => simulation,

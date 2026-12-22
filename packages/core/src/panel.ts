@@ -271,6 +271,22 @@ export interface TeamOrder {
   history: LogEntry[];
 }
 
+/** Answer of `GET /api/admin/orders/:number/label`. */
+export interface LabelOffer {
+  service: string;
+  priceCents: number;
+  /** What the customer paid for the shipping. */
+  paidCents: number;
+}
+
+/** Body of `POST /api/admin/orders/:number/label`. */
+export interface LabelForm {
+  /** The price that was on the page. */
+  priceCents: number;
+  /** Only when the invoice is marked as issued. */
+  invoiceKey: string;
+}
+
 /** Body of `POST /api/admin/orders/:number/sent`. */
 export interface SentForm {
   carrier: string;

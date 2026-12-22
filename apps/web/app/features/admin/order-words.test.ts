@@ -10,6 +10,9 @@ test("offers only what fits where the order is", () => {
   expect(steps({})).toEqual(["preparing", "label", "sent"]);
   expect(steps({ stage: "preparing" })).toEqual(["label", "sent"]);
   expect(steps({ stage: "preparing", pickup: true })).toEqual(["delivered"]);
+  expect(steps({ stage: "preparing" }, { status: "ready" })).toEqual(["print", "sent", "unlabel"]);
+  expect(steps({ stage: "preparing" }, { status: "buying" })).toEqual(["label", "sent", "unlabel"]);
+  expect(steps({ stage: "preparing" }, { status: "ready", canceling: true })).toEqual(["sent"]);
   expect(steps({ stage: "sent" }, { status: "posted" })).toEqual(["delivered", "correct", "returned"]);
   expect(steps({ stage: "undelivered" }, { status: "undelivered" })).toEqual(["delivered", "returned"]);
   expect(steps({ stage: "delivered", withdrawalAskedAt: "2026-12-22T10:00:00Z" }, { status: "delivered" })).toEqual([

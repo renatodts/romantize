@@ -42,12 +42,13 @@ export interface Parcel {
   service: string;
   tracking: string;
   carrier_id: string | null;
+  canceling: boolean;
 }
 
 /** The parcel of an order that did not come back and was not canceled. */
 export async function liveParcel(queries: Queries, orderId: string): Promise<Parcel | null> {
   const { rows } = await queries.query<Parcel>(
-    `SELECT id, provider, status, service, tracking, carrier_id FROM shipments
+    `SELECT id, provider, status, service, tracking, carrier_id, cancel_asked_at IS NOT NULL AS canceling FROM shipments
      WHERE order_id = $1 AND status NOT IN ('canceled', 'returned') FOR UPDATE`,
     [orderId],
   );
@@ -115,9 +116,11 @@ export const markSent = (store: Store, author: Author, number: string, body: Rec
     if (before?.status === "posted" && before.service === carrier && before.tracking === code) return null;
     let id = before?.id ?? "";
     if (before) {
-      // With another code it is another parcel, so what the label says no longer matters.
+      // With another code it is another parcel, so where the label is no longer matters, and one that was
+      // being canceled still is.
       await queries.query(
-        `UPDATE shipments SET status = 'posted', service = $2, tracking = $3, cancel_asked_at = NULL,
+        `UPDATE shipments SET status = 'posted', service = $2, tracking = $3,
+           cancel_asked_at = CASE WHEN status = 'buying' OR tracking <> $3 THEN cancel_asked_at END,
            by_hand = by_hand OR status = 'buying' OR tracking <> $3 WHERE id = $1`,
         [id, carrier, code],
       );

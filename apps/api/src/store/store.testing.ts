@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import { createApi } from "../app.ts";
 import type { Database } from "../database.ts";
 import { createTestDatabase } from "../pglite.testing.ts";
+import { type Label, type LabelQuote, type LabelRequest, type Labels, simulatedLabels } from "./carrier-labels.ts";
 import type { CarrierOption, Parcel } from "./carriers.ts";
 import { type CardRequest, type Gateway, type GatewayPayment, type PixRequest, simulatedGateway } from "./gateways.ts";
 import type { Message } from "./outbox.ts";
@@ -95,6 +96,82 @@ export class FakeGateway implements Gateway {
   }
 }
 
+/** Labels that move only when a test says so. Like the real ones, it refuses to be paid twice. */
+export class FakeLabels implements Labels {
+  name = "melhor-envio" as const;
+  offer: LabelQuote | null = { priceCents: 1700, volume: { height: 12, width: 20, length: 20, weight: 0.4 } };
+  /** What the cart charges, when it is not the price that was offered. */
+  cartCents: number | null = null;
+  readonly labels = new Map<string, Label>();
+  readonly requests: LabelRequest[] = [];
+  /** How many times each label was paid for. */
+  readonly paid: string[] = [];
+  readonly removed: string[] = [];
+  /** Steps that are done, and whose answer does not arrive. */
+  loses: ("add" | "pay" | "generate" | "cancel")[] = [];
+  /** Steps that are refused, and what is said. */
+  refuses: Partial<Record<"add" | "pay" | "cancel", string>> = {};
+  /** Nothing answers. */
+  silent = false;
+
+  private answer(step?: "add" | "pay" | "generate" | "cancel") {
+    if (this.silent || (step && this.loses.includes(step))) throw new ServiceError("Melhor Envio", 0);
+  }
+  private refuse(step: "add" | "pay" | "cancel") {
+    const message = this.refuses[step];
+    if (message) throw new ServiceError("Melhor Envio", 422, "", { message });
+  }
+  private set(id: string, state: Label["state"]) {
+    this.labels.set(id, { tracking: "", problem: "", ...this.labels.get(id), state });
+  }
+
+  async quote() {
+    this.answer();
+    return this.offer;
+  }
+  async add(request: LabelRequest) {
+    if (this.silent) this.answer();
+    this.refuse("add");
+    this.requests.push(request);
+    const id = `me-${this.requests.length}`;
+    this.set(id, "cart");
+    this.answer("add");
+    return { id, priceCents: this.cartCents ?? this.offer?.priceCents ?? 0 };
+  }
+  async remove(id: string) {
+    this.answer();
+    this.removed.push(id);
+    this.labels.delete(id);
+  }
+  async pay(id: string) {
+    if (this.silent) this.answer();
+    this.refuse("pay");
+    if (this.labels.get(id)?.state !== "cart") throw new ServiceError("Melhor Envio", 422, "", { error: "já foram pagas" });
+    this.paid.push(id);
+    this.set(id, "paid");
+    this.answer("pay");
+  }
+  async generate(id: string) {
+    if (this.silent) this.answer();
+    if (this.loses.includes("generate")) this.answer("generate");
+    this.set(id, "ready");
+  }
+  async read(ids: string[]) {
+    this.answer();
+    return new Map(ids.map((id) => [id, this.labels.get(id) ?? { state: "gone" as const, tracking: "", problem: "" }]));
+  }
+  async file(id: string) {
+    this.answer();
+    return `https://etiquetas.test/${id}.pdf`;
+  }
+  async cancel(id: string) {
+    if (this.silent) this.answer();
+    this.refuse("cancel");
+    this.set(id, "canceled");
+    this.answer("cancel");
+  }
+}
+
 export const pac: CarrierOption = { id: "1", name: "Correios PAC", priceCents: 1890, days: 5 };
 export const sedex: CarrierOption = { id: "2", name: "Correios SEDEX", priceCents: 3250, days: 2 };
 
@@ -138,6 +215,7 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
   await fillStore(database, stock);
   const gateway = new FakeGateway();
   const sent: Message[] = [];
+  const labels = new FakeLabels();
   const carriers = { options: [sedex, pac] as CarrierOption[], asked: [] as Parcel[] };
   const store: Store = {
     database,
@@ -149,6 +227,8 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
       carriers.asked.push(parcel);
       return carriers.options;
     },
+    labels,
+    simulatedLabels: simulatedLabels(database),
     gateway: async () => gateway,
     simulation: simulatedGateway(database),
     cards: { publicKey: "TEST-key" },
@@ -239,5 +319,5 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
   };
   const count = async (table: string) =>
     Number((await database.query<{ count: string }>(`SELECT count(*) FROM ${table}`)).rows[0]?.count);
-  return { api, store, database, pool, gateway, sent, carriers, size, sizeId, post, form, order, paidOrder, team, teamOrder, teamList, show, pay, cancel, expire, notice, count };
+  return { api, store, database, pool, gateway, labels, sent, carriers, size, sizeId, post, form, order, paidOrder, team, teamOrder, teamList, show, pay, cancel, expire, notice, count };
 }

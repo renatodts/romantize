@@ -131,3 +131,29 @@ test("a pickup is handed over, and an order that does not exist says so", async 
   await page.goto("/admin/pedidos?q=%25");
   await expect(page.getByText("Nenhum pedido tem este texto.")).toBeVisible();
 });
+
+test("a simulated label is bought only after its price is shown, and can be canceled", async ({ request }) => {
+  const access = await buy(request, "Davi Melo");
+  await page.goto(`/admin/pedidos/${access.number}`);
+  await button("Etiqueta").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("O cliente pagou pelo envio");
+  await expect(dialog).toContainText("declaração de conteúdo");
+  await fits();
+  await button("Comprar etiqueta").click();
+  await expect(part("Preparo e envio")).toContainText("Pronta (simulada)");
+  await expect(page.getByText("não há nada para imprimir")).toBeVisible();
+  await fits();
+  await button("Cancelar etiqueta").click();
+  await button("Sim, cancelar a etiqueta").click();
+  await expect(button("Etiqueta")).toBeVisible();
+  await expect(part("Histórico")).toContainText("pediu o cancelamento da etiqueta");
+
+  await page.getByRole("switch", { name: "Nota emitida" }).click();
+  await expect(part("Histórico")).toContainText("nota marcada como emitida");
+  await button("Etiqueta").click();
+  await page.getByLabel("Chave da nota fiscal").fill("123");
+  await button("Comprar etiqueta").click();
+  await expect(page.getByText("A chave tem 44 números.")).toBeVisible();
+  await page.keyboard.press("Escape");
+});

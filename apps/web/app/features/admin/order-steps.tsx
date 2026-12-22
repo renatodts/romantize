@@ -1,10 +1,11 @@
-import type { SentForm, TeamOrder } from "@romantize/core";
+import { formatPrice, type SentForm, type TeamOrder } from "@romantize/core";
 import { Fragment, type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { api } from "./api";
 import { Ask } from "./ask";
+import { LabelDialog, PrintButton } from "./label-dialog";
 import { type Act, Lines, Part } from "./order-page";
-import { type Step, stepsOf } from "./order-words";
+import { labelName, type Step, stepsOf } from "./order-words";
 import { SaveError, useSave } from "./save";
 import { TextField } from "./text-field";
 import { Button } from "./ui/button";
@@ -31,6 +32,18 @@ export function OrderSteps({ current, act, onChange, saving }: StepsProps) {
       <Button disabled={saving} onClick={() => send("preparing", {}, "Pedido em preparo.")}>
         Começar o preparo
       </Button>
+    ),
+    label: <LabelDialog current={current} onChange={onChange} />,
+    print: <PrintButton current={current} />,
+    unlabel: (
+      <Ask
+        button="Cancelar etiqueta"
+        title="Cancelar a etiqueta?"
+        text="O valor volta para o saldo do Melhor Envio, e você pode comprar outra quando ele confirmar."
+        confirm="Sim, cancelar a etiqueta"
+        disabled={saving}
+        onConfirm={() => send("label/cancel", {}, "Cancelamento da etiqueta pedido.")}
+      />
     ),
     sent: <SendDialog current={current} onChange={onChange} title="Marcar como enviado" />,
     correct: <SendDialog current={current} onChange={onChange} title="Corrigir o envio" />,
@@ -89,10 +102,20 @@ export function OrderSteps({ current, act, onChange, saving }: StepsProps) {
           lines={[
             ["Transportadora", shipment.service],
             ["Código de rastreio", shipment.tracking || "Ainda sem código"],
+            ...(shipment.provider === "manual" ? [] : [["Etiqueta", labelName(shipment)] as const]),
+            ...(shipment.priceCents && shipment.provider !== "manual"
+              ? [["Preço da etiqueta", formatPrice(shipment.priceCents)] as const]
+              : []),
           ]}
         />
       )}
-      <div className="flex flex-wrap gap-2 pt-2">
+      {shipment?.problem && (
+        <p className="border-l-2 pl-3 text-sm">
+          {shipment.provider === "melhor-envio" ? "Melhor Envio: " : ""}
+          {shipment.problem}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2 pt-3">
         {shown.map((step) => (
           <Fragment key={step}>{buttons[step]}</Fragment>
         ))}

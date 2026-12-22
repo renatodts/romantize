@@ -2,6 +2,7 @@ import { type Context, Hono } from "hono";
 import type { Author } from "../admin/log.ts";
 import { failure } from "../failure.ts";
 import { jsonBody, type StaffEnv } from "../staff/routes.ts";
+import { buyLabel, cancelLabel, labelFile, offerLabel } from "./labels.ts";
 import { keepOrder, markDelivered, markInvoice, markBack, markSent, startPreparing } from "./progress.ts";
 import { answer } from "./routes.ts";
 import type { Store } from "./store.ts";
@@ -16,6 +17,8 @@ const steps: Record<string, Step> = {
   delivered: markDelivered,
   returned: markBack,
   kept: keepOrder,
+  label: buyLabel,
+  "label/cancel": cancelLabel,
 };
 
 /** The orders for the team, for `/api/admin/orders`, behind the panel's guard. */
@@ -29,6 +32,9 @@ export function teamOrderRoutes(store: Store | null) {
 
   routes.get("/", (c) => answer(c, () => listTeamOrders(database, c.req.query())));
   routes.get("/:number", (c) => answer(c, () => readTeamOrder(database, c.req.param("number"))));
+
+  routes.get("/:number/label", (c) => answer(c, () => offerLabel(store, c.req.param("number"))));
+  routes.get("/:number/label/file", (c) => answer(c, () => labelFile(store, c.req.param("number"))));
 
   /** Does something with an order, and answers with how it is now. */
   const change = async (c: Context<StaffEnv>, number: string, work: Step) => {

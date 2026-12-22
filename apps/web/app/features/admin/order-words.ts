@@ -1,4 +1,4 @@
-import type { OrderStage, OrderStatus, OrderView, TeamOrder } from "@romantize/core";
+import type { OrderStage, OrderStatus, OrderView, TeamOrder, TeamShipment } from "@romantize/core";
 
 export const viewNames: Record<OrderView, string> = {
   todo: "Para cuidar",
@@ -35,15 +35,20 @@ export function placeName({ status, stage, pickup }: Place) {
   return stageNames[stage ?? "paid"];
 }
 
-export type Step = "preparing" | "label" | "sent" | "correct" | "delivered" | "undelivered" | "returned" | "kept";
+export type Step = "preparing" | "label" | "print" | "unlabel" | "sent" | "correct" | "delivered" | "undelivered" | "returned" | "kept";
 
 /** What the team can do with an order now, the most likely first. */
 export function stepsOf({ order: { status, stage, pickup, withdrawalAskedAt }, shipment }: TeamOrder): Step[] {
   const steps: Step[] = [];
   const isOut = shipment?.status === "posted" || shipment?.status === "undelivered";
   if (stage === "paid" || stage === "preparing") {
+    if (shipment?.status === "ready" && !shipment.canceling) steps.push("print");
     if (stage === "paid") steps.push("preparing");
-    steps.push(...(pickup ? (["delivered"] as const) : (["label", "sent"] as const)));
+    if (pickup) steps.push("delivered");
+    // A label that is not ready is bought again, which goes on from where it stopped.
+    else if (shipment?.canceling || shipment?.status === "ready") steps.push("sent");
+    else steps.push("label", "sent");
+    if (shipment && !shipment.canceling) steps.push("unlabel");
   }
   if (stage === "sent") steps.push("delivered", "correct");
   if (stage === "undelivered") steps.push("delivered");
@@ -55,3 +60,11 @@ export function stepsOf({ order: { status, stage, pickup, withdrawalAskedAt }, s
 
 /** `17/12/2026`, from `2026-12-17`. */
 export const dayName = (day: string) => day.split("-").reverse().join("/");
+
+/** Where a label bought here is. */
+export function labelName({ status, provider, canceling }: TeamShipment) {
+  const kind = provider === "simulated" ? " (simulada)" : "";
+  if (canceling) return `Cancelando${kind}`;
+  const names = { buying: "Ainda não está pronta", ready: "Pronta", posted: "Usada", undelivered: "Usada", delivered: "Usada" };
+  return `${names[status]}${kind}`;
+}
