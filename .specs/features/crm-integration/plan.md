@@ -49,7 +49,7 @@ This reuses the purchase, the stock, the emails, the refunds, the jobs and the p
 1. superbaileys -> `POST /api/integration/events` -> `integration/routes.ts` (new) - checks the signature, records the message
 2. `integration/inbox.ts` (new) - chooses by `type`: contact or sale, applies by version, persists `Contact` (door 1) or `WonSale` (door 2)
 3. `store/sales.ts` (new) - says what a sale is now, its link and what it waits for; the answer goes back in the same response
-4. the customer opens `/venda/<id>#<key>` -> `GET /api/sales/:id` -> `sales.ts`; the page is `checkout-page.tsx` (exists) with the sale in the place of the bag
+4. the customer opens `/venda/<id>#<key>` -> `GET /api/sales/:id` -> `sales.ts`; the page is `sale-page.tsx` (new), made of the parts that it shares with `checkout-page.tsx` (exists)
 5. `POST /api/sales/:id/order` -> `purchase.ts` (exists) - makes the order with the discount and the agreed shipping; a received one goes through `payments.ts` (exists) as paid
 6. any change of an order, parcel or refund -> trigger -> `OrderChange` (door 3) -> `integration/work.ts` (new, its own timer) -> `integration/outbox.ts` (new) -> superbaileys
 7. superbaileys -> `integration/routes.ts` (new) - reads products to map candles, and orders and sales to check what it may have lost
@@ -62,7 +62,7 @@ sequenceDiagram
     participant I as integration/routes.ts, inbox.ts
     participant W as store/sales.ts, purchase.ts, payments.ts
     participant D as Postgres
-    participant C as Customer, checkout-page.tsx
+    participant C as Customer, sale-page.tsx
     participant J as integration/work.ts, integration/outbox.ts, integration/feed.ts
     S->>I: 1. sale.won, signed
     I->>D: 2. apply if newer
@@ -84,7 +84,7 @@ sequenceDiagram
 | domain | a total was items plus shipping, now minus a discount too; a payment was `pix` or `card`, now also `outside` - `paidWith`, `refundTime` in `format.ts`, `order-page.tsx`, `end-order.tsx`, the admin `order-page.tsx` and `order-steps.tsx`, `emails.ts` |
 | stored data | discount 0 for all existing orders; each existing order gets a change to send, so the first round tells superbaileys of all of them, 20 at a time |
 | readers | order page, emails and team pages show discount and money received outside; `/privacidade` says that the customer service system receives the order |
-| shared code | `createOrder` takes a sale - callers `store/routes.ts`; `markPaid` splits so that `purchase.ts` can pay an order; `returnMoney` leaves out `outside` - callers `jobs.ts`, `cancel.ts`; `main.ts` starts and stops the timer of the integration; `eraseAccount` blanks contacts; `eraseTestOrders` and `countTestOrders` take in test sales, contacts, changes, messages and the point of the feed; `waits` in `team-orders.ts` counts a refund to be made by hand; `useShipping` takes where to ask - callers `bag-contents.tsx` or `checkout-page.tsx` |
+| shared code | `createOrder` takes a sale - callers `store/routes.ts`; `markPaid` splits so that `purchase.ts` can pay an order; `returnMoney` leaves out `outside` - callers `jobs.ts`, `cancel.ts`; `main.ts` starts and stops the timer of the integration; `eraseAccount` blanks contacts; `eraseTestOrders` and `countTestOrders` take in test sales, contacts, changes, messages and the point of the feed; `waits` in `team-orders.ts` counts a refund to be made by hand; `useShipping` takes where to ask - callers `bag-contents.tsx`, `checkout-page.tsx` |
 
 ```mermaid
 erDiagram

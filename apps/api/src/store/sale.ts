@@ -52,8 +52,11 @@ const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 export const isUuid = (value: unknown): value is string => typeof value === "string" && uuid.test(value);
 
-/** A size as the site sells it now, or null when it is not on the site. */
-export async function readItem(queries: Queries, sizeId: unknown, test: boolean): Promise<Item | null> {
+/**
+ * A size as the site sells it now, or null when it is not on the site. With `anyway`, one that left it is read too,
+ * because someone already paid for it.
+ */
+export async function readItem(queries: Queries, sizeId: unknown, test: boolean, anyway = false): Promise<Item | null> {
   if (!isUuid(sizeId)) return null;
   const { rows } = await queries.query<Item & { packed: boolean }>(
     `SELECT product_sizes.id AS "sizeId", products.name, product_sizes.label,
@@ -62,9 +65,9 @@ export async function readItem(queries: Queries, sizeId: unknown, test: boolean)
        product_sizes.height_cm AS "heightCm", ${isPacked} AS packed,
        ${freeUnits("$2")} AS free
      FROM product_sizes JOIN products ON products.id = product_sizes.product_id
-     WHERE product_sizes.id = $1 AND products.published AND product_sizes.removed_at IS NULL
-       AND product_sizes.price_cents IS NOT NULL AND product_sizes.photo_id IS NOT NULL`,
-    [sizeId, test],
+     WHERE product_sizes.id = $1 AND ($3 OR (products.published AND product_sizes.removed_at IS NULL
+       AND product_sizes.price_cents IS NOT NULL AND product_sizes.photo_id IS NOT NULL))`,
+    [sizeId, test, anyway],
   );
   const row = rows[0];
   return row ? { ...row, sale: saleOf(row) } : null;

@@ -3,6 +3,7 @@ import { Pool } from "pg";
 import { createAccounts } from "./account/auth.ts";
 import { createApi } from "./app.ts";
 import { createDatabase } from "./database.ts";
+import { readIntegration } from "./integration/settings.ts";
 import { migrate } from "./migrate.ts";
 import { startJobs } from "./store/jobs.ts";
 import { orderKinds } from "./store/opening.ts";
@@ -33,7 +34,8 @@ const kinds = process.env.DATABASE_URL ? await orderKinds(database) : { test: fa
 const store = readStore(process.env, database, kinds);
 // An account is only of use where one can buy.
 const accounts = settings && store && createAccounts(pool, settings, store);
-const api = createApi(database, { version: process.env.VERSION, staff, store, accounts });
+const integration = store && readIntegration(process.env, store);
+const api = createApi(database, { version: process.env.VERSION, staff, store, accounts, integration });
 const stopJobs = store && startJobs(store);
 
 const port = Number(process.env.PORT ?? 3001);

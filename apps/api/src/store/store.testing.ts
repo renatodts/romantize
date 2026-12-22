@@ -1,12 +1,15 @@
 import { createHmac, randomUUID } from "node:crypto";
-import type { Order, OrderAccess, TeamOrder, TeamOrders } from "@romantize/core";
+import type { Order, OrderAccess, SaleAnswer, TeamOrder, TeamOrders } from "@romantize/core";
 import { Hono } from "hono";
+import { Webhook } from "standardwebhooks";
 import { createApi } from "../app.ts";
 import type { Database } from "../database.ts";
 import { createTestDatabase } from "../pglite.testing.ts";
 import { type Label, type LabelQuote, type LabelRequest, type Labels, simulatedLabels } from "./carrier-labels.ts";
 import type { CarrierOption, Parcel } from "./carriers.ts";
 import { type CardRequest, type Gateway, type GatewayPayment, type PixRequest, simulatedGateway } from "./gateways.ts";
+import type { Integration } from "../integration/settings.ts";
+import { secretKey } from "../integration/signature.ts";
 import type { Message } from "./outbox.ts";
 import { ServiceError } from "./outside.ts";
 import type { StaffEnv } from "../staff/routes.ts";
@@ -195,6 +198,9 @@ export async function refusal(response: Response) {
   return [response.status, error.code, ...(error.fields ? [error.fields] : [])];
 }
 
+export const crmSecret = `whsec_${Buffer.from("the key of superbaileys in tests").toString("base64")}`;
+export const crmReadKey = "what superbaileys shows to read".replaceAll(" ", "-");
+
 const member = { id: "team-1", name: "Bia", email: "bia@romantize.test" };
 
 let shared: ReturnType<typeof createTestDatabase> | undefined;
@@ -204,7 +210,7 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
   shared ??= createTestDatabase();
   const { database, pool } = await shared;
   await database.query(
-    "TRUNCATE admin_log, orders, shipments, order_items, payments, webhook_events, refunds, outbox_emails, simulated_ends, stock_movements, customers, customer_sessions, customer_logins, customer_links, customer_addresses RESTART IDENTITY",
+    "TRUNCATE admin_log, orders, shipments, order_items, payments, webhook_events, refunds, outbox_emails, simulated_ends, stock_movements, customers, customer_sessions, customer_logins, customer_links, customer_addresses, won_sales, integration_messages RESTART IDENTITY",
   );
   await database.query(
     `INSERT INTO "user" ("id", "name", "email", "role", "emailVerified") VALUES ($1, $2, $3, 'staff', true) ON CONFLICT DO NOTHING`,
@@ -238,7 +244,8 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
     webhookSecret: "segredo",
     labelSecret: "segredo-me",
   };
-  const api = createApi(database, { store });
+  const integration: Integration = { receiveKey: secretKey(crmSecret), readKey: crmReadKey };
+  const api = createApi(database, { store, integration });
   /** The size on sale in these tests, unless it is told which. */
   const size = async (slug: string, label = "170 g") => {
     const { rows } = await database.query<{ id: string }>(
@@ -321,7 +328,42 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
       "x-request-id": requestId,
     });
   };
+  /** What superbaileys sends, signed by the official library of Standard Webhooks. */
+  const event = (type: string, data: Record<string, unknown>, { secret = crmSecret, at = new Date(), id = randomUUID() as string } = {}) => {
+    const body = JSON.stringify({ type, timestamp: at.toISOString(), data });
+    return api.request("/api/integration/events", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "webhook-id": id,
+        "webhook-timestamp": String(Math.floor(at.getTime() / 1000)),
+        "webhook-signature": new Webhook(secret).sign(id, at, body),
+      },
+      body,
+    });
+  };
+  /** A sale of one candle, won there. */
+  const won = (changes: Record<string, unknown> = {}) => ({
+    id: "deal_88",
+    version: 3,
+    contact: { id: "ct_1", name: "Ana Souza", whatsapp: "5548936182576", email: null },
+    items: [{ sizeId, quantity: 1 }],
+    ...changes,
+  });
+  const taken = async (response: Response | Promise<Response>) => {
+    const answer = await response;
+    if (answer.status !== 200) throw new Error(await answer.text());
+    return (await answer.json()) as { applied: boolean; sale: SaleAnswer };
+  };
+  /** Opens the link of a sale, as its page does. */
+  const saleCall = (link: string, path = "", body?: unknown) => {
+    const [, id, key = ""] = /venda\/([^#]+)#(.+)$/.exec(link) ?? [];
+    return api.request(`/api/sales/${id}${path}`, {
+      headers: { "x-sale-key": key, "content-type": "application/json" },
+      ...(body === undefined ? {} : { method: "POST", body: JSON.stringify(body) }),
+    });
+  };
   const count = async (table: string) =>
     Number((await database.query<{ count: string }>(`SELECT count(*) FROM ${table}`)).rows[0]?.count);
-  return { api, store, database, pool, gateway, labels, sent, carriers, size, sizeId, post, form, order, paidOrder, team, teamOrder, teamList, show, pay, cancel, withdraw, expire, notice, count };
+  return { api, store, database, pool, gateway, labels, sent, carriers, size, sizeId, post, form, order, paidOrder, team, teamOrder, teamList, show, pay, cancel, withdraw, expire, notice, count, event, won, taken, saleCall };
 }

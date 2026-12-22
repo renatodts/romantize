@@ -9,6 +9,7 @@ export default [
   route("busca", "routes/search.tsx"),
   route("sacola", "routes/bag.tsx"),
   route("checkout", "routes/checkout.tsx"),
+  route("venda/:id", "routes/sale.tsx"),
   route("pedidos/:number", "routes/order.tsx"),
   route("conta", "routes/account/root.tsx", [
     index("routes/account/orders.tsx"),

@@ -172,6 +172,12 @@ function OrderView({ order, question, hasAccounts, ...paying }: OrderViewProps) 
                 <dd>{formatPrice(priceCents * quantity)}</dd>
               </div>
             ))}
+            {order.discountCents > 0 && (
+              <div>
+                <dt>Desconto combinado</dt>
+                <dd>− {formatPrice(order.discountCents)}</dd>
+              </div>
+            )}
             <div>
               <dt>{order.shipping.name}</dt>
               <dd>{order.pickup ? "Grátis" : formatPrice(order.shippingCents)}</dd>

@@ -13,8 +13,12 @@ export const codeOf = (error: unknown) => (error instanceof ApiError ? error.cod
 /** Answers that mean that the prices or units on the page are no longer true. */
 export const isStale = (code: string) => ["price_changed", "sold_out", "not_for_sale", "no_pickup"].includes(code);
 
+type AskShipping = (wanted: { items: BagItem[]; cep: string }) => Promise<ShippingQuote>;
+
+const askStore: AskShipping = (wanted) => api.post("/shipping/quotes", wanted);
+
 /** The ways to send these items to a CEP, asked again when either changes. `itemsCents` is what the page shows. */
-export function useShipping(items: BagItem[], itemsCents: number, cep: string | null) {
+export function useShipping(items: BagItem[], itemsCents: number, cep: string | null, askQuote = askStore) {
   const [shipping, setShipping] = useState<Shipping>({ state: "waiting" });
   const { revalidate } = useRevalidator();
   const wanted = cep && items.length > 0 ? JSON.stringify({ items, cep }) : null;
@@ -23,7 +27,7 @@ export function useShipping(items: BagItem[], itemsCents: number, cep: string | 
   async function ask(body: string) {
     setShipping({ state: "loading" });
     try {
-      const quote = await api.post<ShippingQuote>("/shipping/quotes", JSON.parse(body));
+      const quote = await askQuote(JSON.parse(body));
       if (latest.current !== body) return;
       setShipping({ state: "ready", quote });
       if (quote.itemsCents !== itemsCents) await revalidate();

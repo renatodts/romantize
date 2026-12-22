@@ -1,0 +1,277 @@
+import { randomBytes } from "node:crypto";
+import type { AgreedItem, AgreedSale, OrderAccess, SaleAnswer, SaleProblem, SaleState } from "@romantize/core";
+import type { Queries } from "../database.ts";
+import { sameKey } from "./orders.ts";
+import { Refusal } from "./refusal.ts";
+import { isSelling, isUuid, readItem } from "./sale.ts";
+import type { Store } from "./store.ts";
+
+/** What superbaileys says of a sale that was won. The prices are not in it. */
+export interface WonSale {
+  id: string;
+  version: number;
+  contact: { id: string; name: string; whatsapp: string; email: string };
+  items: { sizeId: string; quantity: number }[];
+  discountCents: number;
+  shippingCents: number | null;
+  /** How much money came without the site, or null when none did. */
+  receivedCents: number | null;
+}
+
+/** A sale that is no longer won. */
+export interface LostSale {
+  id: string;
+  version: number;
+  lost: true;
+}
+
+/** What was wrong in a message, by the name of its field. */
+export class WrongField extends Error {
+  readonly field: string;
+  constructor(field: string) {
+    super("invalid message");
+    this.field = field;
+  }
+}
+
+/** The terms of one version of a sale, with the prices of when it came. */
+type Terms = { version: number } & (
+  | { lost: true }
+  | {
+      lost: false;
+      contact: WonSale["contact"];
+      items: AgreedItem[];
+      discountCents: number;
+      shippingCents: number | null;
+      received: boolean;
+      /** ISO 8601. */
+      at: string;
+    }
+);
+
+export interface SaleRow {
+  id: string;
+  external_id: string;
+  version: number;
+  access_key: string;
+  name: string;
+  whatsapp: string;
+  email: string;
+  items: AgreedItem[];
+  discount_cents: number;
+  shipping_cents: number | null;
+  received: boolean;
+  lost: boolean;
+  erased: boolean;
+  late: boolean;
+  /** Its prices no longer hold. */
+  over: boolean;
+  next: Terms | null;
+  order_id: string | null;
+}
+
+const saleColumns = `id, external_id, version::float8 AS version, access_key, name, whatsapp, email, items, discount_cents,
+  shipping_cents, received OR received_by_team_at IS NOT NULL AS received, lost_at IS NOT NULL AS lost,
+  erased_at IS NOT NULL AS erased, late_at IS NOT NULL AS late, agreed_at < now() - interval '30 days' AS over,
+  next, order_id`;
+
+/** A sale, and the order that waits for its payment, or that paid it. */
+export interface Sale extends SaleRow {
+  order: (OrderAccess & { id: string }) | null;
+}
+
+export const saleCents = ({ items }: Pick<SaleRow, "items">) =>
+  items.reduce((sum, { priceCents, quantity }) => sum + priceCents * quantity, 0);
+
+/**
+ * Locks a sale and answers how it is now, or null when there is none. A version that waited for a payment
+ * applies here, once that payment ended.
+ */
+export async function lockSale(queries: Queries, column: "id" | "external_id", value: string): Promise<Sale | null> {
+  await queries.query(`SELECT 1 FROM won_sales WHERE ${column} = $1 FOR UPDATE`, [value]);
+  const read = async () => {
+    const { rows } = await queries.query<SaleRow>(`SELECT ${saleColumns} FROM won_sales WHERE ${column} = $1`, [value]);
+    return rows[0];
+  };
+  let row = await read();
+  if (!row) return null;
+  const { rows: orders } = await queries.query<OrderAccess & { id: string }>(
+    `SELECT id, number, access_key AS key FROM orders
+     WHERE id = $2 OR ($2::uuid IS NULL AND sale_id = $1 AND status = 'awaiting_payment')`,
+    [row.id, row.order_id],
+  );
+  const order = orders[0] ?? null;
+  if (row.next && (!order || row.order_id)) {
+    await settle(queries, row, row.next);
+    row = await read();
+    if (!row) return null;
+  }
+  return { ...row, order };
+}
+
+/** Applies a newer version, or only notes that it came too late for an order that was paid. */
+async function settle(queries: Queries, row: SaleRow, terms: Terms) {
+  if (row.order_id) {
+    // What the CRM changes by itself after an order, such as its own stage, is nothing to look at.
+    // But money said to have come while the site was being paid may have come twice.
+    const twice = row.next !== null && !terms.lost && terms.received;
+    const late = terms.lost || twice || agreement(terms.items, terms.discountCents, terms.shippingCents) !== agreementOf(row);
+    await queries.query(
+      `UPDATE won_sales SET version = $2, next = NULL, late_at = CASE WHEN $3 THEN now() ELSE late_at END,
+         updated_at = now() WHERE id = $1`,
+      [row.id, terms.version, late],
+    );
+    return;
+  }
+  if (terms.lost) {
+    await queries.query(
+      "UPDATE won_sales SET version = $2, next = NULL, lost_at = COALESCE(lost_at, now()), updated_at = now() WHERE id = $1",
+      [row.id, terms.version],
+    );
+    return;
+  }
+  const { contact } = terms;
+  await queries.query(
+    `UPDATE won_sales SET version = $2, contact_id = $3, name = $4, whatsapp = $5, email = $6, items = $7,
+       discount_cents = $8, shipping_cents = $9, received = $10, agreed_at = $11, next = NULL, lost_at = NULL,
+       returned_at = NULL, updated_at = now() WHERE id = $1`,
+    [
+      row.id,
+      terms.version,
+      contact.id,
+      contact.name,
+      contact.whatsapp,
+      contact.email,
+      JSON.stringify(terms.items),
+      terms.discountCents,
+      terms.shippingCents,
+      terms.received,
+      terms.at,
+    ],
+  );
+}
+
+const agreement = (items: AgreedItem[], discountCents: number, shippingCents: number | null) =>
+  JSON.stringify([items.map(({ sizeId, quantity }) => `${sizeId}:${quantity}`).sort(), discountCents, shippingCents]);
+const agreementOf = (row: SaleRow) => agreement(row.items, row.discount_cents, row.shipping_cents);
+
+/** The most that a discount takes from the candles. A wrong number in a message costs no more than this. */
+const mostDiscount = 0.5;
+
+/** The terms of a message, with the prices of now. */
+async function termsOf(queries: Queries, sale: WonSale): Promise<Terms> {
+  const items: AgreedItem[] = [];
+  for (const [index, { sizeId, quantity }] of sale.items.entries()) {
+    // One that left the site is kept too: the team has to see it.
+    const { rows } = await queries.query<{ name: string; label: string; price_cents: number | null }>(
+      `SELECT products.name, product_sizes.label, product_sizes.price_cents
+       FROM product_sizes JOIN products ON products.id = product_sizes.product_id WHERE product_sizes.id = $1`,
+      [sizeId],
+    );
+    const size = rows[0];
+    if (!size?.price_cents) throw new WrongField(`data.items.${index}.sizeId`);
+    items.push({ sizeId, name: size.name, size: size.label, priceCents: size.price_cents, quantity });
+  }
+  const itemsCents = saleCents({ items });
+  if (sale.discountCents > itemsCents * mostDiscount) throw new WrongField("data.discountCents");
+  const dueCents = itemsCents - sale.discountCents + (sale.shippingCents ?? 0);
+  if (sale.receivedCents !== null && sale.receivedCents !== dueCents) throw new WrongField("data.receivedCents");
+  const { version, contact, discountCents, shippingCents } = sale;
+  const received = sale.receivedCents !== null;
+  return { version, lost: false, contact, items, discountCents, shippingCents, received, at: new Date().toISOString() };
+}
+
+/** Takes what superbaileys says of a sale, unless something as new is already here. */
+export async function takeSale(store: Store, message: WonSale | LostSale) {
+  const applied = await store.database.transaction(async (queries) => {
+    await queries.query(
+      // Version 0 is older than any, so what comes next writes the terms. It is seen by nobody before that.
+      `INSERT INTO won_sales (external_id, version, test, access_key) VALUES ($1, 0, $2, $3)
+       ON CONFLICT (external_id) DO NOTHING`,
+      [message.id, store.test, randomBytes(32).toString("base64url")],
+    );
+    const sale = await lockSale(queries, "external_id", message.id);
+    if (!sale || sale.erased || message.version <= Math.max(sale.version, sale.next?.version ?? 0)) return false;
+    const terms = "lost" in message ? { version: message.version, lost: true as const } : await termsOf(queries, message);
+    if (sale.order && !sale.order_id) {
+      await queries.query("UPDATE won_sales SET next = $2, updated_at = now() WHERE id = $1", [sale.id, JSON.stringify(terms)]);
+      return false;
+    }
+    await settle(queries, sale, terms);
+    return !sale.order_id;
+  });
+  return { applied, sale: await tellSale(store, message.id) };
+}
+
+/** How a sale is, for superbaileys. */
+export async function tellSale(store: Store, externalId: string): Promise<SaleAnswer> {
+  return store.database.transaction(async (queries) => {
+    const sale = await lockSale(queries, "external_id", externalId);
+    if (!sale || sale.version === 0) throw new Refusal("not_found");
+    return {
+      id: sale.external_id,
+      version: sale.version,
+      state: stateOf(sale),
+      pending: sale.next !== null,
+      link: saleLink(store, sale),
+      order: sale.order?.number ?? null,
+      received: sale.received,
+      itemsCents: saleCents(sale),
+      discountCents: sale.discount_cents,
+      problem: await problemOf(store, queries, sale),
+    };
+  });
+}
+
+export const saleLink = (store: Store, { id, access_key: key }: Pick<SaleRow, "id" | "access_key">) =>
+  `${store.siteUrl}/venda/${id}#${key}`;
+
+export function stateOf({ order_id: paid, order, lost }: Sale): SaleState {
+  if (paid) return "ordered";
+  if (order) return "paying";
+  return lost ? "canceled" : "waiting";
+}
+
+export async function problemOf(store: Store, queries: Queries, sale: Sale): Promise<SaleProblem | null> {
+  const state = stateOf(sale);
+  if (state === "ordered") return sale.late ? "changed_after_order" : null;
+  if (state === "canceled") return sale.received ? "refund_due" : null;
+  // Whoever already paid gets the candles, whatever the site sells now.
+  if (state === "paying" || sale.received) return null;
+  if (sale.over) return "link_expired";
+  if (!(await isSelling(store, queries))) return "not_for_sale";
+  let soldOut = false;
+  for (const { sizeId, quantity } of sale.items) {
+    const item = await readItem(queries, sizeId, store.test);
+    if (!item || item.sale === "off") return "not_for_sale";
+    if (item.free < quantity) soldOut = true;
+  }
+  return soldOut ? "sold_out" : null;
+}
+
+/** A sale for whoever has its link. */
+export async function openSale(queries: Queries, id: string, key: string): Promise<Sale> {
+  const sale = isUuid(id) ? await lockSale(queries, "id", id) : null;
+  if (!sale || !sameKey(sale.access_key, key)) throw new Refusal("not_found");
+  return sale;
+}
+
+export async function showSale(store: Store, id: string, key: string): Promise<AgreedSale> {
+  return store.database.transaction(async (queries) => {
+    const sale = await openSale(queries, id, key);
+    return {
+      state: stateOf(sale),
+      problem: await problemOf(store, queries, sale),
+      items: sale.items,
+      itemsCents: saleCents(sale),
+      discountCents: sale.discount_cents,
+      shippingCents: sale.received ? (sale.shipping_cents ?? 0) : sale.shipping_cents,
+      received: sale.received,
+      pickup: !(sale.received && sale.shipping_cents),
+      name: sale.name,
+      whatsapp: sale.whatsapp,
+      email: sale.email,
+      order: sale.order && { number: sale.order.number, key: sale.order.key },
+    };
+  });
+}

@@ -323,6 +323,10 @@
   }
 }
 
+.checkout > p {
+  margin-top: 1rem;
+}
+
 .checkout-account {
   display: flex;
   flex-wrap: wrap;

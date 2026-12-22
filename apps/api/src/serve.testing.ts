@@ -3,6 +3,7 @@ import { getRequestListener } from "@hono/node-server";
 import { Hono } from "hono";
 import { createAccounts } from "./account/auth.ts";
 import { createApi } from "./app.ts";
+import { secretKey } from "./integration/signature.ts";
 import { createTestDatabase } from "./pglite.testing.ts";
 import { createAuth } from "./staff/auth.ts";
 import { inviteStaff } from "./staff/invites.ts";
@@ -10,7 +11,7 @@ import { simulatedLabels } from "./store/carrier-labels.ts";
 import { simulatedCarriers } from "./store/carriers.ts";
 import { simulatedGateway } from "./store/gateways.ts";
 import type { Store } from "./store/store.ts";
-import { fillStore } from "./store/store.testing.ts";
+import { crmReadKey, crmSecret, fillStore } from "./store/store.testing.ts";
 
 // The API on a new in-memory database, for the browser tests. With SITE, it also stands in front of
 // the site, as the server's proxy does, so the panel works at one address. With STORE, it sells, with
@@ -46,6 +47,7 @@ const api = createApi(database, {
   staff: { auth, siteUrl },
   store: STORE ? store : null,
   accounts: STORE ? createAccounts(pool as never, settings, store) : null,
+  integration: STORE ? { receiveKey: secretKey(crmSecret), readKey: crmReadKey } : null,
 });
 
 const app = new Hono();

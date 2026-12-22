@@ -1,4 +1,4 @@
-import type { Order } from "./store.ts";
+import type { Order, PaidBy } from "./store.ts";
 
 /** `R$ 70`, `R$ 69,90`, `R$ 1.250`: cents appear only when there are any. */
 export function formatPrice(cents: number) {
@@ -47,6 +47,7 @@ export const workingDays = (days: number) => (days === 1 ? "1 dia útil" : `${da
 
 /** `cartão em 3 vezes, R$ 85,90 no total`: how an order was paid. */
 export function paidWith({ payment, card, totalCents }: Pick<Order, "payment" | "card" | "totalCents">) {
+  if (payment === "outside") return "o que você combinou com a gente";
   if (payment !== "card" || !card) return "Pix";
   const times = card.installments > 1 ? ` em ${card.installments} vezes` : "";
   // The interest is between the customer and the card, so it is told apart from the order's own total.
@@ -61,8 +62,8 @@ const refundTimes = {
 };
 
 /** When money given back shows up, for both ways to pay if it is not known which one. */
-export const refundTime = (method: "pix" | "card" | null = null) =>
-  method ? refundTimes[method] : `${refundTimes.pix} ${refundTimes.card}`;
+export const refundTime = (method: PaidBy | null = null) =>
+  method === "outside" ? "" : method ? refundTimes[method] : `${refundTimes.pix} ${refundTimes.card}`;
 
 /** When a pickup can be collected, counted from the payment. */
 export const readyIn = (days: number) => (days === 0 ? "pronta no mesmo dia" : `pronta em até ${workingDays(days)}`);

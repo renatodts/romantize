@@ -192,8 +192,8 @@ async function close(store: Store, paymentId: string, problem: string | null) {
  */
 async function markPaid(store: Store, payment: Charged, chargedCents: number) {
   await store.database.transaction(async (queries) => {
-    const { rows } = await queries.query<{ status: OrderStatus; test: boolean }>(
-      "SELECT status, test FROM orders WHERE id = $1 FOR UPDATE",
+    const { rows } = await queries.query<{ status: OrderStatus; test: boolean; sale_id: string | null }>(
+      "SELECT status, test, sale_id FROM orders WHERE id = $1 FOR UPDATE",
       [payment.order_id],
     );
     const order = rows[0];
@@ -204,25 +204,61 @@ async function markPaid(store: Store, payment: Charged, chargedCents: number) {
     if (!order || !news[0]) return;
     if (order.status === "paid" || order.status === "canceled") return askRefund(queries, payment.id);
 
+    const settled = order.sale_id !== null && (await isSettled(queries, order.sale_id, payment.order_id));
     const items = await lockItems(queries, payment.order_id, order.test);
-    const short = items.some(({ free, quantity }) => free < quantity);
     // Its units were let go when its time ended, and someone else may have them.
-    if (order.status === "expired" && short) {
+    if (order.status === "expired" && (settled || isShort(items))) {
       await queries.query(
         "UPDATE orders SET status = 'canceled', paid_at = now(), canceled_at = now(), paid_by = $2 WHERE id = $1",
         [payment.order_id, payment.id],
       );
       await askRefund(queries, payment.id);
-      return (await announce(store, queries, payment.order_id)).canceled("no_units");
+      return (await announce(store, queries, payment.order_id)).canceled(settled ? "settled" : "no_units");
     }
-    if (!order.test) await takeUnits(queries, payment.order_id, items);
-    await queries.query("UPDATE orders SET status = 'paid', paid_at = now(), paid_by = $3, stock_short = $2 WHERE id = $1", [
-      payment.order_id,
-      short,
-      payment.id,
-    ]);
-    await (await announce(store, queries, payment.order_id)).paid(short);
+    await payOrder(store, queries, payment.order_id, payment.id, items);
   });
+}
+
+const isShort = (items: OrderedItem[]) => items.some(({ free, quantity }) => free < quantity);
+
+/** Makes an order paid by a payment: takes its units, and tells the customer and the team. */
+async function payOrder(store: Store, queries: Queries, orderId: string, paymentId: string, items: OrderedItem[]) {
+  const short = isShort(items);
+  const { rows } = await queries.query<{ test: boolean; sale_id: string | null }>(
+    `UPDATE orders SET status = 'paid', paid_at = now(), paid_by = $3, stock_short = $2 WHERE id = $1
+     RETURNING test, sale_id`,
+    [orderId, short, paymentId],
+  );
+  if (!rows[0]?.test) await takeUnits(queries, orderId, items);
+  if (rows[0]?.sale_id) await queries.query("UPDATE won_sales SET order_id = $2 WHERE id = $1", [rows[0].sale_id, orderId]);
+  await (await announce(store, queries, orderId)).paid(short);
+}
+
+/** Pays a new order with money that was received before, without the site. No gateway knows of it. */
+export async function payOutside(store: Store, queries: Queries, orderId: string) {
+  const { rows } = await queries.query<{ id: string }>(
+    `INSERT INTO payments (order_id, provider, method, status, charged_cents)
+     SELECT id, 'outside', 'outside', 'paid', total_cents FROM orders WHERE id = $1 RETURNING id`,
+    [orderId],
+  );
+  const { rows: order } = await queries.query<{ test: boolean }>("SELECT test FROM orders WHERE id = $1", [orderId]);
+  const items = await lockItems(queries, orderId, order[0]?.test ?? true);
+  await payOrder(store, queries, orderId, rows[0]?.id ?? "", items);
+}
+
+/**
+ * Whether the sale of an order that expired no longer waits for its money: it has another order, was lost, or
+ * was paid outside. Locks the sale, so that none of it happens meanwhile.
+ */
+async function isSettled(queries: Queries, saleId: string, orderId: string) {
+  await queries.query("SELECT 1 FROM won_sales WHERE id = $1 FOR UPDATE", [saleId]);
+  const { rows } = await queries.query(
+    `SELECT 1 FROM won_sales WHERE id = $1 AND (order_id IS NOT NULL OR lost_at IS NOT NULL
+       OR received OR received_by_team_at IS NOT NULL OR EXISTS (SELECT 1 FROM orders
+         WHERE sale_id = won_sales.id AND id <> $2 AND status IN ('awaiting_payment', 'paid')))`,
+    [saleId, orderId],
+  );
+  return rows.length > 0;
 }
 
 /** Leaves a payment to be returned, once. `returnMoney` does it. */

@@ -15,9 +15,10 @@ import type { Queries } from "../database.ts";
 import { announce } from "./announce.ts";
 import { readCustomer } from "./customer.ts";
 import { pixMinutes } from "./gateways.ts";
-import { startPix } from "./payments.ts";
+import { payOutside, startPix } from "./payments.ts";
 import { Refusal, unavailable } from "./refusal.ts";
 import { type Item, isSelling, isUuid, readItem } from "./sale.ts";
+import { lockSale, openSale, type Sale, stateOf } from "./sales.ts";
 import type { Store } from "./store.ts";
 
 interface BoughtItem extends Item {
@@ -38,15 +39,28 @@ function parseItems(value: unknown): BagItem[] | null {
   return items.sort((a, b) => (a.sizeId < b.sizeId ? -1 : 1));
 }
 
-async function itemsForSale(store: Store, queries: Queries, wanted: BagItem[]): Promise<BoughtItem[]> {
+async function itemsForSale(store: Store, queries: Queries, wanted: BagItem[], sale: Sale | null = null): Promise<BoughtItem[]> {
+  if (sale?.received) return itemsPaidFor(store, queries, sale);
   const ready = await isSelling(store, queries);
   const items: BoughtItem[] = [];
   for (const { sizeId, quantity } of wanted) {
     const item = ready ? await readItem(queries, sizeId, store.test) : null;
     if (!item || item.sale === "off") throw new Refusal("not_for_sale");
-    items.push({ ...item, quantity });
+    const agreed = sale?.items.find((one) => one.sizeId === sizeId);
+    items.push({ ...item, quantity, priceCents: agreed?.priceCents ?? item.priceCents });
   }
   if (items.some(({ free, quantity }) => free < quantity)) throw new Refusal("sold_out");
+  return items;
+}
+
+/** The candles of a sale whose money already came. They go even if the site no longer sells them. */
+async function itemsPaidFor(store: Store, queries: Queries, sale: Sale): Promise<BoughtItem[]> {
+  const items: BoughtItem[] = [];
+  for (const { sizeId, quantity, priceCents } of sale.items) {
+    const item = await readItem(queries, sizeId, store.test, true);
+    if (!item) throw new Refusal("not_for_sale");
+    items.push({ ...item, quantity, priceCents });
+  }
   return items;
 }
 
@@ -74,6 +88,34 @@ async function shippingOptions(store: Store, items: BoughtItem[], toCep: string)
     .sort((a, b) => a.priceCents - b.priceCents || a.days - b.days);
 }
 
+/** What a sale agreed with is the cheapest way, at the agreed price. */
+function agreedShipping(options: ShippingOption[], { received, shipping_cents: agreed }: Sale) {
+  const [cheapest] = options;
+  if (!cheapest || (agreed === null && !received)) return options;
+  return [{ ...cheapest, priceCents: agreed ?? 0 }];
+}
+
+/** Whoever has the link asks how the candles of the sale can be sent. */
+export async function quoteSale(store: Store, id: string, key: string, body: Record<string, unknown>): Promise<ShippingQuote> {
+  const fields = new Fields();
+  const cep = fields.parsed("cep", body.cep, parseCep);
+  if (!cep) throw new Refusal("invalid", { cep: fields.problems.cep ?? "required" });
+  const sale = await store.database.transaction((queries) => openSale(queries, id, key));
+  if (stateOf(sale) !== "waiting") throw new Refusal("sale_over");
+  const items = await itemsForSale(store, store.database, bagOf(sale), sale);
+  return { itemsCents: totalOf(items), options: agreedShipping(await shippingOptions(store, items, cep), sale) };
+}
+
+const bagOf = ({ items }: Sale) => parseItems(items) ?? [];
+
+/** Makes the order of a sale, or answers the one that it already has. */
+export async function orderSale(store: Store, id: string, key: string, body: Record<string, unknown>): Promise<OrderAccess> {
+  const sale = await store.database.transaction((queries) => openSale(queries, id, key));
+  if (sale.order) return { number: sale.order.number, key: sale.order.key };
+  if (sale.lost || (sale.over && !sale.received)) throw new Refusal("sale_over");
+  return createOrder(store, { ...body, items: sale.items, account: false }, null, sale);
+}
+
 /** What a pickup is, in the place of what a carrier offers. */
 async function pickupOption(queries: Queries): Promise<ShippingOption> {
   const { shipping } = await readSettings(queries);
@@ -89,6 +131,7 @@ export async function createOrder(
   store: Store,
   body: Record<string, unknown>,
   signedIn: Customer | null = null,
+  sale: Sale | null = null,
 ): Promise<OrderAccess> {
   const fields = new Fields();
   const pickup = body.delivery === "pickup";
@@ -97,28 +140,42 @@ export async function createOrder(
   const wanted = parseItems(body.items);
   const { requestKey } = body;
   const shippingId = pickup ? "pickup" : body.shippingId;
-  const expected = (body.expected ?? {}) as { itemsCents?: unknown; shippingCents?: unknown };
+  const expected = (body.expected ?? {}) as Record<string, unknown>;
   if (!wanted) fields.refuse("items", "invalid");
   if (!isUuid(requestKey)) fields.refuse("requestKey", "invalid");
   if (typeof shippingId !== "string" || !shippingId) fields.refuse("shippingId", "required");
   const { payment } = body;
-  if (payment !== "pix" && !(payment === "card" && store.cards)) fields.refuse("payment", "invalid");
+  if (!sale?.received && payment !== "pix" && !(payment === "card" && store.cards)) fields.refuse("payment", "invalid");
   if (!fields.valid || !wanted) throw new Refusal("invalid", fields.problems);
 
   // Not the way to pay, which can change after the order is made, nor the account, which can be left meanwhile.
-  const hash = createHash("sha256").update(JSON.stringify([customer, wanted, shippingId])).digest("hex");
+  const content = [customer, wanted, shippingId, ...(sale ? [sale.id, sale.version, sale.received] : [])];
+  const hash = createHash("sha256").update(JSON.stringify(content)).digest("hex");
   const before = await findRequest(store.database, requestKey, hash);
   if (before) return before;
   if (body.account === true && signedIn?.email !== customer.email) throw new Refusal("signed_out");
 
-  const items = await itemsForSale(store, store.database, wanted);
-  const options = pickup ? [await pickupOption(store.database)] : await shippingOptions(store, items, customer.cep);
+  const items = await itemsForSale(store, store.database, wanted, sale);
+  // The shipping of a received sale is part of the money that came.
+  if (pickup && sale?.received && sale.shipping_cents) throw new Refusal("no_pickup");
+  const offered = pickup ? [await pickupOption(store.database)] : await shippingOptions(store, items, customer.cep);
+  const options = sale && !pickup ? agreedShipping(offered, sale) : offered;
   const option = options.find(({ id }) => id === shippingId);
+  const discountCents = sale?.discount_cents ?? 0;
+  if (sale && discountCents !== expected.discountCents) throw new Refusal("price_changed");
   if (!option || totalOf(items) !== expected.itemsCents || option.priceCents !== expected.shippingCents) {
     throw new Refusal("price_changed");
   }
 
   const made = await store.database.transaction(async (queries) => {
+    if (sale) {
+      // Before the sizes, as everyone who locks both does.
+      const latest = await lockSale(queries, "id", sale.id);
+      if (latest?.order) return { access: { number: latest.order.number, key: latest.order.key }, id: null };
+      if (!latest || latest.lost || latest.version !== sale.version || latest.received !== sale.received) {
+        throw new Refusal("price_changed");
+      }
+    }
     // Whoever wants one of these sizes waits here, so the units counted next are the ones left. Everyone
     // takes them in the same order, so that two orders never wait for each other.
     await queries.query("SELECT 1 FROM product_sizes WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE", [
@@ -126,16 +183,16 @@ export async function createOrder(
     ]);
     const same = await findRequest(queries, requestKey, hash);
     if (same) return { access: same, id: null };
-    const now = await itemsForSale(store, queries, wanted);
+    const now = await itemsForSale(store, queries, wanted, sale);
     const itemsCents = totalOf(now);
     if (itemsCents !== expected.itemsCents) throw new Refusal("price_changed");
 
     const { rows } = await queries.query<{ id: string; number: number; key: string }>(
       `INSERT INTO orders (access_key, request_key, request_hash, test, name, email, whatsapp, cpf, cep, street,
          street_number, complement, district, city, state, items_cents, shipping_cents, total_cents,
-         shipping_service, shipping_name, shipping_days, pickup, expires_at, customer_id)
+         shipping_service, shipping_name, shipping_days, pickup, expires_at, customer_id, sale_id, discount_cents)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22,
-         now() + $23 * interval '1 minute', (SELECT "id" FROM customers WHERE "id" = $24))
+         now() + $23 * interval '1 minute', (SELECT "id" FROM customers WHERE "id" = $24), $25, $26)
        RETURNING id, number, access_key AS key`,
       [
         randomBytes(32).toString("base64url"),
@@ -155,13 +212,15 @@ export async function createOrder(
         customer.state,
         itemsCents,
         option.priceCents,
-        itemsCents + option.priceCents,
+        itemsCents + option.priceCents - discountCents,
         option.id,
         option.name,
         option.days,
         pickup,
         pixMinutes,
         signedIn?.id ?? null,
+        sale?.id ?? null,
+        discountCents,
       ],
     );
     const { id = "", number = 0, key = "" } = rows[0] ?? {};
@@ -175,12 +234,13 @@ export async function createOrder(
     if (signedIn && body.account === true && body.remember === true) {
       await rememberPurchase(queries, signedIn.id, customer, pickup);
     }
+    if (sale?.received) await payOutside(store, queries, id);
     // With a Pix the email waits for its code.
-    if (payment === "card") await (await announce(store, queries, id)).received();
+    else if (payment === "card") await (await announce(store, queries, id)).received();
     return { access: { number, key }, id };
   });
 
-  if (made.id && payment === "pix") {
+  if (made.id && payment === "pix" && !sale?.received) {
     // The order exists either way, and its page offers to try again.
     await startPix(store, made.id).catch((error: unknown) => {
       if (!(error instanceof Refusal)) console.error("pix not started", error instanceof Error ? error.name : "");
