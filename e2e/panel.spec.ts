@@ -377,8 +377,11 @@ test("a page whose answer never comes stops waiting", async () => {
   const other = await page.context().newPage();
   await other.clock.install();
   await other.route("**/api/admin/stock", () => {});
+  // "Carregando" comes already in the page: the clock only moves after the question was asked.
+  const asked = other.waitForRequest("**/api/admin/stock");
   await other.goto("/admin/estoque");
   await expect(other.getByText("Carregando")).toBeVisible();
+  await asked;
   await other.clock.fastForward("00:20");
   await expect(other.getByText("Sem resposta. Confira a internet")).toBeVisible();
   await other.close();
