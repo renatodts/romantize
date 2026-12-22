@@ -178,3 +178,20 @@ test("orders of the last version stay as they were, neither prepared nor sent, a
   // The version still running keeps making orders as it did.
   await run(order("c", "expired"));
 });
+
+test("a refund of the version before parts goes on being all of the payment", async () => {
+  const connection = connect(new PGlite());
+  const dir = await folder({});
+  for (const file of await readdir(migrationsDir)) {
+    if (file < "20261223300000") await cp(new URL(file, migrationsDir), new URL(file, dir));
+  }
+  await migrate(connection, dir);
+  for (const statement of `${order("a", "paid")} INSERT INTO refunds (payment_id) SELECT id FROM payments`.split(";")) {
+    if (statement.trim()) await connection.query(statement);
+  }
+  const { rows: before } = await connection.query("SELECT * FROM refunds");
+  await migrate(connection);
+  const { rows: after } = await connection.query("SELECT * FROM refunds");
+  const part = { cents: null, kept_shipping_cents: 0, kept_return_cents: 0, asked_at: null, by_hand: false };
+  expect(after).toEqual([{ ...before[0], ...part, request_key: expect.any(String) }]);
+});

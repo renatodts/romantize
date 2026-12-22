@@ -1,4 +1,4 @@
-import { type Cards, formatPrice, type Order, type OrderStage, orderQuestion, paidWith, readyIn, refundTime, workingDays } from "@romantize/core";
+import { type Cards, formatPrice, keptCosts, type Order, type OrderStage, orderQuestion, paidWith, readyIn, refundTime, workingDays } from "@romantize/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { renderSVG } from "uqr";
 import { ApiError, api } from "../../components/api";
@@ -278,7 +278,8 @@ function Refund({ order: { refund, payment } }: { order: Order }) {
     );
   }
   const way = payment === "card" ? "no mesmo cartão" : "na conta que fez o Pix";
-  return (
+  const costs = keptCosts(refund.kept);
+  const status = (
     <p role="status">
       {refund.state === "waiting" ? (
         <>
@@ -290,6 +291,13 @@ function Refund({ order: { refund, payment } }: { order: Order }) {
         </>
       )}
     </p>
+  );
+  if (costs.length === 0) return status;
+  return (
+    <>
+      {status}
+      <p>Descontamos do valor pago: {costs.map(([name, cents]) => `${name.toLowerCase()}, ${formatPrice(cents)}`).join("; ")}.</p>
+    </>
   );
 }
 

@@ -6,7 +6,8 @@ import type { Database } from "../database.ts";
 import { createTestDatabase } from "../pglite.testing.ts";
 import { viaCep } from "./addresses.ts";
 import { melhorEnvio, type Parcel, simulatedCarriers } from "./carriers.ts";
-import { type Gateway, isSigned, mercadoPago, simulatedGateway } from "./gateways.ts";
+import { type Gateway, isSigned, mercadoPago, returnedNothing, simulatedGateway } from "./gateways.ts";
+import { ServiceError } from "./outside.ts";
 import { resend } from "./outbox.ts";
 import { onlyTestAccount, readStore } from "./store.ts";
 
@@ -129,7 +130,7 @@ test("Mercado Pago makes a Pix of one hour for the test payer", async () => {
 
 test.each([
   ["processed", "accredited", "paid"],
-  ["processed", "partially_refunded", "closed"],
+  ["processed", "partially_refunded", "partial"],
   ["action_required", "waiting_transfer", "open"],
   ["processing", "in_process", "open"],
   ["canceled", "expired", "closed"],
@@ -295,16 +296,38 @@ test("Resend gets the email with its key", async () => {
 
 test("a refund asks for everything, with a key of its own", async () => {
   answers["POST /v1/orders/ORD01/refund"] = [201, { id: "ORD01", status: "refunded" }];
-  await mercadoPago("t", { test: true, base }).refund("ORD01");
-  expect(received[0]).toMatchObject({ body: "", headers: { "x-idempotency-key": "refund-ORD01" } });
+  await mercadoPago("t", { test: true, base }).refund("ORD01", { cents: null, key: "k1" });
+  expect(received[0]).toMatchObject({ body: "", headers: { "x-idempotency-key": "k1" } });
+});
+
+test("a refund of a part names the payment and the amount", async () => {
+  answers["GET /v1/orders/ORD01"] = [200, { id: "ORD01", status: "processed", transactions: { payments: [{ id: "PAY01" }] } }];
+  answers["POST /v1/orders/ORD01/refund"] = [201, { id: "ORD01", status: "processed", status_detail: "partially_refunded" }];
+  await mercadoPago("t", { test: true, base }).refund("ORD01", { cents: 6500, key: "k2" });
+  expect(received[1]?.headers["x-idempotency-key"]).toBe("k2");
+  expect(JSON.parse(received[1]?.body ?? "")).toEqual({ transactions: [{ id: "PAY01", amount: "65.00" }] });
+});
+
+test.each([
+  [0, "", false],
+  [500, "idempotency_validation_failed", false],
+  [409, "idempotency_key_already_used", false],
+  [409, "order_refund_already_in_process", false],
+  [400, "order_refund_already_in_process", false],
+  [400, "insufficient_amount", true],
+  [429, "too_many_requests", true],
+])("a refund that failed with %s %s returned nothing: %s", (status, code, nothing) => {
+  expect(returnedNothing(new ServiceError("Mercado Pago", status, code))).toBe(nothing);
 });
 
 test("a simulated payment is returned only after it was paid, and stays returned", async () => {
   const charge = { cents: 100, key: "k", payer, method: "visa", type: "credit_card" as const, installments: 1 };
   const paid = await simulation.chargeCard({ ...charge, reference: "a", token: "simulated-approved" });
   const review = await simulation.chargeCard({ ...charge, reference: "b", token: "simulated-review" });
-  await simulation.refund(paid.id);
-  await simulation.refund(review.id);
+  await simulation.refund(paid.id, { cents: 60, key: "k" });
+  expect((await simulation.read(paid.id)).state).toBe("partial");
+  await simulation.refund(paid.id, { cents: null, key: "k" });
+  await simulation.refund(review.id, { cents: null, key: "k" });
   const again = simulatedGateway(database);
   expect([(await again.read(paid.id)).state, (await again.read(review.id)).state]).toEqual(["refunded", "open"]);
 });

@@ -7,6 +7,14 @@ export function formatPrice(cents: number) {
   return rest ? `R$ ${reais},${String(rest).padStart(2, "0")}` : `R$ ${reais}`;
 }
 
+/** `69,90`, `R$ 1.250` or `70`, in cents. Null for zero, and for `69.90`, which could mean two things. */
+export function parsePrice(text: string) {
+  const match = /^(?:R\$\s*)?(\d{1,3}(?:\.\d{3})+|\d{1,5})(?:,(\d{1,2}))?$/.exec(text);
+  if (!match?.[1]) return null;
+  const cents = Number(match[1].replaceAll(".", "")) * 100 + Number((match[2] ?? "").padEnd(2, "0"));
+  return cents > 0 && cents < 10_000_000 ? cents : null;
+}
+
 /** `17/12/2026`, from `2026-12-17`. */
 export const formatDay = (day: string) => day.split("-").reverse().join("/");
 

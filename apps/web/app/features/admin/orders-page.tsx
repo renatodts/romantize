@@ -105,14 +105,14 @@ function OrderLine({ order }: { order: TeamOrderLine }) {
   );
 }
 
-type Marked = Pick<TeamOrderLine, "test" | "status" | "stage" | "pickup" | "gaveUp" | "parcelOut" | "refundDue" | "invoiceIssued">;
+type Marked = Pick<TeamOrderLine, "test" | "status" | "stage" | "pickup" | "gaveUp" | "parcelOut" | "refundByHand" | "invoiceIssued">;
 
 export function Marks({ order, className }: { order: Marked; className?: string }) {
   return (
     <span className={cn("flex flex-wrap content-start gap-1.5", className)}>
-      {order.gaveUp && <Badge variant="destructive">O cliente desistiu</Badge>}
+      {order.gaveUp && <Badge variant="destructive">Em cancelamento</Badge>}
       {order.parcelOut && <Badge variant="destructive">Falta o pacote ou a etiqueta</Badge>}
-      {order.refundDue && <Badge variant="destructive">Falta devolver o dinheiro</Badge>}
+      {order.refundByHand && <Badge variant="destructive">Falta confirmar a devolução</Badge>}
       <Badge variant={order.stage === "undelivered" ? "destructive" : "secondary"}>{placeName(order)}</Badge>
       {order.invoiceIssued === false && <Badge variant="outline">Sem nota</Badge>}
       {order.test && <Badge variant="outline">Teste</Badge>}

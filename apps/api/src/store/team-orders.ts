@@ -2,7 +2,7 @@ import { type OrderView, orderViews, type TeamOrder, type TeamOrderLine, type Te
 import { formatCpf } from "@romantize/core";
 import { readLog } from "../admin/log.ts";
 import type { Queries } from "../database.ts";
-import { gaveUp, readOrder, stageOf } from "./orders.ts";
+import { gaveUp, paidBy, paidCents, readOrder, stageOf } from "./orders.ts";
 import { orderNumber } from "./progress.ts";
 import { Refusal } from "./refusal.ts";
 
@@ -12,11 +12,11 @@ const pageSize = 30;
 const parcelOut = `(orders.status = 'canceled' AND EXISTS (SELECT 1 FROM shipments
   WHERE order_id = orders.id AND status IN ('buying', 'ready', 'posted', 'undelivered')))`;
 
-/** SQL: whether money that was received outside still has to be given back, which only a person does. */
-const refundDue = `(orders.status = 'canceled' AND EXISTS (SELECT 1 FROM refunds JOIN payments ON payments.id = refunds.payment_id
-  WHERE payments.order_id = orders.id AND payments.provider = 'outside' AND refunds.status = 'waiting'))`;
+/** SQL: whether a person has to return the money of a canceled order, or say that they did. */
+const refundByHand = `(orders.status = 'canceled' AND EXISTS (SELECT 1 FROM refunds
+  WHERE payment_id = ${paidBy} AND status = 'waiting' AND by_hand))`;
 
-const waits = `(${parcelOut} OR ${refundDue} OR ${gaveUp} OR COALESCE(${stageOf} IN ('paid', 'preparing', 'undelivered'), false))`;
+const waits = `(${parcelOut} OR ${refundByHand} OR ${gaveUp} OR COALESCE(${stageOf} IN ('paid', 'preparing', 'undelivered'), false))`;
 
 const views: Record<OrderView, string> = {
   todo: waits,
@@ -51,7 +51,8 @@ export async function listTeamOrders(
   const [direction, next] = view === "todo" ? ["ASC", ">"] : ["DESC", "<"];
   const { rows } = await queries.query<Omit<TeamOrderLine, "createdAt"> & { createdAt: Date }>(
     `SELECT number, test, created_at AS "createdAt", name, total_cents AS "totalCents", pickup, status,
-       ${stageOf} AS stage, ${gaveUp} AS "gaveUp", ${parcelOut} AS "parcelOut", ${refundDue} AS "refundDue",
+       ${stageOf} AS stage, ${gaveUp} AS "gaveUp", ${parcelOut} AS "parcelOut",
+       ${refundByHand} AS "refundByHand",
        CASE WHEN paid_at IS NOT NULL THEN invoice_issued END AS "invoiceIssued",
        (SELECT json_agg(json_build_object('name', product_name, 'size', size_label, 'quantity', quantity)
           ORDER BY product_name, size_label) FROM order_items WHERE order_id = orders.id) AS items
@@ -74,10 +75,11 @@ interface TeamRow {
   paid_at: Date | null;
   delivered_at: Date | null;
   cpf: string;
+  paid_cents: number;
+  by_hand: boolean;
   stock_short: boolean;
   invoice_issued: boolean;
   parcel_out: boolean;
-  refund_due: boolean;
   was_sent: boolean;
 }
 
@@ -87,8 +89,8 @@ export const wasSent = `(orders.sent_at IS NOT NULL OR orders.delivered_at IS NO
 
 export async function readTeamOrder(queries: Queries, number: string): Promise<TeamOrder> {
   const { rows } = await queries.query<TeamRow>(
-    `SELECT id, created_at, paid_at, delivered_at, cpf, stock_short, invoice_issued, ${parcelOut} AS parcel_out, ${refundDue} AS refund_due,
-       ${wasSent} AS was_sent
+    `SELECT id, created_at, paid_at, delivered_at, cpf, stock_short, invoice_issued, ${parcelOut} AS parcel_out,
+       ${wasSent} AS was_sent, ${paidCents} AS paid_cents, ${refundByHand} AS by_hand
      FROM orders WHERE number = $1`,
     [orderNumber(number)],
   );
@@ -108,11 +110,12 @@ export async function readTeamOrder(queries: Queries, number: string): Promise<T
     deliveredAt: row.delivered_at?.toISOString() ?? null,
     whatsapp,
     cpf: formatCpf(row.cpf),
+    paidCents: row.paid_cents,
+    refundByHand: row.by_hand,
     stockShort: row.stock_short,
     invoiceIssued: row.paid_at ? row.invoice_issued : null,
     wasSent: row.was_sent,
     parcelOut: row.parcel_out,
-    refundDue: row.refund_due,
     shipment: shipments.rows[0] ?? null,
     history: await readLog(queries, 100, { area: "order", subject: String(order.number) }),
   };

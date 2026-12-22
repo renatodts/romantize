@@ -190,21 +190,44 @@ describe("an order received outside that is canceled", () => {
     const access = await confirmed(shop, sale.link);
     const { number } = access;
     await shop.database.query("UPDATE orders SET paid_at = now() - interval '200 days'");
-    expect(await shop.teamOrder(number, "cancel", { stage: "paid" })).toMatchObject({ refundDue: true });
+    expect(await shop.teamOrder(number, "cancel", { stage: "paid" })).toMatchObject({ refundByHand: true });
     await shop.database.query("UPDATE refunds SET next_at = now() - interval '1 day', created_at = now() - interval '3 days'");
     await returnMoney(shop.store);
     expect(asked(shop)).toEqual([0, 0, 0, 0]);
     expect(await shop.show(access)).toMatchObject({ status: "canceled", refund: { state: "waiting", cents: 6500 } });
-    expect((await shop.teamList("show=todo")).orders).toMatchObject([{ number, refundDue: true }]);
+    expect((await shop.teamList("show=todo")).orders).toMatchObject([{ number, refundByHand: true }]);
     const texts = async (key: string) =>
       (await shop.database.query<{ text: string }>("SELECT text FROM outbox_emails WHERE key LIKE $1", [`${key}:%`])).rows[0]?.text;
-    expect(await texts("order-canceled")).toContain("Combinamos como pelo WhatsApp.");
+    expect(await texts("order-canceled")).toContain("todo o valor, como combinarmos com você pelo WhatsApp.");
     expect(await texts("order-canceled")).not.toContain("mesmo meio");
 
-    expect(await shop.teamOrder(number, "refunded", {})).toMatchObject({ refundDue: false, order: { refund: { state: "done" } } });
+    expect(await shop.teamOrder(number, "refunded", {})).toMatchObject({ refundByHand: false, order: { refund: { state: "done" } } });
     expect(await texts("payment-returned")).toContain("como combinamos");
     expect((await shop.teamList("show=todo")).orders).toEqual([]);
     expect(await refusal(await shop.team(number, "refunded", {}))).toEqual([409, "not_now"]);
+  });
+
+  it("goes back without what the customer pays, when the team says so", async () => {
+    const shop = await createTestStore();
+    const { sale } = await shop.taken(shop.event("sale.won", paidOutside(shop, { shippingCents: 1500, receivedCents: 8000 })));
+    const access = await confirmed(shop, sale.link, { expected: { itemsCents: 6500, discountCents: 0, shippingCents: 1500 } });
+    const choice = { stage: "paid", shippingBy: "customer", returnBy: "store", refundCents: 6500 };
+    const kept = { shippingCents: 1500, returnCents: 0, interestCents: 0 };
+    expect(await shop.teamOrder(access.number, "cancel", choice)).toMatchObject({
+      refundByHand: true,
+      order: { refund: { state: "waiting", cents: 6500, kept } },
+    });
+    await shop.teamOrder(access.number, "refunded", {});
+    expect(await shop.show(access)).toMatchObject({ refund: { state: "done", cents: 6500, kept } });
+    const { rows } = await shop.database.query<{ text: string }>(
+      "SELECT text FROM outbox_emails WHERE split_part(key, ':', 1) IN ('order-canceled', 'payment-returned') ORDER BY key",
+    );
+    expect(rows).toHaveLength(2);
+    for (const { text } of rows) {
+      expect(text).toContain("Descontamos do valor pago");
+      expect(text).not.toContain("mesmo meio");
+    }
+    expect(asked(shop)).toEqual([0, 0, 0, 0]);
   });
 
   it("is only for money received outside", async () => {

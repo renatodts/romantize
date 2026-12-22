@@ -54,7 +54,7 @@ export async function describeOrder(store: Store, queries: Queries, orderId: str
     delivery: order.pickup ? "pickup" : "carrier",
     tracking: order.tracking,
     withdrawalAskedAt: order.withdrawalAskedAt,
-    refund: order.refund,
+    refund: order.refund && { state: order.refund.state, cents: order.refund.cents },
     panelUrl: `${store.siteUrl}/admin/pedidos/${order.number}`,
   };
 }

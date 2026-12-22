@@ -1,4 +1,4 @@
-import type { Order, OrderStatus } from "@romantize/core";
+import type { Kept, Order, OrderStatus } from "@romantize/core";
 import type { Queries } from "../database.ts";
 import { announce } from "./announce.ts";
 import { type GatewayPayment, needsNewKey, type Payer, pixMinutes } from "./gateways.ts";
@@ -170,6 +170,8 @@ export async function recordAnswer(store: Store, payment: Charged, answer: Gatew
     [payment.id, answer.id || null, answer.state],
   );
   if (answer.state === "paid") await markPaid(store, payment, answer.chargedCents);
+  // One that nobody here asked for is left as it is, for a person to look at.
+  if (answer.state === "partial") return (await markPartly(store, payment)) ? "partial" : close(store, payment.id, null);
   if (answer.state === "refunded") await markReturned(store, payment, answer.chargedCents);
   if (answer.state === "closed") return close(store, payment.id, payment.method === "card" ? answer.problem || "refused" : null);
   return answer.state;
@@ -261,9 +263,48 @@ async function isSettled(queries: Queries, saleId: string, orderId: string) {
   return rows.length > 0;
 }
 
-/** Leaves a payment to be returned, once. `returnMoney` does it. */
-export async function askRefund(queries: Queries, paymentId: string) {
-  await queries.query("INSERT INTO refunds (payment_id) VALUES ($1) ON CONFLICT (payment_id) DO NOTHING", [paymentId]);
+/** A refund that is not all of the payment: how much goes back, and what was taken from it. */
+export interface Part {
+  cents: number;
+  kept: Kept;
+}
+
+/**
+ * Leaves a payment to be returned, once, all of it or a part. `returnMoney` does it, or a person when no gateway
+ * has the money.
+ */
+export async function askRefund(queries: Queries, paymentId: string, part: Part | null = null) {
+  await queries.query(
+    `INSERT INTO refunds (payment_id, cents, kept_shipping_cents, kept_return_cents, by_hand)
+     SELECT id, COALESCE($2, CASE WHEN provider = 'outside' THEN charged_cents END), $3, $4, provider = 'outside'
+     FROM payments WHERE id = $1
+     ON CONFLICT (payment_id) DO NOTHING`,
+    [paymentId, part?.cents ?? null, part?.kept.shippingCents ?? 0, part?.kept.returnCents ?? 0],
+  );
+}
+
+/**
+ * Records that a part of the money went back, when the store asked for a part. Answers whether the payment has a
+ * refund at all.
+ */
+async function markPartly(store: Store, payment: Charged) {
+  return store.database.transaction(async (queries) => {
+    await queries.query("SELECT 1 FROM orders WHERE id = $1 FOR UPDATE", [payment.order_id]);
+    await endPart(store, queries, payment, "asked_at IS NOT NULL");
+    const { rows } = await queries.query("SELECT 1 FROM refunds WHERE payment_id = $1", [payment.id]);
+    return rows.length > 0;
+  });
+}
+
+/** Ends the refund of a part that waits, if it is as `which` says, and tells the customer. */
+export async function endPart(store: Store, queries: Queries, payment: Pick<Charged, "id" | "order_id">, which: string) {
+  const { rows } = await queries.query<{ cents: number }>(
+    `UPDATE refunds SET status = 'done', done_at = now(), by_hand = false
+     WHERE payment_id = $1 AND status = 'waiting' AND cents IS NOT NULL AND ${which} RETURNING cents`,
+    [payment.id],
+  );
+  if (rows[0]) await (await announce(store, queries, payment.order_id)).returned(payment.id, rows[0].cents, true);
+  return rows[0]?.cents ?? null;
 }
 
 /** Records that the gateway gave the money back, whether the store asked for it or a person did it there. */
@@ -280,8 +321,16 @@ async function markReturned(store: Store, payment: Charged, chargedCents: number
       chargedCents,
     ]);
     await askRefund(queries, payment.id);
+    // The customer was already told of a part that went back before.
+    const { rows: told } = await queries.query<{ cents: number }>(
+      "SELECT cents FROM refunds WHERE payment_id = $1 AND status = 'done' AND cents IS NOT NULL",
+      [payment.id],
+    );
     const { rows: news } = await queries.query(
-      "UPDATE refunds SET status = 'done', done_at = now() WHERE payment_id = $1 AND status = 'waiting' RETURNING id",
+      // Everything went back, so nothing was taken, whatever was asked for.
+      `UPDATE refunds SET status = 'done', done_at = now(), by_hand = false, cents = NULL, kept_shipping_cents = 0,
+         kept_return_cents = 0
+       WHERE payment_id = $1 AND (status = 'waiting' OR cents IS NOT NULL) RETURNING id`,
       [payment.id],
     );
     if (!news[0]) return;
@@ -298,7 +347,7 @@ async function markReturned(store: Store, payment: Charged, chargedCents: number
     }
     const emails = await announce(store, queries, payment.order_id);
     if (outside) await emails.canceled("outside");
-    await emails.returned(payment.id, chargedCents);
+    await emails.returned(payment.id, chargedCents - (told[0]?.cents ?? 0));
   });
 }
 

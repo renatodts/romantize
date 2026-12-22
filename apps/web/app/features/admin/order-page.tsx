@@ -1,4 +1,4 @@
-import { formatPrice, paidWith, type TeamOrder, whatsappUrl } from "@romantize/core";
+import { formatPrice, keptCosts, paidWith, type TeamOrder, whatsappUrl } from "@romantize/core";
 import { ArrowLeft } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link, useNavigate } from "react-router";
@@ -61,7 +61,10 @@ export function OrderPage({ found }: { found: TeamOrder }) {
               ["Total", <strong key="total">{formatPrice(order.totalCents)}</strong>],
               ...(current.paidAt ? [["Pago com", order.payment === "outside" ? "Recebido fora da loja" : paidWith(order)] as const] : []),
               ...(order.refund
-                ? [[order.refund.state === "done" ? "Devolvido" : "Devolvendo", formatPrice(order.refund.cents)] as const]
+                ? [
+                    ...keptCosts(order.refund.kept).map(([name, cents]) => [`Descontado, ${name.toLowerCase()}`, formatPrice(cents)] as const),
+                    [order.refund.state === "done" ? "Devolvido" : "Devolvendo", formatPrice(order.refund.cents)] as const,
+                  ]
                 : []),
             ]}
           />
@@ -156,14 +159,22 @@ function BackLink() {
   );
 }
 
-function Notes({ current: { order, stockShort, parcelOut, refundDue, wasSent, shipment } }: { current: TeamOrder }) {
+function Notes({ current: { order, stockShort, parcelOut, wasSent, shipment, refundByHand } }: { current: TeamOrder }) {
   const notes: [title: string, text: string][] = [];
   if (order.withdrawalAskedAt) {
     notes.push([
-      `O cliente desistiu da compra em ${formatDate(order.withdrawalAskedAt)}`,
+      `Em cancelamento: o cliente pediu em ${formatDate(order.withdrawalAskedAt)}`,
       wasSent
         ? "Combine a volta das velas pelo WhatsApp. O dinheiro volta quando você cancelar o pedido, e a lei pede que seja logo."
-        : "As velas ainda não saíram. O dinheiro volta quando você cancelar o pedido, e a lei pede que seja logo.",
+        : "As velas ainda não saíram: não envie este pedido. O dinheiro volta quando você cancelar o pedido, e a lei pede que seja logo.",
+    ]);
+  }
+  if (refundByHand && order.refund) {
+    notes.push([
+      `Falta confirmar a devolução de ${formatPrice(order.refund.cents)}`,
+      order.payment === "outside"
+        ? "O dinheiro foi recebido fora da loja, então a devolução também é com vocês. Devolva, e depois marque aqui."
+        : "A loja não conseguiu confirmar e parou de pedir, para não devolver duas vezes. Veja no Mercado Pago quanto já voltou, devolva o que faltar por lá e marque aqui.",
     ]);
   }
   if (order.stage === "undelivered") {
@@ -175,12 +186,6 @@ function Notes({ current: { order, stockShort, parcelOut, refundDue, wasSent, sh
         ? ["A etiqueta deste pedido ainda está sendo cancelada", "Não poste o pacote."]
         : ["O pacote deste pedido cancelado não voltou", "Quando ele chegar, marque aqui e conte as velas no estoque."],
     );
-  }
-  if (refundDue) {
-    notes.push([
-      "Falta devolver o dinheiro deste pedido",
-      "Ele foi recebido fora da loja, então a devolução também é com vocês. Devolva, e depois marque aqui.",
-    ]);
   }
   if (stockShort) {
     notes.push(["Faltaram velas no estoque quando este pedido foi pago", "Confira se dá para produzir antes de prometer o prazo."]);

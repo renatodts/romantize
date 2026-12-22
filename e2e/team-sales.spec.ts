@@ -64,11 +64,13 @@ test("the team marks a sale as paid, completes it, cancels the order and gives t
   await page.getByRole("link", { name: /^Abrir o pedido/ }).first().click();
   await expect(page.getByText("Recebido fora da loja")).toBeVisible();
   await button("Cancelar pedido").click();
-  await expect(page.getByRole("alertdialog")).toContainText("quem devolve");
-  await button("Sim, cancelar").click();
-  await expect(page.getByText("Falta devolver o dinheiro", { exact: true })).toBeVisible();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("quem devolve são vocês");
+  await dialog.getByRole("button", { name: "Cancelar pedido" }).click();
+  const waits = page.getByText(/^Falta confirmar a devolução de/);
+  await expect(waits).toBeVisible();
   await button("Já devolvi o dinheiro").click();
   await button("Sim, já devolvi").click();
-  await expect(page.getByText("Falta devolver o dinheiro", { exact: true })).toBeHidden();
-  await expect(page.getByText("marcou o dinheiro como devolvido")).toBeVisible();
+  await expect(waits).toBeHidden();
+  await expect(page.getByText(/^devolução de .* confirmada/)).toBeVisible();
 });

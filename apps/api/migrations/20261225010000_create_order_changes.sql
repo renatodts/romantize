@@ -55,7 +55,7 @@ CREATE TRIGGER shipments_changed AFTER UPDATE ON shipments FOR EACH ROW
   EXECUTE FUNCTION note_order_change();
 CREATE TRIGGER refunds_made AFTER INSERT ON refunds FOR EACH ROW EXECUTE FUNCTION note_order_change();
 CREATE TRIGGER refunds_changed AFTER UPDATE ON refunds FOR EACH ROW
-  WHEN (OLD.status IS DISTINCT FROM NEW.status) EXECUTE FUNCTION note_order_change();
+  WHEN ((OLD.status, OLD.cents) IS DISTINCT FROM (NEW.status, NEW.cents)) EXECUTE FUNCTION note_order_change();
 
 -- The orders of before are told too, oldest first.
 INSERT INTO order_changes (order_id) SELECT id FROM orders ORDER BY number;

@@ -10,6 +10,7 @@ import {
   lateRefundEmail,
   paidEmail,
   receivedEmail,
+  refundByHandEmail,
   returnedEmail,
   sentEmail,
   teamCanceledEmail,
@@ -57,8 +58,14 @@ export async function announce(store: Store, queries: Queries, orderId: string) 
       await customer(`order-canceled:${orderId}`, canceledEmail(letter, why));
       if (why !== "unpaid" && why !== "team") await team(`order-canceled-team:${orderId}`, teamCanceledEmail(letter, why));
     },
-    returned: (paymentId: string, cents: number) =>
-      customer(`payment-returned:${paymentId}`, returnedEmail(letter, cents)),
+    returned: (paymentId: string, cents: number, isPart = false) =>
+      // A part, and later the rest, are two emails.
+      customer(`payment-returned:${paymentId}${isPart ? ":part" : ""}`, returnedEmail(letter, cents, isPart)),
+    refundByHand: (paymentId: string, cents: number) =>
+      team(
+        `refund-by-hand-team:${paymentId}`,
+        refundByHandEmail(letter, cents, `${store.siteUrl}/admin/pedidos/${order.number}`),
+      ),
     lateRefund: (paymentId: string, cents: number) =>
       team(`refund-late-team:${paymentId}`, lateRefundEmail(letter, cents)),
   };

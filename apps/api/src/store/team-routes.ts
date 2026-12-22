@@ -4,9 +4,9 @@ import { failure } from "../failure.ts";
 import { jsonBody, type StaffEnv } from "../staff/routes.ts";
 import { cancelByTeam } from "./cancel.ts";
 import { buyLabel, cancelLabel, labelFile, offerLabel } from "./labels.ts";
-import { keepOrder, markDelivered, markInvoice, markBack, markSent, startPreparing } from "./progress.ts";
+import { keepOrder, markDelivered, markInvoice, markBack, markSent, recordGaveUp, startPreparing } from "./progress.ts";
 import { answer } from "./routes.ts";
-import { markRefunded } from "./refunds.ts";
+import { confirmReturned } from "./refunds.ts";
 import type { Store } from "./store.ts";
 import { listTeamOrders, readTeamOrder } from "./team-orders.ts";
 
@@ -19,8 +19,9 @@ const steps: Record<string, Step> = {
   delivered: markDelivered,
   returned: markBack,
   kept: keepOrder,
+  "gave-up": recordGaveUp,
   cancel: cancelByTeam,
-  refunded: markRefunded,
+  refunded: confirmReturned,
   label: buyLabel,
   "label/cancel": cancelLabel,
 };
