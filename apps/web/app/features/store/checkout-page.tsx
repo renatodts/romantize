@@ -265,7 +265,7 @@ export function CheckoutPage({ site }: { site: SiteCatalog }) {
     <SitePage site={site} isPurchase>
       <div className="checkout">
         <h1>Sua compra</h1>
-        <TestNotice />
+        {site.store?.test && <TestNotice />}
         <noscript>
           <p>Para comprar pelo site, ligue o JavaScript do navegador. Se preferir, peça pelo WhatsApp.</p>
         </noscript>

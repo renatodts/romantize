@@ -28,6 +28,10 @@ export interface CarrierOption {
   days: number;
 }
 
+/** Where nothing is charged or sent. Its accounts and tokens are not those of the real address. */
+export const sandbox = "https://sandbox.melhorenvio.com.br";
+export const production = "https://melhorenvio.com.br";
+
 export type QuoteShipping = (parcel: Parcel) => Promise<CarrierOption[]>;
 
 export const reais = (cents: number) => cents / 100;
@@ -57,7 +61,7 @@ export async function calculate(token: string, base: string, parcel: Parcel, ser
   return Array.isArray(answer) ? answer : [answer];
 }
 
-export function melhorEnvio(token: string, base = "https://sandbox.melhorenvio.com.br"): QuoteShipping {
+export function melhorEnvio(token: string, base: string): QuoteShipping {
   return async (parcel) => (await calculate(token, base, parcel)).flatMap(readService);
 }
 

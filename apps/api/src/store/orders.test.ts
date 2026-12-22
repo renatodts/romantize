@@ -643,7 +643,7 @@ describe("emails", () => {
 
   test("without a provider, each email is recorded as simulated", async () => {
     await pay();
-    await sendEmails({ database: shop.database, sendEmail: null });
+    await sendEmails({ database: shop.database, sendEmail: null, test: true });
     expect((await outcomes()).at(-1)).toEqual({ key: "order-paid-team", outcome: "simulated" });
   });
 });

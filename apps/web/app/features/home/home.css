@@ -52,6 +52,10 @@
   font-size: 1.0625rem;
 }
 
+.photo-copy a + button {
+  margin-left: 1.75rem;
+}
+
 .photos :focus-visible {
   outline-color: var(--white);
 }
@@ -83,6 +87,43 @@
 
 .photo-index a[aria-current] {
   font-weight: 600;
+}
+
+/* The candles to buy, in the panel at the side. */
+
+.quick-buy {
+  display: grid;
+  gap: 1rem;
+}
+
+.quick-buy li {
+  display: grid;
+  grid-template-columns: 7rem 1fr;
+  gap: 1rem;
+  border-top: 1px solid var(--line);
+  padding: 1rem 0;
+}
+
+.quick-buy h3 {
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.quick-buy .sizes {
+  margin: 0.25rem 0;
+}
+
+.quick-scent {
+  color: var(--soft);
+}
+
+.quick-price {
+  margin-bottom: 0.5rem;
+  font-weight: 600;
+}
+
+.quick-buy li .button {
+  width: 100%;
 }
 
 @media (max-width: 47.99em) {

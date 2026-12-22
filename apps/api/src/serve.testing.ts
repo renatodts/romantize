@@ -27,6 +27,8 @@ const store: Store = {
   database,
   siteUrl,
   test: true,
+  sells: true,
+  labelsUntil: null,
   findAddress: async (cep) =>
     cep === "01310100" ? { street: "Avenida Paulista", district: "Bela Vista", city: "São Paulo", state: "SP" } : null,
   quoteShipping: simulatedCarriers,

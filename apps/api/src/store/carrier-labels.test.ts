@@ -189,12 +189,16 @@ test("a refusal keeps its words apart from the log, and trouble of the service i
   for (const status of [0, 401, 429, 500]) expect(wasRefused(new ServiceError("Melhor Envio", status))).toBe(false);
 });
 
-test("the only address of Melhor Envio in the code is its sandbox", async () => {
+test("the addresses of Melhor Envio are in one place, where the store chooses between them", async () => {
   const { readdir, readFile } = await import("node:fs/promises");
-  const found: string[] = [];
+  const found: [string, string][] = [];
   for (const file of await readdir(new URL("../", import.meta.url), { recursive: true })) {
     if (!file.endsWith(".ts") || file.endsWith(".test.ts")) continue;
-    found.push(...((await readFile(new URL(`../${file}`, import.meta.url), "utf8")).match(/[\w.]*melhorenvio\.com\.br/g) ?? []));
+    const text = await readFile(new URL(`../${file}`, import.meta.url), "utf8");
+    for (const [address] of text.matchAll(/[\w.]*melhorenvio\.com\.br/g)) found.push([file, address]);
   }
-  expect(new Set(found)).toEqual(new Set(["sandbox.melhorenvio.com.br"]));
+  expect(found).toEqual([
+    ["store/carriers.ts", "sandbox.melhorenvio.com.br"],
+    ["store/carriers.ts", "melhorenvio.com.br"],
+  ]);
 });

@@ -6,6 +6,7 @@ import { readCatalog, readPhoto } from "./catalog.ts";
 import { type Database, insertNatalContact } from "./database.ts";
 import { failure } from "./failure.ts";
 import { parseNatalContact } from "./natal-contact.ts";
+import { limited } from "./store/limits.ts";
 import { storeRoutes } from "./store/routes.ts";
 import type { Store } from "./store/store.ts";
 import { loginRoutes, onlyAt, type Staff } from "./staff/routes.ts";
@@ -42,7 +43,11 @@ export function createApi(database: Database, { version = "dev", staff = null, s
     });
   });
 
-  api.post("/natal-contact", async (c) => {
+  // A family or an event may share one address, so these only stop a flood.
+  const refusal = { ok: false };
+  const contacts = limited({ windowMs: 10 * 60_000, each: 120, all: 2000, refusal });
+  const small = bodyLimit({ maxSize: 10_000, onError: (c) => c.json(refusal, 413) });
+  api.post("/natal-contact", contacts, small, async (c) => {
     let payload: unknown;
     try {
       payload = await c.req.json();

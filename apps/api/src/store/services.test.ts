@@ -6,7 +6,7 @@ import type { Database } from "../database.ts";
 import { createTestDatabase } from "../pglite.testing.ts";
 import { viaCep } from "./addresses.ts";
 import { melhorEnvio, type Parcel, simulatedCarriers } from "./carriers.ts";
-import { type Gateway, isSigned, mercadoPagoTest, simulatedGateway } from "./gateways.ts";
+import { type Gateway, isSigned, mercadoPago, simulatedGateway } from "./gateways.ts";
 import { resend } from "./outbox.ts";
 import { onlyTestAccount, readStore } from "./store.ts";
 
@@ -52,6 +52,7 @@ const parcel: Parcel = {
   ],
   contact: "loja@romantize.test",
 };
+const payer = { name: "Ana Maria Souza", email: "ana@example.com", cpf: "52998224725" };
 const quotes = "POST /api/v2/me/shipment/calculate";
 const service = {
   id: 1,
@@ -115,7 +116,7 @@ test("Mercado Pago makes a Pix of one hour for the test payer", async () => {
       transactions: { payments: [{ payment_method: { qr_code: "000201", ticket_url: "https://mp/t", qr_code_base64: "" } }] },
     },
   ];
-  const pix = await mercadoPagoTest("t", base).createPix({ reference: "ref", cents: 8390, key: "k" });
+  const pix = await mercadoPago("t", { test: true, base }).createPix({ reference: "ref", cents: 8390, key: "k", payer });
   expect(pix).toEqual({ id: "ORD01", code: "000201", url: "https://mp/t" });
   expect(received[0]?.headers["x-idempotency-key"]).toBe("k");
   expect(JSON.parse(received[0]?.body ?? "")).toMatchObject({
@@ -140,13 +141,14 @@ test.each([
     200,
     { id: "ORD01", status, status_detail: detail, external_reference: "ref", total_amount: "83.90" },
   ];
-  expect(await mercadoPagoTest("t", base).read("ORD01")).toMatchObject({ id: "ORD01", state, reference: "ref", cents: 8390 });
+  expect(await mercadoPago("t", { test: true, base }).read("ORD01")).toMatchObject({ id: "ORD01", state, reference: "ref", cents: 8390 });
 });
 
 const charge = {
   reference: "pay-1",
   cents: 8390,
   key: "k",
+  payer,
   token: "tok",
   method: "master",
   type: "credit_card" as const,
@@ -165,7 +167,7 @@ test("Mercado Pago charges a card by its token, and answers with the interest", 
       total_paid_amount: "91.20",
     },
   ];
-  expect(await mercadoPagoTest("t", base).chargeCard(charge)).toEqual({
+  expect(await mercadoPago("t", { test: true, base }).chargeCard(charge)).toEqual({
     id: "ORD02",
     state: "paid",
     reference: "pay-1",
@@ -207,7 +209,7 @@ test.each([
   ["nothing to read", "<html>", { id: "", problem: "" }],
 ])("a refused card with %s is an answer", async (_, body, expected) => {
   answers["POST /v1/orders"] = [402, body];
-  expect(await mercadoPagoTest("t", base).chargeCard(charge)).toMatchObject({ state: "closed", ...expected });
+  expect(await mercadoPago("t", { test: true, base }).chargeCard(charge)).toMatchObject({ state: "closed", ...expected });
 });
 
 test("a charge is found by its reference, in the days it may be", async () => {
@@ -219,7 +221,7 @@ test("a charge is found by its reference, in the days it may be", async () => {
     end_date: new Date().toISOString(),
   });
   const search = `GET /v1/orders?${query}`;
-  const gateway = mercadoPagoTest("t", base);
+  const gateway = mercadoPago("t", { test: true, base });
   answers[search] = [200, { data: [{ id: "A", external_reference: "pay-10" }, { id: "B", external_reference: "pay-1" }] }];
   expect(await gateway.find("pay-1", since)).toBe("B");
   answers[search] = [200, { data: [] }];
@@ -232,7 +234,7 @@ test("a charge is found by its reference, in the days it may be", async () => {
 
 test("a simulated Pix that was canceled is not paid, and a paid one is not canceled", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
-  const make = (key: string) => simulation.createPix({ reference: "ref", cents: 100, key });
+  const make = (key: string) => simulation.createPix({ reference: "ref", cents: 100, key, payer });
   const [canceled, paid] = [await make("a"), await make("b")];
   await simulation.cancel(canceled.id);
   vi.advanceTimersByTime(30_000);
@@ -257,7 +259,7 @@ test("a simulated card ends as it was chosen to", async () => {
 
 test("an error keeps the service's code, and nothing it wrote", async () => {
   answers["POST /v1/orders"] = [400, { errors: [{ code: "property_value", message: "ana@example.com is bad" }] }];
-  const attempt = mercadoPagoTest("t", base).createPix({ reference: "r", cents: 1, key: "k" });
+  const attempt = mercadoPago("t", { test: true, base }).createPix({ reference: "r", cents: 1, key: "k", payer });
   await expect(attempt).rejects.toThrow(/^Mercado Pago answered 400 \(property_value\)$/);
 });
 
@@ -293,12 +295,12 @@ test("Resend gets the email with its key", async () => {
 
 test("a refund asks for everything, with a key of its own", async () => {
   answers["POST /v1/orders/ORD01/refund"] = [201, { id: "ORD01", status: "refunded" }];
-  await mercadoPagoTest("t", base).refund("ORD01");
+  await mercadoPago("t", { test: true, base }).refund("ORD01");
   expect(received[0]).toMatchObject({ body: "", headers: { "x-idempotency-key": "refund-ORD01" } });
 });
 
 test("a simulated payment is returned only after it was paid, and stays returned", async () => {
-  const charge = { cents: 100, key: "k", method: "visa", type: "credit_card" as const, installments: 1 };
+  const charge = { cents: 100, key: "k", payer, method: "visa", type: "credit_card" as const, installments: 1 };
   const paid = await simulation.chargeCard({ ...charge, reference: "a", token: "simulated-approved" });
   const review = await simulation.chargeCard({ ...charge, reference: "b", token: "simulated-review" });
   await simulation.refund(paid.id);
@@ -326,7 +328,7 @@ test("a signature covers the payment, the request and the time", () => {
 
 test("a simulated Pix pays itself, with nothing kept in memory", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
-  const { id } = await simulation.createPix({ reference: "ref", cents: 8390, key: "k" });
+  const { id } = await simulation.createPix({ reference: "ref", cents: 8390, key: "k", payer });
   expect(await simulation.read(id)).toMatchObject({ id, state: "open", reference: "ref", cents: 8390 });
   vi.advanceTimersByTime(29_000);
   expect((await simulation.read(id)).state).toBe("open");
@@ -335,18 +337,19 @@ test("a simulated Pix pays itself, with nothing kept in memory", async () => {
   vi.useRealTimers();
 });
 
-test("only STORE_MODE=test turns the store on, and what has no credential is simulated", async () => {
+test("STORE_MODE=test turns the store on in test, and what has no credential is simulated", async () => {
+  const none = { test: false, real: false };
   const site = { SITE_URL: "https://loja.test" };
-  for (const env of [{}, site, { ...site, STORE_MODE: "live" }, { STORE_MODE: "test" }]) {
-    expect(readStore(env, database)).toBeNull();
+  for (const env of [{}, site, { ...site, STORE_MODE: "on" }, { STORE_MODE: "test" }]) {
+    expect(readStore(env, database, none)).toBeNull();
   }
-  const store = readStore({ ...site, STORE_MODE: "test" }, database);
+  const store = readStore({ ...site, STORE_MODE: "test" }, database, none);
   expect(store).toMatchObject({ test: true, sendEmail: null, webhookSecret: null, cards: { publicKey: null } });
   // The key of the form and the credential go together.
   const token = { ...site, STORE_MODE: "test", MERCADO_PAGO_TOKEN: "t" };
-  expect(readStore(token, database)?.cards).toBeNull();
-  expect(readStore({ ...token, MERCADO_PAGO_PUBLIC_KEY: "k" }, database)?.cards).toEqual({ publicKey: "k" });
-  expect(readStore({ ...site, STORE_MODE: "test", MERCADO_PAGO_PUBLIC_KEY: "k" }, database)?.cards).toEqual({
+  expect(readStore(token, database, none)?.cards).toBeNull();
+  expect(readStore({ ...token, MERCADO_PAGO_PUBLIC_KEY: "k" }, database, none)?.cards).toEqual({ publicKey: "k" });
+  expect(readStore({ ...site, STORE_MODE: "test", MERCADO_PAGO_PUBLIC_KEY: "k" }, database, none)?.cards).toEqual({
     publicKey: null,
   });
   expect((await store?.gateway())?.name).toBe("simulation");

@@ -5,7 +5,7 @@ import { Hono } from "hono";
 import { compress } from "hono/compress";
 import { etag } from "hono/etag";
 import { createRequestHandler, type ServerBuild } from "react-router";
-import { asksPassword } from "./panel-path.ts";
+import { asksPassword, isOrder, isPurchase } from "./panel-path.ts";
 
 interface SiteEnv {
   /** The commit this site was built from. */
@@ -30,6 +30,9 @@ const ownPolicy = [
 /** Where Mercado Pago's card form comes from. It opens only on the page of an order. */
 const cardForm = "https://*.mercadopago.com https://*.mercadopago.com.br https://*.mercadolibre.com https://*.mlstatic.com";
 
+const ownScripts = (pathname: string) =>
+  `script-src 'self' 'unsafe-inline'${isOrder(pathname) ? ` ${cardForm}` : ""}`;
+
 /** Serves the prerendered pages and files in `clientDir`, and renders anything else. */
 export function createSite(build: ServerBuild, clientDir: string, env: SiteEnv = {}) {
   const root = resolve(clientDir);
@@ -41,13 +44,15 @@ export function createSite(build: ServerBuild, clientDir: string, env: SiteEnv =
   site.use(async (c, next) => {
     await next();
     const { pathname } = new URL(c.req.url);
+    const isTest = env.SITE_ENV === "test";
     c.header("X-Version", env.VERSION ?? "dev");
-    if (env.SITE_ENV === "test") {
-      // Not a real visit, and not a page to find in a search. The policy blocks the Google tag.
-      c.header("X-Robots-Tag", "noindex, nofollow");
-      const others = pathname.startsWith("/pedidos/") ? ` ${cardForm}` : "";
-      c.header("Content-Security-Policy", `script-src 'self' 'unsafe-inline'${others}`);
-    }
+    // Not a real visit, and not a page to find in a search.
+    if (isTest) c.header("X-Robots-Tag", "noindex, nofollow");
+    // At the test address this also blocks the Google tag.
+    const scripts = isTest || isPurchase(pathname) ? [ownScripts(pathname)] : [];
+    c.header("Content-Security-Policy", [...scripts, "frame-ancestors 'none'"].join("; "));
+    // The proxy ends the encryption and says here how the visitor came. Subdomains have other uses.
+    if (c.req.header("x-forwarded-proto") === "https") c.header("Strict-Transport-Security", "max-age=31536000");
     const guarded = asksPassword(pathname);
     if (guarded) {
       c.header("X-Robots-Tag", "noindex, nofollow");

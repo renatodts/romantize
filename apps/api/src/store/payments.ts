@@ -1,7 +1,7 @@
 import type { Order, OrderStatus } from "@romantize/core";
 import type { Queries } from "../database.ts";
 import { announce } from "./announce.ts";
-import { type GatewayPayment, needsNewKey, pixMinutes } from "./gateways.ts";
+import { type GatewayPayment, needsNewKey, type Payer, pixMinutes } from "./gateways.ts";
 import { openOrder, readOrder } from "./orders.ts";
 import { logged, ServiceError } from "./outside.ts";
 import { dropLabel } from "./parcels.ts";
@@ -33,12 +33,15 @@ export async function restartPix(store: Store, number: string, key: string): Pro
 export async function startPix(store: Store, orderId: string) {
   const gateway = await store.gateway().catch(unavailable);
   const attempt = await store.database.transaction(async (queries) => {
-    const { rows } = await queries.query<{ status: OrderStatus; over: boolean; total_cents: number }>(
-      "SELECT status, expires_at <= now() AS over, total_cents FROM orders WHERE id = $1 FOR UPDATE",
+    const { rows } = await queries.query<Payer & { status: OrderStatus; over: boolean; total_cents: number; test: boolean }>(
+      "SELECT status, expires_at <= now() AS over, total_cents, test, name, email, cpf FROM orders WHERE id = $1 FOR UPDATE",
       [orderId],
     );
     const order = rows[0];
     if (order?.status !== "awaiting_payment" || order.over) throw new Refusal("not_awaiting");
+    // Its money would go to, or come from, the wrong place.
+    if (order.test !== store.test) throw new Refusal("unavailable");
+    const payer = { name: order.name, email: order.email, cpf: order.cpf };
     // What another gateway was asked for never showed a code, so it is left behind.
     await queries.query(
       `UPDATE payments SET status = 'closed'
@@ -53,17 +56,17 @@ export async function startPix(store: Store, orderId: string) {
     // It may still be approved, so nothing else can be paid meanwhile.
     if (current.rows[0]?.method === "card") throw new Refusal("card_checking");
     if (current.rows[0]?.status === "open") return null;
-    if (current.rows[0]) return { ...current.rows[0], cents: order.total_cents };
+    if (current.rows[0]) return { ...current.rows[0], cents: order.total_cents, payer };
     const created = await queries.query<{ id: string; key: string }>(
       "INSERT INTO payments (order_id, provider) VALUES ($1, $2) RETURNING id, idempotency_key AS key",
       [orderId, gateway.name],
     );
-    return { id: created.rows[0]?.id ?? "", key: created.rows[0]?.key ?? "", cents: order.total_cents };
+    return { id: created.rows[0]?.id ?? "", key: created.rows[0]?.key ?? "", cents: order.total_cents, payer };
   });
   if (!attempt) return;
 
   const pix = await gateway
-    .createPix({ reference: orderId, cents: attempt.cents, key: attempt.key })
+    .createPix({ reference: orderId, cents: attempt.cents, key: attempt.key, payer: attempt.payer })
     .catch(async (error: unknown) => {
       if (needsNewKey(error)) {
         await store.database.query(

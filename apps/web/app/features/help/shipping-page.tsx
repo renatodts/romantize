@@ -39,8 +39,20 @@ export function ShippingPage({ site }: { site: SiteCatalog }) {
         Quem compra a distância, como pelo {site.store?.selling ? "site ou pelo WhatsApp" : "WhatsApp"}, pode desistir em até 7 dias depois de receber o produto e tem de
         volta o que pagou. É o que garante o artigo 49 do Código de Defesa do Consumidor.
       </p>
+      <p className="draft">
+        Ainda em definição: quem paga o frete da volta e o que fazemos com as velas devolvidas.
+      </p>
       <h2>Se a vela chegar com problema</h2>
       <p>Mande uma foto da vela e da embalagem e conte o que aconteceu, para resolvermos com você.</p>
+      <p>
+        Isso não é desistência: por lei, você tem 30 dias para reclamar de um defeito, e os seus direitos estão nos{" "}
+        <a href="/termos">Termos</a>.
+      </p>
+      <h2>Se o prazo passar</h2>
+      <p>
+        Fale com a gente. Além de acompanhar a entrega com a transportadora, você pode escolher receber outra vela
+        equivalente ou o dinheiro de volta.
+      </p>
       <ContactLink className="text-link" />
     </PolicyPage>
   );

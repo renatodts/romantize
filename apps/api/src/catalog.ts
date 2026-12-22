@@ -2,7 +2,7 @@ import type { Catalog, CatalogBanner, CatalogCollection, CatalogProduct, Catalog
 import { bagLimits, formatCep, formatCnpj } from "@romantize/core";
 import type { Queries } from "./database.ts";
 import type { Store } from "./store/store.ts";
-import { heldUnits, isPacked, saleOf, storeIsReady } from "./store/sale.ts";
+import { heldUnits, isPacked, isSelling, saleOf } from "./store/sale.ts";
 
 interface SettingsRow {
   legal_name: string;
@@ -34,10 +34,10 @@ type ProductRow = Omit<CatalogProduct, "sizes"> & {
 /** What is published. `store` is null while the site does not sell online. */
 export async function readCatalog(
   database: Queries,
-  store: Pick<Store, "test" | "cards"> | null = null,
+  store: Pick<Store, "test" | "sells" | "cards"> | null = null,
   accounts = false,
 ): Promise<Catalog> {
-  const selling = store !== null && (await storeIsReady(database));
+  const selling = await isSelling(store, database);
   const products = await database.query<ProductRow>(
     `
     SELECT products.slug, products.collection, collections.slug AS "collectionSlug",
@@ -92,8 +92,9 @@ export async function readCatalog(
       email: row.email,
       whatsapp: row.whatsapp,
       selling,
+      test: store?.test ?? false,
       pickupDays: selling && row.pickup ? row.preparation_days : null,
-      cards: selling ? store.cards : null,
+      cards: selling ? (store?.cards ?? null) : null,
       accounts,
     },
     products: products.rows.map((product) => ({

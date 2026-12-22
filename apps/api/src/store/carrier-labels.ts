@@ -101,12 +101,8 @@ const stops: Record<string, string> = {
   suspended: "A etiqueta está suspensa no Melhor Envio.",
 };
 
-/** The labels of Melhor Envio. Its only address here is the sandbox, where nothing is charged or sent. */
-export function melhorEnvioLabels(
-  token: string,
-  contact: () => Promise<string>,
-  base = "https://sandbox.melhorenvio.com.br",
-): Labels {
+/** The labels of Melhor Envio. At its real address each one that is paid costs money. */
+export function melhorEnvioLabels(token: string, contact: () => Promise<string>, base: string): Labels {
   const call = async (method: string, path: string, body?: unknown) =>
     callService("Melhor Envio", `${base}/api/v2/me${path}`, {
       method,

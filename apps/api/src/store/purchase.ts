@@ -17,7 +17,7 @@ import { readCustomer } from "./customer.ts";
 import { pixMinutes } from "./gateways.ts";
 import { startPix } from "./payments.ts";
 import { Refusal, unavailable } from "./refusal.ts";
-import { type Item, isUuid, readItem, storeIsReady } from "./sale.ts";
+import { type Item, isSelling, isUuid, readItem } from "./sale.ts";
 import type { Store } from "./store.ts";
 
 interface BoughtItem extends Item {
@@ -39,7 +39,7 @@ function parseItems(value: unknown): BagItem[] | null {
 }
 
 async function itemsForSale(store: Store, queries: Queries, wanted: BagItem[]): Promise<BoughtItem[]> {
-  const ready = await storeIsReady(queries);
+  const ready = await isSelling(store, queries);
   const items: BoughtItem[] = [];
   for (const { sizeId, quantity } of wanted) {
     const item = ready ? await readItem(queries, sizeId, store.test) : null;

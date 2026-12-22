@@ -5,6 +5,8 @@ test("sends the page, its metadata and the store data in the HTML", async ({ req
   expect(response.headers()["x-catalog"]).toBe("fresh");
   const html = await response.text();
   expect(html).toContain("Três fragrâncias para desacelerar");
+  // This store does not sell, so nothing offers it.
+  expect(html).not.toContain("Comprar");
   expect(html).toContain('"telephone":"+5548936182576"');
   expect(html).toContain("<title>Romantize Home · Velas artesanais</title>");
   expect(html).toContain('<link rel="canonical" href="https://romantize.com/"/>');

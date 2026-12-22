@@ -43,7 +43,9 @@ interface Waiting extends Email {
  * Sends the emails whose time has come, those of orders before those of accounts. A failure waits 1, 2, 4...
  * minutes, up to an hour.
  */
-export async function sendEmails({ database, sendEmail }: { database: Database; sendEmail: Mailer | null }) {
+export async function sendEmails({ database, sendEmail, test }: { database: Database; sendEmail: Mailer | null; test: boolean }) {
+  // A real email is never taken as sent. It waits for the credential.
+  if (!sendEmail && !test) return;
   // Resend forgets a key after 24 hours. Before that, the same email can be sent again without a copy.
   const { rows } = await database.query<Waiting>(
     `UPDATE outbox_emails SET attempts = attempts + 1, first_attempt_at = COALESCE(first_attempt_at, now()),

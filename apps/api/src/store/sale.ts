@@ -2,6 +2,7 @@ import type { Sale } from "@romantize/core";
 import { companyGaps, shippingGaps } from "../admin/overview.ts";
 import { readSettings } from "../admin/settings.ts";
 import type { Queries } from "../database.ts";
+import type { Store } from "./store.ts";
 
 /** SQL: the units of `product_sizes` that waiting orders hold. Test orders and real ones never compete. */
 export const heldUnits = (test: string, except = "NULL") => `(
@@ -14,8 +15,9 @@ export const heldUnits = (test: string, except = "NULL") => `(
 export const isPacked = `(product_sizes.weight_g IS NOT NULL AND product_sizes.length_cm IS NOT NULL
   AND product_sizes.width_cm IS NOT NULL AND product_sizes.height_cm IS NOT NULL)`;
 
-/** Whether everything the law and the shipping need is filled in. */
-export async function storeIsReady(queries: Queries) {
+/** Whether the store takes new purchases, with everything the law and the shipping need filled in. */
+export async function isSelling(store: Pick<Store, "sells"> | null, queries: Queries) {
+  if (!store?.sells) return false;
   const settings = await readSettings(queries);
   return companyGaps(settings).length === 0 && shippingGaps(settings).length === 0;
 }

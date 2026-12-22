@@ -16,6 +16,12 @@ test("one photo per collection with candles, in the team's order, with the numbe
   expect(sections[1]).toMatchObject({ text: "Uma fragrância", photo: { tall: { src: "natal" } } });
 });
 
+test("a photo sells only the candles of its collection that can be bought now", () => {
+  const products = [candle({ name: "Calma", available: 2 }), candle({ name: "Lua" }), candle({ collection: "natal" })];
+  const names = homeSections({ products, collections, banners: {} }).map(({ forSale }) => forSale.map(({ name }) => name));
+  expect(names).toEqual([["Calma"], [], [], []]);
+});
+
 test("the fixed photos are the panel's, or the built-in ones before the API ever answers", () => {
   const velas = { title: "Velas", text: "", wide: image("nova"), tall: null };
   const sections = homeSections({ products: [], collections, banners: { velas } });

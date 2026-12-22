@@ -354,6 +354,7 @@ describe("settings", () => {
       email: "",
       whatsapp: "5548999990000",
       selling: false,
+      test: false,
       pickupDays: null,
       accounts: false,
       cards: null,

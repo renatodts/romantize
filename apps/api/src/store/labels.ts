@@ -24,8 +24,8 @@ type SentItem = PackedItem & { name: string; packed: boolean };
 
 /** What an order needs to go by the service that its customer chose, at today's price. */
 async function prepare(store: Store, order: Standing, labels: Labels): Promise<Sending> {
-  // Nothing would be sent to someone who paid for it.
-  if (!order.test && labels.name === "simulated") throw new Refusal("no_label");
+  // A real label is not spent on a test, and someone who paid for the sending gets no simulated one.
+  if (order.test !== store.test || (!order.test && labels.name === "simulated")) throw new Refusal("no_label");
   const { company, shipping } = await readSettings(store.database);
   // The label shows the company's address, and the carrier charges from it.
   if (company.cep !== shipping.originCep) throw new Refusal("other_origin");
@@ -75,6 +75,8 @@ export async function buyLabel(store: Store, author: Author, number: string, bod
   if (invoiceKey === null) fields.refuse("invoiceKey", "required");
   if (!fields.valid || !agreed) throw new Refusal("invalid", fields.problems);
 
+  // Also when one was begun before the store changed its kind.
+  if (order.test !== store.test) throw new Refusal("no_label");
   const before = await store.database.transaction((queries) => liveParcel(queries, order.id));
   // Another can be bought once the carrier confirms that this one is no longer good.
   if (before?.canceling) throw new Refusal("not_now");

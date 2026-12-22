@@ -1,3 +1,4 @@
+import { warnOfAccess } from "./access.ts";
 import { sendEmails } from "./outbox.ts";
 import { followParcels } from "./parcels.ts";
 import { returnMoney } from "./refunds.ts";
@@ -9,7 +10,7 @@ export function startJobs(store: Store, everyMs = 30_000) {
   let stopped = false;
   let timer: NodeJS.Timeout | undefined;
   const round = async () => {
-    for (const work of [tendOrders, returnMoney, followParcels, sendEmails]) {
+    for (const work of [tendOrders, returnMoney, followParcels, warnOfAccess, sendEmails]) {
       await work(store).catch((error: Error) => console.error(`${work.name} failed:`, error.name));
     }
     if (!stopped) timer = setTimeout(round, everyMs);
