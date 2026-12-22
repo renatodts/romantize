@@ -147,6 +147,153 @@ describe("a version that changes nothing", () => {
   });
 });
 
+describe("a version that says when somebody last asked for new prices", () => {
+  const minutesFromNow = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
+  /** A sale of version 3 at R$ 65 whose link expired, and the candle costs R$ 90 now. */
+  async function expired(changes: Changes = {}) {
+    const shop = await createTestStore();
+    await win(shop, 3, changes);
+    await expireLink(shop);
+    await priceIs(shop, 9000);
+    return shop;
+  }
+  const old = { itemsCents: 6500, problem: "link_expired" };
+  const renewed = { itemsCents: 9000, problem: null };
+
+  it("renews an expired link when the time is another one, also with another contact", async () => {
+    const shop = await expired({ renewedAt: minutesFromNow(-9) });
+    expect((await win(shop, 4, { renewedAt: minutesFromNow(-1), contact: bia })).sale).toMatchObject(renewed);
+    expect(await kept(shop)).toMatchObject({ contact_id: "ct_2" });
+  });
+
+  it("renews when the version that asked never came, and a later one only says that the link was sent", async () => {
+    const shop = await expired({ renewedAt: null });
+    // Version 4 renewed, and was skipped.
+    expect((await win(shop, 5, { renewedAt: minutesFromNow(-2), linkSentAt: minutesFromNow(-1) })).sale).toMatchObject(renewed);
+  });
+
+  it.each<[string, Changes]>([
+    ["nobody asked", { renewedAt: null }],
+    ["it is the same time", { renewedAt: "2026-12-22T19:30:00Z" }],
+    ["it is the same time of another zone", { renewedAt: "2026-12-22T16:30:00.000-03:00" }],
+    ["the link was sent", { renewedAt: "2026-12-22T19:30:00Z", linkSentAt: "2026-12-22T20:00:00Z" }],
+    ["the contact was corrected", { renewedAt: "2026-12-22T19:30:00Z", contact: { id: "ct_1", name: "Ana S. Souza" } }],
+  ])("leaves an expired link as it is when %s", async (_, changes) => {
+    const shop = await expired({ renewedAt: "2026-12-22T19:30:00Z" });
+    expect(await win(shop, 4, changes)).toMatchObject({ applied: true, sale: { version: 4, ...old } });
+    expect((await win(shop, 5, { renewedAt: "2026-12-22T19:30:00Z" })).sale).toMatchObject(old);
+    expect((await win(shop, 6, { renewedAt: minutesFromNow(1) })).sale).toMatchObject(renewed);
+  });
+
+  it("answers a request once, also when the link still held", async () => {
+    const shop = await createTestStore();
+    await win(shop, 3, { renewedAt: null });
+    const before = await kept(shop);
+    await priceIs(shop, 9000);
+    const renewedAt = minutesFromNow(1);
+    expect((await win(shop, 4, { renewedAt })).sale).toMatchObject({ itemsCents: 6500, problem: null });
+    expect((await kept(shop)).agreed_at).toEqual(before.agreed_at);
+    await expireLink(shop);
+    expect((await win(shop, 5, { renewedAt })).sale).toMatchObject(old);
+    const again = minutesFromNow(2);
+    expect((await win(shop, 6, { renewedAt: again })).sale).toMatchObject(renewed);
+    await expireLink(shop);
+    expect((await win(shop, 7, { renewedAt: again })).sale).toMatchObject({ ...old, itemsCents: 9000 });
+  });
+
+  it("does not take for new a request from before the field, which the older rule answered", async () => {
+    const shop = await expired();
+    const answered = minutesFromNow(-1);
+    expect((await win(shop, 4)).sale).toMatchObject(renewed);
+    // Another 31 days go by for the sale and for the request.
+    await shop.database.query("UPDATE won_sales SET agreed_at = now() - interval '31 days'");
+    const then = new Date(Date.parse(answered) - 31 * 24 * 60 * 60_000).toISOString();
+    await priceIs(shop, 9900);
+    expect((await win(shop, 5, { renewedAt: then })).sale).toMatchObject({ ...old, itemsCents: 9000 });
+    expect((await win(shop, 6, { renewedAt: minutesFromNow(0) })).sale).toMatchObject({ itemsCents: 9900, problem: null });
+  });
+
+  it("goes by the older rule without the time, and does not forget the one it has", async () => {
+    const renewedAt = "2026-12-22T19:30:00Z";
+    const shop = await expired({ renewedAt });
+    expect((await win(shop, 4, { contact: bia })).sale).toMatchObject(old);
+    expect((await win(shop, 5, { contact: bia })).sale).toMatchObject(renewed);
+    await expireLink(shop);
+    expect((await win(shop, 6, { renewedAt, contact: bia })).sale).toMatchObject({ ...old, itemsCents: 9000 });
+  });
+
+  it("renews by itself with other terms, or when it is won again", async () => {
+    const shop = await expired({ renewedAt: null });
+    expect((await win(shop, 4, { renewedAt: null, discountCents: 100 })).sale).toMatchObject(renewed);
+    await priceIs(shop, 9900);
+    await lose(shop, 5);
+    expect((await win(shop, 6, { renewedAt: null, discountCents: 100 })).sale).toMatchObject({ itemsCents: 9900, problem: null });
+  });
+
+  it("never changes the prices of what was paid", async () => {
+    const received = { received: true, receivedCents: 6500 };
+    const shop = await expired(received);
+    expect((await win(shop, 4, { ...received, renewedAt: minutesFromNow(1) })).sale).toMatchObject({ itemsCents: 6500, problem: null });
+    const site = await paid();
+    await expireLink(site.shop);
+    await priceIs(site.shop, 9000);
+    expect((await win(site.shop, 4, { renewedAt: minutesFromNow(1) })).sale).toMatchObject({ state: "ordered", itemsCents: 6500, problem: null });
+  });
+
+  it("waits for a payment that is open, and renews when it does not come", async () => {
+    const shop = await createTestStore();
+    const { sale } = await win(shop, 3, { renewedAt: null });
+    await confirmed(shop, sale.link);
+    await expireLink(shop);
+    await priceIs(shop, 9000);
+    const renewedAt = minutesFromNow(1);
+    expect(await win(shop, 4, { renewedAt })).toMatchObject({ applied: false, sale: { state: "paying", pending: true, itemsCents: 6500 } });
+    expect((await win(shop, 5, { renewedAt, linkSentAt: renewedAt })).sale).toMatchObject({ pending: true });
+    await shop.expire();
+    await tendOrders(shop.store);
+    expect((await win(shop, 6, { renewedAt })).sale).toMatchObject({ state: "waiting", ...renewed });
+  });
+});
+
+describe("what is said about a sale and changes nothing in it", () => {
+  const requestId = "7f0c2b9e-6a51-4d0b-9a3e-2f4f5b1f9c11";
+  const time = "2026-12-22T19:30:00.000Z";
+  const marks = async ({ database }: Shop) =>
+    (await database.query("SELECT request_id, renewed_at, link_sent_at FROM won_sales")).rows[0];
+
+  it("is kept as the last version says, while a version waits and after the payment too", async () => {
+    const shop = await createTestStore();
+    const { sale } = await win(shop, 3, { requestId, renewedAt: time, linkSentAt: time });
+    const all = { request_id: requestId, renewed_at: new Date(time), link_sent_at: new Date(time) };
+    expect(await marks(shop)).toEqual(all);
+    await win(shop, 4, { requestId: null, renewedAt: null });
+    expect(await marks(shop)).toEqual({ ...all, request_id: null, link_sent_at: null });
+    const access = await confirmed(shop, sale.link);
+    await win(shop, 5, { discountCents: 500, requestId });
+    expect(await marks(shop)).toMatchObject({ request_id: requestId, link_sent_at: null });
+    shop.gateway.last.payment.state = "paid";
+    await shop.show(access);
+    await win(shop, 6, { requestId, linkSentAt: time });
+    expect(await marks(shop)).toEqual(all);
+    await win(shop, 5, {});
+    expect(await marks(shop)).toEqual(all);
+  });
+
+  it.each([
+    ["requestId", "abc"],
+    ["requestId", 5],
+    ["renewedAt", "ontem"],
+    ["renewedAt", "2026-12-22T19:30:00"],
+    ["renewedAt", 1797967800],
+    ["renewedAt", "2026-02-30T10:00:00Z"],
+    ["linkSentAt", "2026-13-45T19:30:00Z"],
+  ])("refuses the version when %s is %s", async (field, value) => {
+    const shop = await createTestStore();
+    expect(await refusedFor(shop, 3, { [field]: value })).toEqual([400, `data.${field}`]);
+    expect(await shop.count("won_sales")).toBe(0);
+  });
+});
+
 describe("a version with other terms", () => {
   it.each<[string, Changes, number]>([
     ["quantity", { items: "two" }, 18000],

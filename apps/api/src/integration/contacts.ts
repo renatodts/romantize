@@ -10,6 +10,8 @@ export interface ChangedContact {
   name: string;
   whatsapp: string;
   email: string;
+  /** Where the conversation with it is, or empty. Of any host: whoever shows it checks that first. */
+  conversationUrl: string;
 }
 
 export interface DeletedContact {
@@ -20,15 +22,17 @@ export interface DeletedContact {
 
 /** Follows a contact. False when what is here is as new, or its person asked to be erased. */
 export async function takeContact(store: Store, contact: ChangedContact | DeletedContact) {
-  const { name, whatsapp, email } = "deleted" in contact ? { name: "", whatsapp: "", email: "" } : contact;
+  const nothing = { name: "", whatsapp: "", email: "", conversationUrl: "" };
+  const { name, whatsapp, email, conversationUrl } = "deleted" in contact ? nothing : contact;
   const { rows } = await store.database.query(
-    `INSERT INTO contacts (external_id, version, name, whatsapp, email, test, deleted_at)
-     VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $7 THEN now() END)
+    `INSERT INTO contacts (external_id, version, name, whatsapp, email, test, deleted_at, conversation_url)
+     VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $7 THEN now() END, $8)
      ON CONFLICT (external_id) DO UPDATE SET version = EXCLUDED.version, name = EXCLUDED.name, whatsapp = EXCLUDED.whatsapp,
-       email = EXCLUDED.email, test = EXCLUDED.test, deleted_at = EXCLUDED.deleted_at, updated_at = now()
+       email = EXCLUDED.email, test = EXCLUDED.test, deleted_at = EXCLUDED.deleted_at,
+       conversation_url = EXCLUDED.conversation_url, updated_at = now()
      WHERE contacts.version < EXCLUDED.version AND contacts.erased_at IS NULL
      RETURNING 1`,
-    [contact.id, contact.version, name, whatsapp, email, store.test, "deleted" in contact],
+    [contact.id, contact.version, name, whatsapp, email, store.test, "deleted" in contact, conversationUrl],
   );
   return rows.length > 0;
 }
@@ -43,7 +47,7 @@ export async function forgetPerson(queries: Queries, email: string, test: boolea
      SELECT external_id, version, test, now() FROM contacts WHERE email = $1
      UNION SELECT contact_id, 0, $2, now() FROM won_sales
        WHERE email = $1 AND contact_id IS NOT NULL AND contact_id NOT IN (SELECT external_id FROM contacts WHERE email = $1)
-     ON CONFLICT (external_id) DO UPDATE SET name = '', whatsapp = '', email = '', erased_at = now(), updated_at = now()
+     ON CONFLICT (external_id) DO UPDATE SET name = '', whatsapp = '', email = '', conversation_url = '', erased_at = now(), updated_at = now()
      RETURNING external_id AS id`,
     [email, test],
   );
