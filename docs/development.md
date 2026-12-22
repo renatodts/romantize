@@ -138,6 +138,8 @@ A candle whose "Controlar estoque" is off in the panel (`products.tracks_stock`)
 
 The bag holds nothing. An order holds its units for an hour, and an open Pix or a card being checked keeps them. The price and shipping are always worked out again by the API, and an order whose total changed is refused. An order opens only with its key, which is in its address after the `#`, so it never reaches a server log. Keep it out of logs, emails to others and analytics.
 
+One visitor holds no more units of a size than one purchase may have: the ones that wait for payment in all the orders of their address, of the last hour, are counted together (`visitors.ts`). The address stays in memory only. Someone who holds up to 10 units and never pays looks like any other customer, so there the team cancels the order in the panel, which frees the units at once.
+
 Pickup is offered when it is switched on in the panel. Its order has no address and no shipping cost.
 
 Money follows these rules, in `payments.ts`, `cards.ts`, `cancel.ts` and `refunds.ts`:
@@ -170,7 +172,7 @@ A parcel is a row of `shipments`, sent by hand or with a label (`labels.ts`, `pa
 
 - It never simulates. What has no credential fails and is tried again, and its emails wait.
 - A database with a real order always brings up this store, whatever `STORE_MODE` says, so that a wrong setting never hides the order of someone who paid. Away from `romantize.com` it uses no credential, so a copy of the database elsewhere acts on nothing.
-- A Mercado Pago token of a test account, or of an account that cannot be read, makes no payment, and neither does a Pix of the sandbox. Some test credentials cannot be told from real ones: only a real purchase, with the money seen in the account, proves them.
+- A Mercado Pago token of a test account, or of an account that cannot be read, makes no payment, and neither does a Pix of the sandbox. A public key that begins with `TEST-` counts as missing. Some test credentials cannot be told from real ones: only a real purchase, with the money seen in the account, proves them.
 - To stop selling for a while, empty the preparation time in "Envio" in the panel. Do not change `STORE_MODE`.
 - An order of the other kind gets no payment and no label. `orders.test` never changes.
 
