@@ -1,5 +1,6 @@
 import { refundTime } from "@romantize/core";
 import type { SiteCatalog } from "../site/catalog-reader";
+import { GiveUpContact } from "../site/give-up-contact";
 import { ContactLink } from "./contact-link";
 import { PolicyPage } from "./policy-page";
 
@@ -29,10 +30,9 @@ export function ShippingPage({ site }: { site: SiteCatalog }) {
       <h2>Se você desistir da compra</h2>
       {site.store?.selling && (
         <p>
-          Você pode cancelar na página do pedido, sem falar com ninguém, enquanto não pagou e por 7 dias depois do
-          pagamento, se o preparo ainda não começou. Depois disso, use “Desistir da compra” na mesma página, até 7 dias
-          depois de receber: confirmamos na hora por email e falamos com você para combinar a volta das velas. Nos dois
-          casos, devolvemos todo o valor, com o frete, pelo mesmo meio do pagamento. {refundTime()}
+          Enquanto não pagou, você cancela na página do pedido. Depois de pagar, peça o cancelamento na mesma página,{" "}
+          <GiveUpContact store={site.store} />, até 7 dias depois de receber. O pedido fica em cancelamento e você recebe um
+          email. Combinamos com você a volta das velas, se elas já saíram daqui, e devolvemos todo o valor, com o frete, pelo mesmo meio do pagamento. {refundTime()}
         </p>
       )}
       <p>

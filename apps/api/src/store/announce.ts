@@ -48,9 +48,8 @@ export async function announce(store: Store, queries: Queries, orderId: string) 
     /** Called only when what it says changed. A code that comes back after another one is told again. */
     sent: (parcel: string) => customer(`order-sent:${parcel}:${Date.now()}`, sentEmail(letter)),
     delivered: (at: Date) => customer(`order-delivered:${orderId}:${at.getTime()}`, deliveredEmail(letter)),
-    /** Each time it is recorded, because the same day can be recorded again after the order was kept. */
+    /** Called once for each time it happens, whoever told it. */
     gaveUp: () => customer(`order-gave-up:${orderId}:${Date.now()}`, gaveUpEmail(letter)),
-    /** For the team, when it was not one of them who recorded it. */
     gaveUpNotice: () => notice("gaveUp", `${orderId}:${Date.now()}`),
     kept: () => customer(`order-kept:${orderId}:${Date.now()}`, keptEmail(letter)),
     undelivered: (parcel: string) => notice("undelivered", parcel),

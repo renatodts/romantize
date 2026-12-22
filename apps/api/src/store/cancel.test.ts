@@ -34,6 +34,9 @@ async function paidOrder(changes?: Record<string, unknown>): Promise<OrderAccess
   return access;
 }
 
+/** The team cancels a paid order. The answer is the order as its customer sees it. */
+const end = async ({ number }: OrderAccess, stage = "paid") => (await shop.teamOrder(number, "cancel", { stage })).order;
+
 describe("an order that waits", () => {
   test("ends its Pix first, frees its units, and says that nothing was charged", async () => {
     shop = await createTestStore({ stock: 1 });
@@ -52,17 +55,9 @@ describe("an order that waits", () => {
     shop.gateway.cancel = async () => {
       shop.gateway.last.payment.state = "paid";
     };
-    expect(await answer(shop.cancel(access))).toMatchObject({ status: "paid", refund: null });
+    expect(await refusal(await shop.cancel(access))).toEqual([409, "not_cancelable"]);
+    expect(await shop.show(access)).toMatchObject({ status: "paid", refund: null, canCancel: false });
     expect(await refunds()).toEqual([]);
-  });
-
-  test("that was paid before the customer asked, unknown to them, stays paid until they agree again", async () => {
-    const access = await shop.order();
-    shop.gateway.last.payment.state = "paid";
-    await shop.notice(shop.gateway.last.id);
-    expect(await answer(shop.cancel(access, false))).toMatchObject({ status: "paid", refund: null, canCancel: true });
-    expect(await refunds()).toEqual([]);
-    expect((await answer(shop.cancel(access))).status).toBe("canceled");
   });
 
   test("stays as it is while the gateway is silent", async () => {
@@ -94,13 +89,12 @@ describe("a paid order", () => {
     const access = await shop.order({ payment: "card" });
     await shop.pay(access);
     shop.gateway.keeps = true;
-    expect(await answer(shop.cancel(access))).toMatchObject({
+    expect(await end(access)).toMatchObject({
       status: "canceled",
       refund: { state: "waiting", cents: 8590 },
     });
     expect(await emails()).toEqual([
       "order-canceled",
-      "order-canceled-team",
       "order-paid",
       "order-paid-team",
       "order-received-card",
@@ -117,8 +111,9 @@ describe("a paid order", () => {
 
   test("canceled twice, and at once, makes one refund", async () => {
     const access = await paidOrder();
-    await Promise.all([shop.cancel(access), shop.cancel(access)]);
-    expect((await answer(shop.cancel(access))).refund?.state).toBe("done");
+    const again = () => shop.team(access.number, "cancel", { stage: "paid" });
+    await Promise.all([again(), again()]);
+    expect((await shop.show(access)).refund?.state).toBe("done");
     expect(await refunds()).toEqual([{ status: "done", attempts: 1 }]);
     expect(shop.gateway.refunded).toHaveLength(1);
     expect((await emails()).filter((key) => key === "payment-returned")).toHaveLength(1);
@@ -127,12 +122,12 @@ describe("a paid order", () => {
   test("whose refund had no answer is read again before it is asked again", async () => {
     const access = await paidOrder();
     shop.gateway.loses = true;
-    expect((await answer(shop.cancel(access))).refund?.state).toBe("done");
+    expect((await end(access)).refund?.state).toBe("done");
 
     shop = await createTestStore();
     const other = await paidOrder();
     shop.gateway.error = silence();
-    expect((await answer(shop.cancel(other))).refund?.state).toBe("waiting");
+    expect((await end(other)).refund?.state).toBe("waiting");
     shop.gateway.error = null;
     // Someone did it at Mercado Pago meanwhile.
     shop.gateway.last.payment.state = "refunded";
@@ -145,7 +140,7 @@ describe("a paid order", () => {
   test("that takes more than a day tells the team once, and goes on trying within the hour", async () => {
     const access = await paidOrder();
     shop.gateway.keeps = true;
-    await shop.cancel(access);
+    await end(access);
     await shop.database.query("UPDATE refunds SET created_at = now() - interval '25 hours', attempts = 30");
     for (let i = 0; i < 2; i++) {
       await soon();
@@ -157,30 +152,29 @@ describe("a paid order", () => {
     ]);
   });
 
-  test("can be canceled alone for 7 days, and an expired one never", async () => {
+  test.each([
+    ["was just paid", []],
+    ["is in preparation", ["preparing"]],
+    ["was sent", ["preparing", "sent"]],
+    ["was delivered", ["preparing", "sent", "delivered"]],
+  ])("that %s is not canceled by its customer, whatever their page sends", async (_, steps) => {
     const access = await paidOrder();
-    await shop.database.query("UPDATE orders SET paid_at = now() - interval '6 days 23 hours'");
-    expect((await shop.show(access)).canCancel).toBe(true);
-    await shop.database.query("UPDATE orders SET paid_at = now() - interval '7 days 1 minute'");
-    expect((await shop.show(access)).canCancel).toBe(false);
-    expect(await refusal(await shop.cancel(access))).toEqual([409, "not_cancelable"]);
-
-    const other = await shop.order();
-    await shop.expire();
-    await tendOrders(shop.store);
-    expect(await refusal(await shop.cancel(other))).toEqual([409, "not_cancelable"]);
-  });
-
-  test("opens and cancels only with its key", async () => {
-    const access = await paidOrder();
-    expect(await refusal(await shop.cancel({ ...access, key: "outra" }))).toEqual([404, "not_found"]);
-    expect(await status()).toBe("paid");
+    for (const step of steps) await shop.teamOrder(access.number, step, { carrier: "", tracking: "", delivered: true });
+    expect(await shop.show(access)).toMatchObject({ canCancel: false, canWithdraw: true });
+    const before = await emails();
+    const key = { "x-order-key": access.key };
+    for (const body of [{}, { paid: false }, { paid: true }]) {
+      expect(await refusal(await shop.post(`/orders/${access.number}/cancel`, body, key))).toEqual([409, "not_cancelable"]);
+    }
+    expect(await shop.show(access)).toMatchObject({ status: "paid", withdrawalAskedAt: null });
+    expect(await refunds()).toEqual([]);
+    expect(await emails()).toEqual(before);
   });
 
   test("paid by the version before this one is returned too", async () => {
     const access = await paidOrder();
     await shop.database.query("UPDATE orders SET paid_by = NULL");
-    expect((await answer(shop.cancel(access))).refund?.state).toBe("done");
+    expect((await end(access)).refund?.state).toBe("done");
   });
 });
 
@@ -188,7 +182,7 @@ describe("the stock", () => {
   const movements = () => rowsOf("SELECT from_quantity, to_quantity, reason FROM stock_movements ORDER BY id");
 
   test("of a test order stays as the team typed it", async () => {
-    await shop.cancel(await paidOrder());
+    await end(await paidOrder());
     expect(await stocks()).toBe(2);
     expect(await movements()).toEqual([]);
   });
@@ -197,8 +191,8 @@ describe("the stock", () => {
     shop = await createTestStore({ test: false });
     const access = await paidOrder();
     expect(await stocks()).toBe(1);
-    await shop.cancel(access);
-    await shop.cancel(access);
+    await end(access);
+    await shop.team(access.number, "cancel", { stage: "paid" });
     expect(await stocks()).toBe(2);
     expect(await movements()).toEqual([
       { from_quantity: 2, to_quantity: 1, reason: "sale" },
@@ -217,7 +211,7 @@ describe("the stock", () => {
     shop.gateway.last.payment.state = "paid";
     await shop.show(access);
     expect(await stocks()).toBe(0);
-    await shop.cancel(access);
+    await end(access);
     expect(await stocks()).toBe(1);
   });
 });
@@ -271,7 +265,7 @@ describe("money that should not stay", () => {
     expect(await status()).toBe("paid");
     // Canceling it then gives back one payment, not the two.
     shop.gateway.keeps = true;
-    expect((await answer(shop.cancel(access))).refund).toEqual({ state: "waiting", cents: 8590, kept: nothing });
+    expect((await end(access)).refund).toEqual({ state: "waiting", cents: 8590, kept: nothing });
   });
 
   test("the same payment read as paid twice is not returned", async () => {
@@ -314,67 +308,18 @@ describe("money that should not stay", () => {
     const access = await shop.order({ payment: "card" });
     await shop.pay(access, { token: "simulated-approved" });
     shop.store.gateway = gateway;
-    expect((await answer(shop.cancel(access))).refund?.state).toBe("done");
+    expect((await end(access)).refund?.state).toBe("done");
     expect(shop.gateway.refunded).toEqual([]);
   });
 });
 
-describe("canceling alone", () => {
-  const labeled = async () => {
-    const access = await paidOrder();
-    await shop.teamOrder(access.number, "label", { priceCents: 1700 });
-    return access;
-  };
-
-  test.each([
-    ["the preparation started", (number: number) => shop.teamOrder(number, "preparing", {})],
-    ["it has a label", (number: number) => shop.teamOrder(number, "label", { priceCents: 1700 })],
-    ["it was sent", (number: number) => shop.teamOrder(number, "sent", { carrier: "", tracking: "" })],
-  ])("ends when %s, and giving up begins", async (_, change) => {
-    const access = await paidOrder();
-    expect(await shop.show(access)).toMatchObject({ canCancel: true, canWithdraw: false });
-    expect(await refusal(await shop.withdraw(access))).toEqual([409, "not_withdrawable"]);
-    await change(access.number);
-    expect(await shop.show(access)).toMatchObject({ canCancel: false, canWithdraw: true });
-    expect(await refusal(await shop.cancel(access))).toEqual([409, "not_cancelable"]);
-    expect(await refunds()).toEqual([]);
-  });
-
-  test("is not possible once a pickup was handed over", async () => {
-    const access = await shop.paidOrder({ delivery: "pickup", expected: { itemsCents: 6500, shippingCents: 0 } });
-    expect((await shop.show(access)).canCancel).toBe(true);
-    await shop.teamOrder(access.number, "delivered", { delivered: true });
-    expect(await shop.show(access)).toMatchObject({ canCancel: false, canWithdraw: true });
-  });
-
-  test("comes back when a label is called off before the preparation", async () => {
-    const access = await labeled();
-    await shop.teamOrder(access.number, "label/cancel", {});
-    expect((await shop.show(access)).canCancel).toBe(true);
-  });
-});
-
 describe("giving up", () => {
-  const sent = async () => {
+  const delivered = async () => {
     const access = await paidOrder();
     await shop.teamOrder(access.number, "sent", { carrier: "", tracking: "BR1" });
+    await shop.teamOrder(access.number, "delivered", { delivered: true });
     return access;
   };
-
-  test("is recorded once, confirmed to the customer and told to the team at once", async () => {
-    const access = await sent();
-    await Promise.all([shop.withdraw(access), shop.withdraw(access)]);
-    expect(await shop.show(access)).toMatchObject({
-      status: "paid",
-      stage: "sent",
-      canWithdraw: false,
-      withdrawalAskedAt: expect.stringMatching(/^20/),
-    });
-    expect((await emails()).filter((key) => /gave|Up/i.test(key))).toEqual(["gaveUp-team", "order-gave-up"]);
-    expect(await refunds()).toEqual([]);
-    expect((await shop.teamList()).orders[0]).toMatchObject({ number: access.number, gaveUp: true });
-    expect(await refusal(await shop.withdraw({ ...access, key: "outra" }))).toEqual([404, "not_found"]);
-  });
 
   test.each([
     // In UTC the delivery was already on the 11th.
@@ -391,8 +336,7 @@ describe("giving up", () => {
   });
 
   test("ends 7 days after the delivery", async () => {
-    const access = await sent();
-    await shop.teamOrder(access.number, "delivered", { delivered: true });
+    const access = await delivered();
     await shop.database.query("UPDATE orders SET delivered_at = now() - interval '6 days'");
     expect((await shop.show(access)).canWithdraw).toBe(true);
     await shop.database.query("UPDATE orders SET delivered_at = now() - interval '8 days 1 minute'");
@@ -401,15 +345,43 @@ describe("giving up", () => {
   });
 
   test("has no end while the delivery is not recorded", async () => {
-    const access = await sent();
+    const access = await paidOrder();
+    await shop.teamOrder(access.number, "sent", { carrier: "", tracking: "BR1" });
     await shop.database.query("UPDATE orders SET paid_at = now() - interval '90 days', sent_at = now() - interval '80 days'");
     expect(await shop.show(access)).toMatchObject({ canWithdraw: true, withdrawUntil: null });
     expect((await shop.withdraw(access)).status).toBe(200);
   });
 
-  test("set aside tells the customer, and can happen again for 7 more days", async () => {
-    const access = await sent();
-    await shop.teamOrder(access.number, "delivered", { delivered: true });
+  test.each([
+    ["just paid", []],
+    ["in preparation", ["preparing"]],
+    ["sent", ["sent"]],
+    ["delivered", ["sent", "delivered"]],
+  ])("of an order %s is recorded once, told to both, and moves no money", async (_, steps) => {
+    const access = await paidOrder();
+    for (const step of steps) await shop.teamOrder(access.number, step, { carrier: "", tracking: "", delivered: true });
+    await Promise.all([shop.withdraw(access), shop.withdraw(access)]);
+    expect((await emails()).filter((key) => /gave|Up/i.test(key))).toEqual(["gaveUp-team", "order-gave-up"]);
+    expect(await refunds()).toEqual([]);
+    expect(shop.gateway.refunded).toEqual([]);
+    expect(await refusal(await shop.cancel(access))).toEqual([409, "not_cancelable"]);
+    expect(await shop.show(access)).toMatchObject({
+      status: "paid",
+      canWithdraw: false,
+      withdrawalAskedAt: expect.stringMatching(/^20/),
+    });
+    expect((await shop.teamList()).orders[0]).toMatchObject({ number: access.number, gaveUp: true });
+    expect((await end(access, (await shop.teamOrder(access.number)).order.stage ?? "")).refund?.state).toBe("done");
+  });
+
+  test("is refused without the key, and for an order that was not paid", async () => {
+    const access = await shop.order();
+    expect(await refusal(await shop.withdraw({ ...access, key: "outra" }))).toEqual([404, "not_found"]);
+    expect(await refusal(await shop.withdraw(access))).toEqual([409, "not_withdrawable"]);
+  });
+
+  test("set aside tells the customer, and can be asked for again for 7 more days", async () => {
+    const access = await delivered();
     await shop.withdraw(access);
     await shop.database.query("UPDATE orders SET delivered_at = now() - interval '20 days'");
     await shop.teamOrder(access.number, "kept", {});
@@ -419,10 +391,24 @@ describe("giving up", () => {
     expect((await shop.withdraw(access)).status).toBe(200);
     expect((await emails()).filter((key) => key === "order-gave-up")).toHaveLength(2);
   });
+
+  test("is explained in the emails, by email and WhatsApp", async () => {
+    const access = await delivered();
+    await shop.withdraw(access);
+    await shop.teamOrder(access.number, "kept", {});
+    const texts = await rowsOf(
+      "SELECT text FROM outbox_emails WHERE split_part(key, ':', 1) IN ('order-paid', 'order-delivered', 'order-kept')",
+    );
+    expect(texts).toHaveLength(3);
+    for (const { text } of texts) {
+      expect(text).toContain("responda a este email ou fale com a gente no WhatsApp");
+      expect(text).toContain("na página do pedido");
+    }
+  });
 });
 
 describe("the team cancels", () => {
-  const end = (number: number, stage: string) => shop.team(number, "cancel", { stage });
+  const ask = (number: number, stage: string) => shop.team(number, "cancel", { stage });
 
   test("at any stage, with one refund, one email and a line in the history", async () => {
     for (const [i, stage] of (["paid", "preparing", "sent", "delivered"] as const).entries()) {
@@ -431,7 +417,7 @@ describe("the team cancels", () => {
       if (i > 0) await shop.teamOrder(access.number, "preparing", {});
       if (i > 1) await shop.teamOrder(access.number, "sent", { carrier: "", tracking: "" });
       if (i > 2) await shop.teamOrder(access.number, "delivered", { delivered: true });
-      const answers = await Promise.all([end(access.number, stage), end(access.number, stage)]);
+      const answers = await Promise.all([ask(access.number, stage), ask(access.number, stage)]);
       expect(answers.map(({ status }) => status).sort()).toEqual([200, 409]);
       expect(await shop.show(access)).toMatchObject({ status: "canceled", refund: { state: "done", cents: 8390 } });
       expect(await refunds()).toHaveLength(1);
@@ -443,7 +429,7 @@ describe("the team cancels", () => {
   test("only what is on their page", async () => {
     const access = await paidOrder();
     await shop.teamOrder(access.number, "sent", { carrier: "", tracking: "" });
-    expect(await refusal(await end(access.number, "paid"))).toEqual([409, "changed_elsewhere"]);
+    expect(await refusal(await ask(access.number, "paid"))).toEqual([409, "changed_elsewhere"]);
     expect(await refusal(await shop.team(access.number, "cancel", {}))).toEqual([409, "changed_elsewhere"]);
     expect(await status()).toBe("paid");
   });
@@ -451,7 +437,7 @@ describe("the team cancels", () => {
   test("not more than 180 days after the payment", async () => {
     const access = await paidOrder();
     await shop.database.query("UPDATE orders SET paid_at = now() - interval '181 days'");
-    expect(await refusal(await end(access.number, "paid"))).toEqual([409, "refund_over"]);
+    expect(await refusal(await ask(access.number, "paid"))).toEqual([409, "refund_over"]);
     expect(await status()).toBe("paid");
   });
 
@@ -460,13 +446,13 @@ describe("the team cancels", () => {
     await shop.teamOrder(access.number, "cancel", { stage: "awaiting_payment" });
     expect((await shop.show(access)).status).toBe("canceled");
     expect(await refunds()).toEqual([]);
-    expect(await refusal(await end(access.number, "canceled"))).toEqual([409, "not_now"]);
+    expect(await refusal(await ask(access.number, "canceled"))).toEqual([409, "not_now"]);
 
     const other = await shop.order();
     shop.gateway.cancel = async () => {
       shop.gateway.last.payment.state = "paid";
     };
-    expect(await refusal(await end(other.number, "awaiting_payment"))).toEqual([409, "changed_elsewhere"]);
+    expect(await refusal(await ask(other.number, "awaiting_payment"))).toEqual([409, "changed_elsewhere"]);
     expect((await shop.show(other)).status).toBe("paid");
   });
 
@@ -475,13 +461,13 @@ describe("the team cancels", () => {
     const kept = await paidOrder();
     await shop.teamOrder(kept.number, "preparing", {});
     expect(await stocks()).toBe(1);
-    await end(kept.number, "preparing");
+    await ask(kept.number, "preparing");
     expect(await stocks()).toBe(2);
 
     const back = await paidOrder();
     await shop.teamOrder(back.number, "sent", { carrier: "", tracking: "" });
     await shop.teamOrder(back.number, "returned", {});
-    await end(back.number, "preparing");
+    await ask(back.number, "preparing");
     expect(await stocks()).toBe(1);
   });
 });
@@ -535,7 +521,7 @@ describe("the label of a canceled order", () => {
 
   test("bought at the same moment as the cancellation does not stay", async () => {
     const access = await paidOrder();
-    await Promise.all([shop.cancel(access), shop.team(access.number, "label", { priceCents: 1700 })]);
+    await Promise.all([shop.team(access.number, "cancel", { stage: "paid" }), shop.team(access.number, "label", { priceCents: 1700 })]);
     await followParcels(shop.store);
     const { order, shipment } = await shop.teamOrder(access.number);
     // Whoever came first wins: a canceled order has no label, and one with a label is not canceled.
@@ -546,9 +532,9 @@ describe("the label of a canceled order", () => {
 
 test("every email leads to WhatsApp with the order's number, and is answered to the store", async () => {
   shop = await createTestStore({ test: false });
-  await shop.cancel(await paidOrder());
+  await end(await paidOrder());
   await sendEmails(shop.store);
-  expect(shop.sent.map(({ to }) => to)).toHaveLength(6);
+  expect(shop.sent.map(({ to }) => to)).toHaveLength(5);
   for (const { text, html, replyTo } of shop.sent) {
     expect(text).toMatch(/https:\/\/wa\.me\/55\d{10,11}\?text=\S*1001/);
     expect(html).toContain("https://wa.me/55");

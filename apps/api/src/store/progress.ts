@@ -3,7 +3,7 @@ import { type Author, writeLog } from "../admin/log.ts";
 import { Fields } from "../admin/fields.ts";
 import type { Queries } from "../database.ts";
 import { announce } from "./announce.ts";
-import { gaveUp, inPeriod, isLoose, lastDay, openOrder, readOrder, stageOf, zone } from "./orders.ts";
+import { gaveUp, inPeriod, lastDay, openOrder, readOrder, stageOf, zone } from "./orders.ts";
 import { Refusal } from "./refusal.ts";
 import type { Store } from "./store.ts";
 
@@ -18,7 +18,6 @@ export interface Standing {
   invoice_issued: boolean;
   paid_at: Date | null;
   gave_up: boolean;
-  can_cancel: boolean;
   in_period: boolean;
 }
 
@@ -27,7 +26,7 @@ export async function lockOrder(queries: Queries, column: "id" | "number", value
   await queries.query(`SELECT 1 FROM orders WHERE ${column} = $1 FOR UPDATE`, [value]);
   const { rows } = await queries.query<Standing>(
     `SELECT id, number, status, ${stageOf} AS stage, pickup, test, shipping_name, invoice_issued, paid_at,
-       ${gaveUp} AS gave_up, ${isLoose} AS can_cancel, ${inPeriod} AS in_period
+       ${gaveUp} AS gave_up, ${inPeriod} AS in_period
      FROM orders WHERE ${column} = $1`,
     [value],
   );
@@ -206,11 +205,11 @@ export const recordGaveUp = (store: Store, author: Author, number: string, body:
     if (order.status !== "paid" || order.gave_up) throw new Refusal("not_now");
     const day = readDay(body.day);
     const today = `(now() ${zone})::date`;
-    const { rows } = await queries.query<{ at: Date }>(
+    const { rows } = await queries.query(
       `UPDATE orders SET withdrawal_closed_at = NULL, withdrawal_asked_at =
          CASE WHEN $2::date = ${today} THEN now() ELSE greatest(paid_at, ($2::date + time '12:00') ${zone}) END
        WHERE id = $1 AND $2::date BETWEEN (paid_at ${zone})::date AND ${today}
-         AND (delivered_at IS NULL OR $2::date <= ${lastDay}) RETURNING withdrawal_asked_at AS at`,
+         AND (delivered_at IS NULL OR $2::date <= ${lastDay}) RETURNING id`,
       [order.id, day],
     );
     if (!rows[0]) throw new Refusal("invalid", { day: "invalid" });
@@ -222,31 +221,22 @@ export const recordGaveUp = (store: Store, author: Author, number: string, body:
 export const keepOrder = (store: Store, author: Author, number: string) =>
   step(store, author, number, async (queries, order) => {
     if (!order.gave_up) throw new Refusal("not_now");
-    const { rows } = await queries.query<{ at: Date }>(
-      "UPDATE orders SET withdrawal_closed_at = now() WHERE id = $1 RETURNING withdrawal_asked_at AS at",
-      [order.id],
-    );
-    if (rows[0]) await (await announce(store, queries, order.id)).kept();
+    await queries.query("UPDATE orders SET withdrawal_closed_at = now() WHERE id = $1", [order.id]);
+    await (await announce(store, queries, order.id)).kept();
     return { field: "gaveUp", from: true, to: false };
   });
 
-/** The customer gives up the purchase. The team then returns the money, by canceling the order. */
+/** The customer asks to cancel a paid order. It only tells the team, which cancels it and returns the money. */
 export async function withdraw(store: Store, number: string, key: string): Promise<Order> {
   const id = await openOrder(store.database, number, key);
   await store.database.transaction(async (queries) => {
     const order = await lockOrder(queries, "id", id);
     if (order.gave_up) return;
-    // One that can still be canceled gives the money back at once, which is better for the customer.
-    if (order.status !== "paid" || order.can_cancel || !order.in_period) throw new Refusal("not_withdrawable");
-    const { rows } = await queries.query<{ at: Date }>(
-      `UPDATE orders SET withdrawal_asked_at = now(), withdrawal_closed_at = NULL WHERE id = $1
-       RETURNING withdrawal_asked_at AS at`,
-      [id],
-    );
-    if (!rows[0]) return;
-    const emails = await announce(store, queries, id);
-    await emails.gaveUp();
-    await emails.gaveUpNotice();
+    if (order.status !== "paid" || !order.in_period) throw new Refusal("not_withdrawable");
+    await queries.query("UPDATE orders SET withdrawal_asked_at = now(), withdrawal_closed_at = NULL WHERE id = $1", [id]);
+    const news = await announce(store, queries, id);
+    await news.gaveUp();
+    await news.gaveUpNotice();
   });
   return (await readOrder(store.database, id)).order;
 }

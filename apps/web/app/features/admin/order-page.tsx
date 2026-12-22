@@ -165,7 +165,7 @@ function Notes({ current: { order, stockShort, parcelOut, wasSent, shipment, ref
       `Em cancelamento: o cliente pediu em ${formatDate(order.withdrawalAskedAt)}`,
       wasSent
         ? "Combine a volta das velas pelo WhatsApp. O dinheiro volta quando você cancelar o pedido, e a lei pede que seja logo."
-        : "As velas ainda não saíram. O dinheiro volta quando você cancelar o pedido, e a lei pede que seja logo.",
+        : "As velas ainda não saíram: não envie este pedido. O dinheiro volta quando você cancelar o pedido, e a lei pede que seja logo.",
     ]);
   }
   if (refundByHand && order.refund) {

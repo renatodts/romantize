@@ -133,12 +133,12 @@ describe("one kind of orders", () => {
     expect(await orderKinds(shop.database)).toEqual(real);
   });
 
-  test("a customer who paid keeps the order, its cancellation and its refund", async () => {
+  test("a customer who paid keeps the order, and the team can still cancel and refund it", async () => {
     const shop = await createTestStore({ test: false });
     const access = await shop.paidOrder();
     shop.store.sells = false;
     expect((await shop.show(access)).status).toBe("paid");
-    expect((await shop.cancel(access)).status).toBe(200);
+    await shop.teamOrder(access.number, "cancel", { stage: "paid" });
     expect(await shop.count("refunds")).toBe(1);
     expect((await shop.teamList("show=done")).orders).toHaveLength(1);
     expect((await shop.post("/orders", shop.form())).status).toBe(409);
