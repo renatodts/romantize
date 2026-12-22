@@ -8,8 +8,9 @@ MACHINE=romantize-ci
 if orb info "$MACHINE" >/dev/null 2>&1; then
   echo "$MACHINE already exists: only its programs are checked"
 else
+  # The browser tests need the 3 GB: with 2.5 GB they fail.
   # Isolated: no files, commands, or SSH agent of the Mac. Network isolated: no Mac, and no other machine.
-  orb create --isolated --isolate-network --cpus 4 --memory 2G --disk 25G \
+  orb create --isolated --isolate-network --cpus 4 --memory 3G --disk 25G \
     --user runner ubuntu:noble "$MACHINE"
 fi
 orb -m "$MACHINE" -u root bash -s < "$(dirname "$0")/inside-machine.sh"

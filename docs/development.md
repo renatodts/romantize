@@ -37,6 +37,40 @@ Import `test` from `e2e/test.ts` in every browser test. It blocks the Google tag
 
 The browser tests and the containers do not run on a pull request, because they cost more. Before merging, run `npm run e2e`, and `docker compose up --build` if a Dockerfile or `compose.yaml` changed, so that a failure does not reach `main`.
 
+### The runner on the Mac mini
+
+`check`, `e2e` and `containers` run on the owner's Mac mini, not on GitHub's paid machines. They run in `romantize-ci`, an OrbStack Linux machine that serves only this repository, under the label `romantize-ci`. `publish` uses secrets and stays on GitHub's machines.
+
+| Job | Docker | Services | Browser | Architecture |
+| --- | --- | --- | --- | --- |
+| `check` | no | none: each test file starts its own in-process database (PGlite) | no | any |
+| `e2e` | no | the sites and APIs that Playwright starts, on ports 4173 to 4180 | Chromium | any |
+| `containers` | yes, with Compose | Postgres and Caddy, on port 8080 | no | any. Here it tests ARM images |
+| `publish` | yes | `ghcr.io` and Coolify, with secrets | no | x64: it builds the images that the server runs |
+
+The machine is isolated: it sees no file, login or SSH key of the Mac, and reaches neither the Mac nor the other OrbStack machines. The other machines on that Mac belong to another project: do not use, change, restart or delete them. Restarting OrbStack restarts them too.
+
+Code from a pull request runs in this machine, so the repository must stay private.
+
+Run these on the Mac, from the repository:
+
+| To | Run |
+| --- | --- |
+| Create the machine, or repair its programs | `scripts/ci-runner/create.sh` |
+| Connect it to GitHub, with your own `gh` login | `scripts/ci-runner/register.sh` |
+| Turn it off. Jobs wait | `orb stop romantize-ci` |
+| Turn it on. The runner starts with it | `orb start romantize-ci` |
+| See whether GitHub reaches it | `gh api repos/renatodts/romantize/actions/runners --jq '.runners[] \| [.name, .status]'` |
+| Remove it for good, from GitHub and from the Mac | `scripts/ci-runner/remove.sh`, after returning `runs-on` to `ubuntu-latest` |
+
+When the Mac sleeps or is off, the runner is offline:
+
+- A job that has not started waits, and GitHub cancels it after 24 hours. A job that was running fails: run it again.
+- After sleep, the runner connects again by itself. After a restart it needs someone to sign in to the Mac, because FileVault is on and OrbStack opens at sign-in. After a power cut the Mac also has to be turned on by hand.
+- GitHub forgets a runner that stays offline for 14 days. Run `register.sh` again.
+
+The machine runs one job at a time, so `e2e` and `containers` run one after the other. It may use 3 GB of the 4 GB that OrbStack gives to all of its machines, so the workflow limits the workers of the tests. When the other project runs a heavy job at the same time, the memory can run out and a job of either project can fail: run it again when the other ends. Before each job and after it, a hook removes the containers and volumes that the last one left.
+
 ## API
 
 Every route is under `/api`. Errors are `{ "error": { "code": "not_found" } }`, except `/api/natal-contact`, which keeps the answer the readings already expect: `{ "ok": false }`.

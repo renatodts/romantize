@@ -13,10 +13,12 @@ concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
+# check, e2e and containers run on the owner's Mac mini, in a machine with little memory: see
+# "The runner on the Mac mini" in docs/development.md. publish uses secrets, so it stays on GitHub's machines.
 jobs:
   # Every pull request, whatever branch it targets, and main.
   check:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, romantize-ci]
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -27,14 +29,14 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
-      - run: npm test
+      - run: npm test -- --maxWorkers=1
       - run: npm run build
 
   # The end-to-end tests cost more, so they run once per publish: after a merge to main, before anything is deployed.
   e2e:
     needs: check
     if: github.event_name == 'push'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, romantize-ci]
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -45,12 +47,12 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - run: npm run e2e
+      - run: npm run e2e -- --workers=2
 
   containers:
     needs: check
     if: github.event_name == 'push'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, romantize-ci]
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7

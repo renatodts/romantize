@@ -7,6 +7,10 @@ VERSION=2.339.1
 SHA256=e281e58381a03c67a5f4387b0323ac57c879e24872a46e14570b1ef0690f49d0
 HOME_DIR=/home/runner/actions-runner
 
+# The machine gets an IPv6 address that leads nowhere, and Playwright's download waits for it until it gives up.
+echo 'net.ipv6.conf.all.disable_ipv6=1' > /etc/sysctl.d/90-no-ipv6.conf
+sysctl --quiet --load /etc/sysctl.d/90-no-ipv6.conf
+
 export DEBIAN_FRONTEND=noninteractive
 # A job that installs packages waits for the system's own updates instead of failing.
 echo 'DPkg::Lock::Timeout "300";' > /etc/apt/apt.conf.d/90wait-for-lock
