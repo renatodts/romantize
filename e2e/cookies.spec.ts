@@ -112,6 +112,9 @@ test("the notice covers no order button, on a phone and on a computer", async ({
     expect(await bottom(".photo-index a:last-child")).toBeLessThanOrEqual(await top());
     await page.goto("/velas/calma");
     await expect(notice(page)).toBeVisible();
+    // Letters may give the notice a height that is not a whole number, and it still covers nothing.
+    await page.addStyleTag({ content: ".cookie-notice { height: 91.2px }" });
+    await page.evaluate(() => window.dispatchEvent(new Event("resize")));
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     const order = viewport.width < 768 ? ".order-bar" : ".whatsapp-corner";
     await expect(page.locator(order)).toBeVisible();
