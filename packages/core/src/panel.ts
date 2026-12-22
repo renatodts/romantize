@@ -300,6 +300,12 @@ export interface SentForm {
   tracking: string;
 }
 
+/** Body of `POST /api/admin/orders/:number/gave-up`. */
+export interface GaveUpForm {
+  /** When the customer said so, as `2026-12-31`. */
+  day: string;
+}
+
 /** Body of `POST /api/admin/orders/:number/cancel`. All but `stage` only for a paid order. */
 export interface CancelForm {
   /** Where the order was on the page. */

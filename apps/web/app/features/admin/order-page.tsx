@@ -162,7 +162,7 @@ function Notes({ current: { order, stockShort, parcelOut, wasSent, shipment, ref
   const notes: [title: string, text: string][] = [];
   if (order.withdrawalAskedAt) {
     notes.push([
-      `O cliente desistiu da compra em ${formatDate(order.withdrawalAskedAt)}`,
+      `Em cancelamento: o cliente pediu em ${formatDate(order.withdrawalAskedAt)}`,
       wasSent
         ? "Combine a volta das velas pelo WhatsApp. O dinheiro volta quando você cancelar o pedido, e a lei pede que seja logo."
         : "As velas ainda não saíram. O dinheiro volta quando você cancelar o pedido, e a lei pede que seja logo.",

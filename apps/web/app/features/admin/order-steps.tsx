@@ -92,14 +92,15 @@ export function OrderSteps({ current, act, onChange, saving }: StepsProps) {
         onConfirm={() => send("refunded", {}, "Devolução registrada.")}
       />
     ),
+    gaveUp: <GaveUpDialog current={current} onChange={onChange} />,
     kept: (
       <Ask
         button="O cliente vai ficar com o pedido"
         title="O cliente mudou de ideia?"
-        text="A desistência é encerrada e o cliente recebe um email. Ele ainda pode desistir de novo nos próximos 7 dias."
+        text="O pedido deixa de estar em cancelamento, e o cliente recebe um email. Ele ainda pode pedir de novo nos próximos 7 dias."
         confirm="Sim, vai ficar"
         disabled={saving}
-        onConfirm={() => send("kept", {}, "Desistência encerrada.")}
+        onConfirm={() => send("kept", {}, "O pedido continua valendo.")}
       />
     ),
   };
@@ -146,6 +147,55 @@ export function OrderSteps({ current, act, onChange, saving }: StepsProps) {
         ))}
       </div>
     </Part>
+  );
+}
+
+/** For a customer who asked by email or WhatsApp, and not on the site. */
+function GaveUpDialog({ current, onChange }: Pick<StepsProps, "current" | "onChange">) {
+  const [open, setOpen] = useState(false);
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format();
+  const [day, setDay] = useState(today);
+  const { save, saving, error, problem } = useSave();
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button variant="outline">O cliente pediu para cancelar</Button>
+      </DialogTrigger>
+      <DialogContent className="max-h-[90svh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>O cliente pediu para cancelar?</DialogTitle>
+          <DialogDescription>
+            Registre aqui um pedido que chegou por email ou WhatsApp. O pedido fica “Em cancelamento” e o cliente recebe
+            um email confirmando. O dinheiro só volta quando vocês cancelarem o pedido.
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          noValidate
+          className="grid gap-5"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            const after = await save(() => api.post<TeamOrder>(`/admin/orders/${current.order.number}/gave-up`, { day }));
+            if (!after) return;
+            toast.success("Pedido em cancelamento.");
+            setOpen(false);
+            onChange(after);
+          }}
+        >
+          <TextField
+            label="Dia em que o cliente avisou"
+            type="date"
+            max={today}
+            value={day}
+            onValue={setDay}
+            problem={problem("day")}
+          />
+          <SaveError error={error} />
+          <Button type="submit" disabled={saving}>
+            {saving ? "Salvando…" : "Registrar"}
+          </Button>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 

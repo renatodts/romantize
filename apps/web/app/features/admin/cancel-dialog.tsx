@@ -45,7 +45,7 @@ function RefundForm({ current, onChange }: CancelProps) {
   const [shippingBy, setShippingBy] = useState<Payer>("store");
   const [returnBy, setReturnBy] = useState<Payer>("store");
   const [returnPrice, setReturnPrice] = useState("");
-  const { save, saving, error, problem } = useSave();
+  const { save, saving, error, problem, clear } = useSave();
 
   const typed = returnBy === "customer" ? returnPrice.trim() : "";
   const returnCents = typed ? parsePrice(typed) : 0;
@@ -106,7 +106,10 @@ function RefundForm({ current, onChange }: CancelProps) {
           autoComplete="off"
           placeholder="20,00"
           value={returnPrice}
-          onValue={setReturnPrice}
+          onValue={(price) => {
+            clear();
+            setReturnPrice(price);
+          }}
           problem={problem("returnPrice")}
         />
       )}

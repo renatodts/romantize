@@ -3,7 +3,7 @@ import { type Author, writeLog } from "../admin/log.ts";
 import { Fields } from "../admin/fields.ts";
 import type { Queries } from "../database.ts";
 import { announce } from "./announce.ts";
-import { gaveUp, inPeriod, isLoose, openOrder, readOrder, stageOf } from "./orders.ts";
+import { gaveUp, inPeriod, isLoose, lastDay, openOrder, readOrder, stageOf, zone } from "./orders.ts";
 import { Refusal } from "./refusal.ts";
 import type { Store } from "./store.ts";
 
@@ -189,6 +189,35 @@ export const markBack = (store: Store, author: Author, number: string) =>
     return { field: "returned", from: null, to: true };
   });
 
+function readDay(value: unknown) {
+  const fields = new Fields();
+  const day = fields.parsed("day", value, (text) => {
+    const date = new Date(`${text}T12:00:00Z`);
+    return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(`${text}T`) ? text : null;
+  });
+  if (!day) fields.refuse("day", "required");
+  if (!fields.valid) throw new Refusal("invalid", fields.problems);
+  return day;
+}
+
+/** The customer wrote to give up the purchase, by email or WhatsApp. What counts is the day of the message. */
+export const recordGaveUp = (store: Store, author: Author, number: string, body: Record<string, unknown>) =>
+  step(store, author, number, async (queries, order) => {
+    if (order.status !== "paid" || order.gave_up) throw new Refusal("not_now");
+    const day = readDay(body.day);
+    const today = `(now() ${zone})::date`;
+    const { rows } = await queries.query<{ at: Date }>(
+      `UPDATE orders SET withdrawal_closed_at = NULL, withdrawal_asked_at =
+         CASE WHEN $2::date = ${today} THEN now() ELSE greatest(paid_at, ($2::date + time '12:00') ${zone}) END
+       WHERE id = $1 AND $2::date BETWEEN (paid_at ${zone})::date AND ${today}
+         AND (delivered_at IS NULL OR $2::date <= ${lastDay}) RETURNING withdrawal_asked_at AS at`,
+      [order.id, day],
+    );
+    if (!rows[0]) throw new Refusal("invalid", { day: "invalid" });
+    await (await announce(store, queries, order.id)).gaveUp();
+    return { field: "gaveUp", from: null, to: day };
+  });
+
 /** The customer changed their mind after giving up, and told the team. */
 export const keepOrder = (store: Store, author: Author, number: string) =>
   step(store, author, number, async (queries, order) => {
@@ -197,7 +226,7 @@ export const keepOrder = (store: Store, author: Author, number: string) =>
       "UPDATE orders SET withdrawal_closed_at = now() WHERE id = $1 RETURNING withdrawal_asked_at AS at",
       [order.id],
     );
-    if (rows[0]) await (await announce(store, queries, order.id)).kept(rows[0].at);
+    if (rows[0]) await (await announce(store, queries, order.id)).kept();
     return { field: "gaveUp", from: true, to: false };
   });
 
@@ -214,7 +243,10 @@ export async function withdraw(store: Store, number: string, key: string): Promi
        RETURNING withdrawal_asked_at AS at`,
       [id],
     );
-    if (rows[0]) await (await announce(store, queries, id)).gaveUp(rows[0].at);
+    if (!rows[0]) return;
+    const emails = await announce(store, queries, id);
+    await emails.gaveUp();
+    await emails.gaveUpNotice();
   });
   return (await readOrder(store.database, id)).order;
 }

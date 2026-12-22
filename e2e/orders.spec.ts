@@ -177,10 +177,10 @@ test("a customer gives up after the preparation started, and the team returns th
   expect(await site.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 
   await page.reload();
-  await expect(page.getByText("O cliente desistiu da compra em")).toBeVisible();
+  await expect(page.getByText("Em cancelamento: o cliente pediu em")).toBeVisible();
   await button("O cliente vai ficar com o pedido").click();
   await button("Sim, vai ficar").click();
-  await expect(page.getByText("O cliente desistiu da compra em")).toHaveCount(0);
+  await expect(page.getByText("Em cancelamento: o cliente pediu em")).toHaveCount(0);
   await site.reload();
   await site.getByRole("button", { name: "Desistir da compra" }).click();
   await site.getByRole("button", { name: "Sim, desistir" }).click();
@@ -232,4 +232,22 @@ test("the team cancels a sent order, and the customer pays for the delivery and 
   await expect(site.getByRole("status")).toContainText(returned);
   await expect(site.getByText("Descontamos do valor pago")).toContainText("frete da volta, R$ 20");
   await site.close();
+});
+
+test("a customer who asked by WhatsApp to cancel is recorded, and the order is then being canceled", async ({ request }) => {
+  const access = await buy(request, "Gil Tavares");
+  await page.goto(`/admin/pedidos/${access.number}`);
+  await button("O cliente pediu para cancelar").click();
+  const day = page.getByLabel("Dia em que o cliente avisou");
+  const today = await day.inputValue();
+  await day.fill("2020-01-01");
+  await button("Registrar").click();
+  await expect(page.getByText("Use um dia entre o pagamento")).toBeVisible();
+  await day.fill(today);
+  await fits();
+  await button("Registrar").click();
+  await expect(page.getByText("Em cancelamento: o cliente pediu em")).toBeVisible();
+  await expect(button("O cliente pediu para cancelar")).toHaveCount(0);
+  await page.goto("/admin/pedidos?q=gil+tavares");
+  await expect(page.getByRole("link", { name: /Gil Tavares/ })).toContainText("Em cancelamento");
 });

@@ -35,7 +35,7 @@ export function placeName({ status, stage, pickup }: Place) {
   return stageNames[stage ?? "paid"];
 }
 
-export type Step = "preparing" | "label" | "print" | "unlabel" | "sent" | "correct" | "delivered" | "undelivered" | "returned" | "kept" | "refunded" | "cancel";
+export type Step = "preparing" | "label" | "print" | "unlabel" | "sent" | "correct" | "delivered" | "undelivered" | "returned" | "gaveUp" | "kept" | "refunded" | "cancel";
 
 /** What the team can do with an order now, the most likely first. */
 export function stepsOf({ order: { status, stage, pickup, withdrawalAskedAt }, shipment, refundByHand }: TeamOrder): Step[] {
@@ -55,6 +55,7 @@ export function stepsOf({ order: { status, stage, pickup, withdrawalAskedAt }, s
   if (stage === "delivered") steps.push("undelivered");
   if (isOut && (status === "canceled" || stage === "sent" || stage === "undelivered")) steps.push("returned");
   if (withdrawalAskedAt) steps.push("kept");
+  else if (status === "paid") steps.push("gaveUp");
   if (refundByHand) steps.push("refunded");
   if (status === "paid" || status === "awaiting_payment") steps.push("cancel");
   return steps;

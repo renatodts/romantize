@@ -1,5 +1,6 @@
 import {
   type FieldProblem,
+  formatDay,
   formatPrice,
   type LogArea,
   type LogChange,
@@ -116,7 +117,7 @@ function describeStep({ field, from, to }: LogChange) {
     refunded: `devolução de ${formatPrice(Number(to))} conferida no Mercado Pago`,
     label: to === null ? "pediu o cancelamento da etiqueta" : `etiqueta pedida por ${formatPrice(Number(to))}`,
     returned: "o pacote voltou",
-    gaveUp: "o cliente vai ficar com o pedido",
+    gaveUp: to ? `cancelamento pedido pelo cliente em ${formatDay(String(to))}` : "o cliente vai ficar com o pedido",
   };
   return steps[field] ?? field;
 }
@@ -180,6 +181,7 @@ export function fieldMessage(field: string, problem: FieldProblem | undefined) {
     quantity: "Use um número inteiro, de 0 a 100000.",
     invoiceKey: "A chave tem 44 números. Confira na nota.",
     stateRegister: "Use só os números, de 8 a 14.",
+    day: "Use um dia entre o pagamento e o fim do prazo de 7 dias depois da entrega.",
     returnPrice: "Use um valor como 20,00, menor do que o cliente pagou.",
     tracking: "Use só letras, números, pontos e traços, até 40.",
     cnpj: "Este CNPJ não existe. Confira os números.",
