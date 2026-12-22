@@ -10,6 +10,7 @@ import {
   messageKind,
   type OrderStage,
 } from "@romantize/core";
+import { requestLine } from "./new-sale-words.ts";
 import { saleTotal } from "./sale-words.ts";
 
 export const columnNames: Record<BoardColumn, string> = {
@@ -73,7 +74,7 @@ export type OrderPanel =
   | "message"
   | "over";
 
-export type SalePanel = "complete" | "message" | "received" | "resolve" | "refund" | "over";
+export type SalePanel = "same" | "asked" | "lose" | "complete" | "message" | "received" | "resolve" | "refund" | "over";
 export type Panel = OrderPanel | SalePanel;
 
 const zone = { timeZone: "America/Sao_Paulo" } as const;
@@ -119,10 +120,16 @@ export const refundText = (card: BoardCard) => formatPrice(card.kind === "sale" 
 function saleLine(sale: BoardSale, now: Date): Line {
   if (sale.problem === "refund_due") return bad(`Venda perdida. Falta devolver ${refundText(sale)}`);
   if (sale.state === "canceled") return line("off", "Perdida no CRM");
+  if (sale.typed) return bad("O CRM tem outro contato");
+  if (sale.request) {
+    const { text, bad: isBad } = requestLine(sale.request);
+    return isBad ? bad(text) : line(sale.request.state === "told" ? "off" : "clock", text);
+  }
   if (sale.problem === "sold_out") return bad("Faltam velas no estoque");
   if (sale.problem === "not_for_sale") return bad("Uma vela saiu do site");
   if (sale.problem === "link_expired") return bad("O link venceu");
   if (sale.erased) return line("off", "Dados do cliente apagados");
+  if (sale.completes) return line("clock", "Criando o pedido pago");
   if (sale.received) return line("user", "Já paga, faltam os dados");
   if (sale.linkSentAt) return line("send", `Link enviado ${whenTime(sale.linkSentAt, now)}`);
   return line("user", "Falta completar");
@@ -245,6 +252,9 @@ export function mainOf(card: BoardCard): Main | null {
   if (card.kind === "order") return orderMain(card);
   if (card.problem === "refund_due") return open("Já devolvi", "refund");
   if (card.state !== "waiting" || card.erased) return null;
+  if (card.typed) return open("Conferir", "same");
+  if (card.request) return card.request.state === "refused" ? open("Ver por quê", "asked") : null;
+  if (card.completes) return null;
   if (card.problem) return open("Resolver", "resolve");
   if (!card.whatsapp && !card.email) return open("Enviar link", "complete");
   return { does: "write", label: card.whatsapp ? "Enviar link" : "Enviar por email", panel: "complete" };
@@ -255,6 +265,8 @@ export function panelOf(card: BoardCard): Panel {
   if (card.kind === "sale") {
     if (card.problem === "refund_due") return "refund";
     if (card.state === "canceled") return "over";
+    if (card.typed) return "same";
+    if (card.request) return "asked";
     return card.problem ? "resolve" : "complete";
   }
   if (card.askedAt) return "decide";
@@ -278,7 +290,8 @@ export function panelOf(card: BoardCard): Panel {
  * way goes on, whatever its customer asked.
  */
 export function othersOf(card: BoardCard): Panel[] {
-  if (card.kind === "sale") return [];
+  // Its link still holds while the CRM does not answer.
+  if (card.kind === "sale") return card.request && card.request.state !== "told" && !card.typed && !card.problem && card.state === "waiting" ? ["complete"] : [];
   const { stage, askedAt, pickup } = card;
   if (card.refundByHand && card.parcelOut && !labelIs(card, "buying", "ready")) return ["parcel"];
   if (!askedAt) return stage === "sent" ? ["correct"] : [];
@@ -326,11 +339,18 @@ type Verdict = Omit<Move, "to" | "title"> & { title?: string };
 const refused = (detail: string): Verdict => ({ verdict: "refused", detail });
 const opens = (panel: Panel, detail: string, title?: string): Verdict => ({ verdict: "opens", panel, detail, title });
 
+/** The CRM was asked something about it, and that has no end yet. */
+const isAsking = ({ request }: BoardSale) => request !== null && request.state !== "refused";
+
 function saleMove(sale: BoardSale, to: BoardColumn): Verdict {
   if (sale.state === "canceled") return refused("A venda foi perdida no CRM.");
-  if (to === "canceling") return refused("Para desistir da venda, dê ela como perdida no CRM.");
+  if (to === "canceling") {
+    if (sale.can.lose) return opens("lose", "Pergunta antes de marcar.", "O cliente desistiu…");
+    return refused(isAsking(sale) ? "O CRM ainda não respondeu." : "Para desistir da venda, dê ela como perdida no CRM.");
+  }
   if (to !== "paid") return refused("Só depois de completar e pagar.");
   if (sale.erased) return refused("Os dados do cliente foram apagados.");
+  if (isAsking(sale)) return refused("O CRM ainda não respondeu.");
   if (sale.received) return refused("Falta o cliente completar os dados.");
   return opens("received", "Pergunta se o dinheiro já entrou.");
 }
@@ -385,6 +405,7 @@ export interface Drop {
 
 const opening: Partial<Record<Panel, [title: string, detail: string]>> = {
   send: ["Abre o envio", "Etiqueta ou código de rastreio."],
+  lose: ["O cliente desistiu?", "Nada muda ao soltar."],
   cancel: ["Abre o cancelamento", "Nada é cancelado ao soltar."],
   received: ["Abre o pagamento", "O dinheiro já entrou?"],
   collect: ["Pede confirmação", "O cliente já retirou?"],

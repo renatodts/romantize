@@ -132,4 +132,6 @@ export interface BoardList {
   more: boolean;
   /** The purchases that the CRM did not confirm yet, only with the first page. */
   requests: RequestCard[];
+  /** The same as in the board. */
+  asks: boolean;
 }

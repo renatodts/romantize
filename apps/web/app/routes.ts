@@ -40,6 +40,8 @@ export default [
       route("pedidos", "routes/admin/orders.tsx", [
         route(":number", "routes/admin/order.tsx"),
         route("venda/:id", "routes/admin/sale.tsx"),
+        route("venda/:id/editar", "routes/admin/edit-sale.tsx"),
+        route("novo/:id?", "routes/admin/new-sale.tsx"),
       ]),
       route("vendas", "routes/admin/sales.tsx"),
       route("produtos", "routes/admin/products.tsx"),

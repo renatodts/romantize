@@ -140,7 +140,7 @@ export async function listPurchases(
   const isFound = ({ name, email, whatsapp }: RequestCard) =>
     foldText(name).includes(text) || email.includes(text) || (phoneIn(text) !== "" && whatsapp.includes(phoneIn(text)));
   const requests = isUuid(after) ? [] : ofFilter(show, await readRequests(store)).filter((card) => !text || isFound(card));
-  return { requests, cards: cards.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)), more: rows.length > pageSize };
+  return { requests, asks: store.crmSales !== null, cards: cards.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)), more: rows.length > pageSize };
 }
 
 /** The board and the list, for `/api/admin/board`, behind the panel's guard. */

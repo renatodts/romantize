@@ -34,6 +34,9 @@ export function orderMoments({ card, createdAt, paidAt, sentAt, deliveredAt, his
 
 export function saleMoments({ card, history, messages }: TeamSaleDetail): Moment[] {
   const { crmSentAt } = card;
+  // One made here is told by who made it.
+  const isMadeHere = history.some(({ changes }) => changes.some(({ field }) => field === "created"));
+  const won = isMadeHere ? [] : [{ at: card.createdAt, text: "Venda ganha no CRM", by: null }];
   const byCrm = crmSentAt && !isOwnLink(crmSentAt, messages) ? [{ at: crmSentAt, text: "Link enviado pelo CRM", by: null }] : [];
-  return newestFirst([...ofTeam(history, "sale"), ...ofMessages(messages), ...byCrm, { at: card.createdAt, text: "Venda ganha no CRM", by: null }]);
+  return newestFirst([...ofTeam(history, "sale"), ...ofMessages(messages), ...byCrm, ...won]);
 }

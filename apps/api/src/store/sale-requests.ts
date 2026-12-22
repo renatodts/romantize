@@ -9,7 +9,7 @@ import { Refusal } from "./refusal.ts";
 import { emptied, noteLoss, refuseWaiting, type SaleAsked } from "./request-ends.ts";
 import { isUuid } from "./sale.ts";
 import { askedOf, checkTotal, hashOf, mayEdit, priceItems, readSaleForm } from "./sale-form.ts";
-import { lockSale, type Sale, stateOf, takeSale, WrongField } from "./sales.ts";
+import { lockSale, stateOf, takeSale, WrongField } from "./sales.ts";
 import type { CrmAnswer, Store } from "./store.ts";
 
 /** For how long the CRM is asked again. The same as for the orders. */

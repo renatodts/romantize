@@ -32,6 +32,12 @@ test("a sale begins in the CRM", () => {
   expect(saleMoments({ card: { createdAt: "2026-12-20T10:00:00.000Z" }, history: [], messages: [] } as never)).toMatchObject([{ text: "Venda ganha no CRM", by: null }]);
 });
 
+test("one that was made here is told by who made it", () => {
+  const history = [entry("2026-12-20T10:00:00.000Z", "created", false, true)];
+  const moments = saleMoments({ card: { createdAt: "2026-12-20T10:00:00.000Z" }, history, messages: [] } as never);
+  expect(moments).toMatchObject([{ text: "Venda criada no painel", by: "Bia" }]);
+});
+
 test("the link that the CRM sent is told once", () => {
   const link = { id: "m", kind: "link", channel: "crm", state: "sent", at: "2026-12-20T11:00:00.000Z", by: "Bia", problem: "", said: "", freeAt: null };
   const of = (crmSentAt: string | null, messages: object[]) =>

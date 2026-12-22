@@ -3,7 +3,7 @@ import type { AskedSale, BoardSale, SaleFormStart, TeamSaleDetail } from "@roman
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { crmAt } from "../integration/ask.ts";
 import { forgetPerson } from "../integration/contacts.ts";
-import { type Answered, type Received, sendSecret, simulatedCrm } from "../integration/crm.testing.ts";
+import { type Answered, type Received, sendSecret, simulatedCrm, simulatedSales } from "../integration/crm.testing.ts";
 import { secretKey } from "../integration/signature.ts";
 import { completeSales } from "./purchase.ts";
 import { askSalesAgain, forgetBuyers } from "./sale-requests.ts";
@@ -21,38 +21,15 @@ type Asked = Record<string, never> & {
 };
 let shop: Shop;
 let crm: Awaited<ReturnType<typeof simulatedCrm>>;
-/** What superbaileys has: it makes a sale for each request, once, as the contract says. */
-let there: Map<string, Record<string, unknown>>;
-
+let sales: ReturnType<typeof simulatedSales>;
 /** What the CRM says of a request, as a `sale.won` would. */
-function does(message: Received, changes: object = {}) {
-  const { requestId, saleId, saleVersion, contact, items, discountCents, shippingCents, received: isReceived, receivedCents } = message.data as unknown as Asked;
-  const id = saleId ?? `deal_${there.size + 1}`;
-  const known = there.get(requestId);
-  if (known) return { body: { sale: known } };
-  const sale = {
-    id,
-    version: (saleVersion ?? 0) + 1,
-    requestId,
-    contact: { ...contact, id: contact.id ?? "ct_9", conversationUrl: null },
-    items,
-    discountCents,
-    ...(shippingCents !== null && { shippingCents }),
-    received: isReceived,
-    ...(isReceived && { receivedCents }),
-    renewedAt: saleId ? new Date().toISOString() : null,
-    linkSentAt: null,
-    ...changes,
-  };
-  there.set(requestId, sale);
-  return { body: { sale } };
-}
+const does = (message: Received, changes: object = {}) => sales.does(message, changes);
 
 beforeEach(async () => {
   shop = await createTestStore({ stock: 5 });
   crm = await simulatedCrm();
-  there = new Map();
-  crm.answer = (message) => (message.type === "sale.loss_requested" ? { body: { applied: true } } : does(message));
+  sales = simulatedSales();
+  crm.answer = (message) => sales.does(message);
   shop.store.crmSales = crmAt(shop.database, { url: crm.url, key: secretKey(sendSecret) as Buffer }, 300);
 });
 afterEach(async () => {
@@ -181,7 +158,7 @@ describe("a purchase made in the panel", () => {
     await shop.event("contact.changed", { ...contact, id: "ct_2", whatsapp: null });
     const idFor = async (changes: object) => {
       await create(form(changes));
-      return (crm.received.at(-1)?.data.contact as Asked["contact"]).id;
+      return (crm.received.at(-1)?.data.contact as Asked["contact"] | undefined)?.id;
     };
     expect(await idFor({ contactId: "ct_1" })).toBe("ct_1");
     expect(await idFor({ contactId: "ct_1", whatsapp: "48999990032" })).toBeNull();
@@ -272,7 +249,7 @@ describe("what the team knows of who buys", () => {
 
   test("goes with its person, with who the sale is of, and with time", async () => {
     const { sale } = await create(whole());
-    const made = there.values().next().value as { id: string; version: number; contact: object };
+    const made = sales.there.values().next().value as { id: string; version: number; contact: object };
     const { id, version, contact } = made;
     await shop.taken(shop.event("sale.won", { ...made, id, version: version + 1, contact: { ...contact, name: "Olga N. Corrigida" } }));
     expect(await buyerOf()).not.toBeNull();
@@ -467,7 +444,7 @@ describe("a CRM that does not answer", () => {
       return 0;
     };
     const { id } = await create(whole());
-    await shop.taken(shop.event("sale.won", there.get(id) ?? {}));
+    await shop.taken(shop.event("sale.won", sales.there.get(id) ?? {}));
     expect(await requests()).toEqual([]);
     expect(await buyerOf()).toMatchObject({ street: "Avenida Paulista" });
   });

@@ -82,7 +82,15 @@ const units: Record<string, string> = {
 /** One sentence for one change, such as `100 g: preço de R$ 50 para R$ 54,90`. */
 export function describeChange({ field, size, from, to }: LogChange, area: LogArea = "product") {
   if (area === "order") return describeStep({ field, from, to });
-  if (area === "sale") return field === "returned" ? "marcou o dinheiro como devolvido" : "marcou o pagamento como recebido";
+  if (area === "sale") {
+    const steps: Record<string, string> = {
+      returned: "marcou o dinheiro como devolvido",
+      created: "venda criada no painel",
+      edited: "venda mudada no painel",
+      givenUp: "o cliente desistiu: marcada como perdida no CRM",
+    };
+    return steps[field] ?? "marcou o pagamento como recebido";
+  }
   const about = size ? `${size}: ` : "";
   if (field === "created") return area === "collection" ? "coleção criada" : "produto criado";
   if (field === "published") return to ? "publicado no site" : "retirado do site";
@@ -208,6 +216,7 @@ export function errorMessage(error: unknown) {
     changed_elsewhere: "Outra pessoa mudou isto depois que você abriu a página. Nada foi salvo.",
     not_found: "Isto não existe mais.",
     not_now: "O pedido mudou, e isto não se aplica mais. A página já mostra como ele está agora.",
+    crm_waiting: "O CRM ainda não respondeu ao último pedido sobre esta venda. Espere a resposta, ou deixe para lá.",
     has_label: "Este pedido tem uma etiqueta. Cancele a etiqueta antes de voltar para A preparar.",
     asked_to_cancel: "O cliente pediu para cancelar este pedido. Decida isso antes de preparar ou enviar.",
     message_unsure: "A última mensagem ainda pode sair, e o cliente receberia duas. Nada foi enviado agora.",

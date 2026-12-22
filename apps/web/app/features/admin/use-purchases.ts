@@ -24,7 +24,7 @@ export function readAfter(query: URLSearchParams, last: string) {
 /** Puts a page after the ones that are there. */
 export function joined(before: BoardList, next: BoardList): BoardList {
   const known = new Set(before.cards.map(({ id }) => id));
-  return { cards: [...before.cards, ...next.cards.filter(({ id }) => !known.has(id))], more: next.more };
+  return { ...before, cards: [...before.cards, ...next.cards.filter(({ id }) => !known.has(id))], more: next.more };
 }
 
 /** What is on the page, as it is now: the board, or as many pages of the list as were open. */

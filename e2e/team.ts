@@ -5,6 +5,8 @@ import { expect } from "./test";
 export const teamSite = "http://localhost:4179";
 /** Where the CRM sends the messages. */
 export const crmSite = "http://localhost:4181";
+/** Where the CRM makes and changes the sales too. */
+export const salesSite = "http://localhost:4183";
 
 /** A browser of someone of the team, inside the panel. */
 export async function joinTeam(browser: Browser, email: string, site = teamSite) {

@@ -8,6 +8,7 @@ import {
   FileCheck,
   FileX,
   Package,
+  Pencil,
   PencilLine,
   Truck,
   Undo2,
@@ -23,6 +24,8 @@ const icons: Partial<Record<BoardColumn, typeof Ban>> = { paid: ClipboardList, p
 export interface Tools {
   open: (panel: Panel) => void;
   act: (act: Act) => void;
+  /** Opens the form of a sale. */
+  edit?: () => void;
 }
 
 function moveItem(move: Move, { open, act }: Tools): MenuItem {
@@ -52,6 +55,7 @@ export function menuItems(card: BoardCard, tools: Tools): MenuItem[] {
     if (card.state === "waiting" && !card.erased) {
       items.push({ key: "fill", icon: <UserPen />, title: "Preencher pelo cliente", detail: "Abre a página da venda", href: card.link });
     }
+    if (card.can.edit) items.push({ key: "edit", icon: <Pencil />, title: "Editar venda", detail: "Velas, valores e entrega", onSelect: tools.edit });
   } else {
     if (othersOf(card).includes("correct")) {
       items.push({ key: "correct", icon: <PencilLine />, title: "Corrigir o envio", detail: "Transportadora e código", onSelect: () => tools.open("correct") });
