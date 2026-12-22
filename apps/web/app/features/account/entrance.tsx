@@ -3,7 +3,9 @@ import { useLocation } from "react-router";
 import { api } from "../../components/api";
 import { AccountForm, FormField } from "./account-form";
 import { readAccount, useForm } from "./use-account";
-import { afterSignIn } from "./words";
+import { afterSignIn, recoverPath } from "./words";
+
+export const passwordHint = "Pelo menos 8 caracteres. Use uma que você não usa em outro lugar.";
 
 /** One narrow column, for the pages that open an account. */
 export function Entrance({ title, children }: { title: string; children: ReactNode }) {
@@ -31,6 +33,12 @@ function useWayIn() {
   return { search, go: () => window.location.replace(next) };
 }
 
+const ForgotLink = () => (
+  <a className="text-link" href={recoverPath}>
+    Esqueci a senha
+  </a>
+);
+
 export function SignInForm({ onDone }: { onDone: () => void }) {
   const form = useForm();
   const [email, setEmail] = useState("");
@@ -39,7 +47,7 @@ export function SignInForm({ onDone }: { onDone: () => void }) {
     if (await form.send(() => api.post("/account/sign-in", { email, password }))) onDone();
   }
   return (
-    <AccountForm form={form} onSend={send} action="Entrar" busy="Entrando…">
+    <AccountForm form={form} onSend={send} action="Entrar" busy="Entrando…" after={<ForgotLink />}>
       <FormField within={form} name="email" label="Email" type="email" autoComplete="username" value={email} onValue={setEmail} />
       <FormField
         within={form}
@@ -88,9 +96,12 @@ export function SignUpPage() {
         busy="Criando…"
         help={
           form.code === "email_taken" && (
-            <a className="text-link" href={`/conta/entrar${search}`}>
-              Entrar
-            </a>
+            <>
+              <a className="text-link" href={`/conta/entrar${search}`}>
+                Entrar
+              </a>{" "}
+              <ForgotLink />
+            </>
           )
         }
       >
@@ -102,7 +113,7 @@ export function SignUpPage() {
           label="Senha"
           type="password"
           autoComplete="new-password"
-          hint="Pelo menos 8 caracteres. Use uma que você não usa em outro lugar."
+          hint={passwordHint}
           value={password}
           onValue={setPassword}
         />

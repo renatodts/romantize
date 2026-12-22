@@ -10,10 +10,12 @@ interface AccountFormProps {
   busy: string;
   /** Beside what went wrong. */
   help?: ReactNode;
+  /** Below the button. */
+  after?: ReactNode;
   children: ReactNode;
 }
 
-export function AccountForm({ form, onSend, action, busy, help, children }: AccountFormProps) {
+export function AccountForm({ form, onSend, action, busy, help, after, children }: AccountFormProps) {
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!form.sending) void onSend();
@@ -32,6 +34,7 @@ export function AccountForm({ form, onSend, action, busy, help, children }: Acco
         <button type="submit" className="button" disabled={form.sending}>
           {form.sending ? busy : action}
         </button>
+        {after}
       </fieldset>
     </form>
   );

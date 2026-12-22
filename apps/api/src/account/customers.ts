@@ -3,6 +3,7 @@ import { type Account, formatCpf, formatWhatsapp, passwordLength } from "@romant
 import { Fields, parseEmail } from "../admin/fields.ts";
 import type { Queries } from "../database.ts";
 import type { Accounts } from "./auth.ts";
+import { sendLink } from "./links.ts";
 import { AccountRefusal } from "./refusal.ts";
 
 /** The emails the login library takes. One that it refuses would make an account that nobody can enter. */
@@ -50,6 +51,8 @@ export async function signUp(accounts: Accounts, body: Record<string, unknown>) 
        VALUES ($1, $2, 'credential', $2, $3)`,
       [randomUUID(), id, hash],
     );
+    // Without it, when too many were sent today, the account still exists and can ask for another.
+    await sendLink(accounts, queries, { id, email }, "confirm");
   });
   return { email, password };
 }

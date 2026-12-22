@@ -70,6 +70,7 @@
 }
 
 .account-form .button,
+.account-form fieldset > .text-link,
 .account-failure {
   grid-column: 1 / -1;
 }
@@ -128,4 +129,15 @@
     text-decoration: underline;
     text-underline-offset: 4px;
   }
+}
+
+.account-notice {
+  margin-bottom: 2rem;
+  border: 1px solid var(--line);
+  padding: 1.25rem;
+}
+
+.account-note {
+  color: var(--soft);
+  font-size: 0.8125rem;
 }

@@ -44,6 +44,14 @@ const api = createApi(database, {
 const app = new Hono();
 // What the staff command does, for a test to begin with.
 app.post("/testing/invite/:email", async (c) => c.text(await inviteStaff(database, siteUrl, c.req.param("email"))));
+// The link of the last email to someone, which the mailbox would have.
+app.get("/testing/link/:email", async (c) => {
+  const { rows } = await database.query<{ text: string }>(
+    "SELECT text FROM outbox_emails WHERE recipient = $1 AND key LIKE 'account-%' ORDER BY created_at DESC LIMIT 1",
+    [c.req.param("email")],
+  );
+  return c.text(/https?:\S+#\S+/.exec(rows[0]?.text ?? "")?.[0] ?? "");
+});
 app.post("/testing/stock/:slug/:units", async (c) => {
   await database.query("UPDATE product_sizes SET stock = $2 FROM products WHERE products.id = product_id AND slug = $1", [
     c.req.param("slug"),

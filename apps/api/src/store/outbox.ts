@@ -39,7 +39,10 @@ interface Waiting extends Email {
   allowed: boolean;
 }
 
-/** Sends the emails whose time has come. A failure waits 1, 2, 4... minutes, up to an hour. */
+/**
+ * Sends the emails whose time has come, those of orders before those of accounts. A failure waits 1, 2, 4...
+ * minutes, up to an hour.
+ */
 export async function sendEmails({ database, sendEmail }: { database: Database; sendEmail: Mailer | null }) {
   // Resend forgets a key after 24 hours. Before that, the same email can be sent again without a copy.
   const { rows } = await database.query<Waiting>(
@@ -47,7 +50,7 @@ export async function sendEmails({ database, sendEmail }: { database: Database; 
        next_at = now() + least(60, power(2, least(attempts, 6))) * interval '1 minute'
      WHERE id IN (
        SELECT id FROM outbox_emails WHERE outcome IS NULL AND next_at <= now()
-       ORDER BY next_at LIMIT 20 FOR UPDATE SKIP LOCKED)
+       ORDER BY key LIKE 'account-%', next_at LIMIT 20 FOR UPDATE SKIP LOCKED)
      RETURNING id, recipient, subject, html, text, (SELECT email FROM store_settings) AS reply_to,
        first_attempt_at < now() - interval '23 hours' AS late,
        (NOT test OR lower(recipient) IN (
@@ -67,6 +70,13 @@ export async function sendEmails({ database, sendEmail }: { database: Database; 
       }
     }
     if (outcome === "given_up") console.error(`email ${id} given up after 23 hours`);
-    await database.query("UPDATE outbox_emails SET outcome = $2, done_at = now() WHERE id = $1", [id, outcome]);
+    // The email of an account has a link that opens it, so its text does not stay.
+    await database.query(
+      `UPDATE outbox_emails SET outcome = $2, done_at = now(),
+         html = CASE WHEN key LIKE 'account-%' THEN '' ELSE html END,
+         text = CASE WHEN key LIKE 'account-%' THEN '' ELSE text END
+       WHERE id = $1`,
+      [id, outcome],
+    );
   }
 }

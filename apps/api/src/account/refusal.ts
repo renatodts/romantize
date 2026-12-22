@@ -5,6 +5,8 @@ export const accountStatuses = {
   signed_out: 401,
   wrong_login: 401,
   email_taken: 409,
+  link_expired: 410,
+  too_many: 429,
 } as const;
 
 /** Why something was not done with an account. Inside a transaction, it also undoes it. */

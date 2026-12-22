@@ -1,6 +1,7 @@
 import type { FieldProblem, OrderStatus } from "@romantize/core";
 
 const signInPath = "/conta/entrar";
+export const recoverPath = "/conta/recuperar";
 const backToCheckout = "?volta=checkout";
 
 /** Signs in, and comes back to the purchase. */
@@ -25,6 +26,7 @@ const problems: Record<string, string> = {
   invalid: "Confira os campos marcados.",
   wrong_login: "O email ou a senha não estão certos.",
   email_taken: "Este email já tem uma conta.",
+  link_expired: "Este link não vale mais.",
   too_many: "Foram muitas tentativas. Espere um pouco antes de tentar de novo.",
   offline: "Sem resposta. Confira a internet e tente de novo.",
   accounts_off: "A conta está fora do ar agora. Tente de novo mais tarde.",

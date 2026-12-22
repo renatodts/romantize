@@ -171,6 +171,85 @@ test("says what to do when there is no answer", async ({ page }) => {
   await expect(page.getByText("Você ainda não tem pedidos nesta conta.")).toBeVisible();
 });
 
+/** Opens the link of the last email written to someone. */
+async function openLink(page: Page, email: string) {
+  const link = await page.request.get(`http://localhost:4179/testing/link/${email}`);
+  // Away first: only the part after "#" may change, and that opens no page.
+  await page.goto("about:blank");
+  await page.goto(await link.text());
+}
+
+test("confirms the email by its link, also from a browser that is signed out", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 812 });
+  await openCheckout(page);
+  await field(page, "Nome completo").fill("Ana Souza");
+  await field(page, "Email").fill("confirma@example.com");
+  await fillRest(page);
+  await pay(page);
+  await join(page, "confirma@example.com");
+  const notice = page.getByRole("region", { name: "Confirme o seu email" });
+  await expect(notice).toContainText("os emails só chegam à equipe");
+  await expect(page.getByText("Você ainda não tem pedidos nesta conta.")).toBeVisible();
+  await notice.getByRole("button", { name: "Enviar outro link" }).click();
+  await expect(notice.getByRole("status")).toContainText("Enviamos outro link para confirma@example.com");
+  expect(await fitsScreen(page)).toBe(true);
+
+  await page.getByRole("button", { name: "Sair" }).click();
+  await expect(title(page)).toHaveText("Entrar");
+  await openLink(page, "confirma@example.com");
+  await expect(page.getByText("Entre na conta para confirmar")).toBeVisible();
+  await field(page, "Email").fill("confirma@example.com");
+  await field(page, "Senha").fill(password);
+  await page.getByRole("button", { name: "Entrar" }).click();
+  await expect(title(page)).toHaveText("Email confirmado");
+  await page.reload();
+  await expect(title(page)).toHaveText("Email confirmado");
+  await page.getByRole("link", { name: "Ver os seus pedidos" }).click();
+  await expect(page.getByRole("region", { name: "Pedidos" }).getByRole("link")).toHaveCount(1);
+  await expect(notice).toHaveCount(0);
+});
+
+test("a confirmation link that does not work offers another", async ({ page }) => {
+  await join(page, "velho@example.com");
+  await page.goto("/conta/confirmar#inventado");
+  await expect(page.getByRole("alert")).toContainText("Este link não vale mais, ou é de outra conta.");
+  await page.getByRole("button", { name: "Enviar outro link" }).click();
+  await expect(page.getByRole("status")).toContainText("Enviamos outro link");
+  await page.getByRole("button", { name: "Entrar com outra conta" }).click();
+  await expect(page.getByText("Entre na conta para confirmar")).toBeVisible();
+});
+
+test("makes a new password by the link of the email, once", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 812 });
+  await join(page, "esqueci@example.com");
+  await page.getByRole("button", { name: "Sair" }).click();
+  await page.getByRole("link", { name: "Esqueci a senha" }).click();
+  await field(page, "Email").fill("esqueci");
+  await page.getByRole("button", { name: "Enviar o link" }).click();
+  await expect(field(page, "Email")).toBeFocused();
+  await field(page, "Email").fill("esqueci@example.com");
+  await page.getByRole("button", { name: "Enviar o link" }).click();
+  await expect(page.getByRole("status")).toContainText("Se esqueci@example.com tiver uma conta");
+  await expect(page.getByText("os emails só chegam à equipe")).toBeVisible();
+
+  await openLink(page, "esqueci@example.com");
+  const url = page.url();
+  await expect(page.getByText("os dados guardados serão apagados")).toBeVisible();
+  await field(page, "Nova senha").fill("outra senha longa");
+  expect(await fitsScreen(page)).toBe(true);
+  await page.getByRole("button", { name: "Guardar a nova senha" }).click();
+  await expect(title(page)).toHaveText("Seus pedidos");
+  await expect(page.getByRole("region", { name: "Confirme o seu email" })).toHaveCount(0);
+
+  await page.goto("about:blank");
+  await page.goto(url);
+  await field(page, "Nova senha").fill("mais uma senha");
+  await page.getByRole("button", { name: "Guardar a nova senha" }).click();
+  await expect(page.getByRole("alert")).toContainText("Este link não vale mais.");
+  await page.getByRole("link", { name: "Pedir outro link" }).click();
+  await expect(title(page)).toHaveText("Esqueci a senha");
+});
+
 test("without accounts there is no way in, and the pages say so", async ({ page }) => {
   await page.goto("http://localhost:4173/");
   await expect(page.getByRole("link", { name: "Conta", exact: true })).toHaveCount(0);

@@ -6,7 +6,7 @@ export interface Email {
   text: string;
 }
 
-type Block = { title: string } | { text: string } | { code: string } | { link: string; url: string };
+export type Block = { title: string } | { text: string } | { code: string } | { link: string; url: string };
 
 const escapes: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const asText = (text: string) => text.replace(/[&<>"']/g, (sign) => escapes[sign] ?? sign);
@@ -25,12 +25,13 @@ export interface Letter {
 /** `no_units`: the payment came when the candles had ended. `outside`: the money was returned at the gateway. */
 export type CanceledWhy = "unpaid" | "asked" | "no_units" | "outside";
 
-/** The same blocks as HTML and as plain text. Everything from outside goes through `asText`. */
 function write(order: Order, subject: string, blocks: Block[]): Email {
-  const all: Block[] = [
-    ...(order.test ? [{ text: "Compra de teste: nada foi cobrado e nada será enviado." }] : []),
-    ...blocks,
-  ];
+  if (!order.test) return compose(subject, blocks);
+  return compose(`[Teste] ${subject}`, [{ text: "Compra de teste: nada foi cobrado e nada será enviado." }, ...blocks]);
+}
+
+/** The same blocks as HTML and as plain text. Everything from outside goes through `asText`. */
+export function compose(subject: string, all: Block[]): Email {
   const html = all.map((block) => {
     if ("title" in block) return `<h1 style="margin:0 0 20px;font-size:22px;font-weight:400">${asText(block.title)}</h1>`;
     if ("code" in block) {
@@ -47,7 +48,7 @@ function write(order: Order, subject: string, blocks: Block[]): Email {
     return "url" in block ? `${block.link}: ${block.url}` : block.text;
   });
   return {
-    subject: order.test ? `[Teste] ${subject}` : subject,
+    subject,
     html: `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><body style="margin:0;background:#ffffff"><div style="max-width:520px;margin:0 auto;padding:32px 24px;color:#473228;font:15px/1.6 'Segoe UI',Helvetica,Arial,sans-serif"><p style="margin:0 0 28px;font-size:18px;letter-spacing:1px">Romantize</p>${html.join("")}</div></body></html>`,
     text: `${text.join("\n\n")}\n`,
   };

@@ -2,10 +2,20 @@ import { type AccountOrder, type AccountOrders, formatPrice } from "@romantize/c
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, api } from "../../components/api";
 import { AccountPage } from "./account-page";
+import { UnconfirmedNotice } from "./email-pages";
 import { dayOf, statusText } from "./words";
 
 export function OrdersPage() {
-  return <AccountPage title="Seus pedidos">{() => <Orders />}</AccountPage>;
+  return (
+    <AccountPage title="Seus pedidos">
+      {(account) => (
+        <>
+          {!account.confirmed && <UnconfirmedNotice account={account} />}
+          <Orders />
+        </>
+      )}
+    </AccountPage>
+  );
 }
 
 function Orders() {
