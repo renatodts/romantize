@@ -96,6 +96,7 @@ const request: LabelRequest = {
   volume: { height: 12, width: 20, length: 21, weight: 0.9 },
   items: [{ name: "Calma, 170 g", quantity: 2, priceCents: 6990 }],
   invoiceKey: "",
+  offeredCents: 1700,
 };
 
 test("the cart gets who sends, who receives, the package, and the invoice or the declaration", async () => {

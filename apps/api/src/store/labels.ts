@@ -7,7 +7,7 @@ import { type LabelQuote, type LabelRequest, type Labels, refusalText, wasRefuse
 import type { PackedItem } from "./carriers.ts";
 import { logged } from "./outside.ts";
 import { callOffNow, dropLabel, labelsOf, readOne, recordLabel } from "./parcels.ts";
-import { liveParcel, lockOrder, logOrder, orderNumber, type Standing } from "./progress.ts";
+import { liveParcel, lockOrder, logOrder, orderNumber, type Parcel, type Standing } from "./progress.ts";
 import { Refusal, unavailable } from "./refusal.ts";
 import type { Store } from "./store.ts";
 
@@ -15,7 +15,7 @@ interface Sending {
   quote: LabelQuote;
   paidCents: number;
   service: string;
-  request: Omit<LabelRequest, "volume" | "invoiceKey">;
+  request: Omit<LabelRequest, "volume" | "invoiceKey" | "offeredCents">;
 }
 
 const canBuy = ({ stage, pickup }: Standing) => !pickup && (stage === "paid" || stage === "preparing");
@@ -80,17 +80,35 @@ export async function buyLabel(store: Store, author: Author, number: string, bod
   if (before?.canceling) throw new Refusal("not_now");
   if (before?.status === "ready") return;
   const labels = before && before.provider !== "manual" ? labelsOf(store, before.provider) : store.labels;
-  let [parcelId, carrierId] = [before?.id, before?.carrier_id];
+  let [parcelId, carrierId] = [before?.id, before && (await usableLabel(store, labels, before, agreed, invoiceKey ?? ""))];
   if (!carrierId) {
     const sending = await prepare(store, order, labels);
     if (sending.quote.priceCents > agreed) throw new Refusal("price_changed");
     parcelId = await store.database.transaction((queries) =>
       startBuying(queries, author, order, { labels, service: sending.service, agreed, invoiceKey: invoiceKey ?? "" }),
     );
-    const request = { ...sending.request, volume: sending.quote.volume, invoiceKey: invoiceKey ?? "" };
+    const request = { ...sending.request, volume: sending.quote.volume, invoiceKey: invoiceKey ?? "", offeredCents: sending.quote.priceCents };
     carrierId = await addLabel(store, labels, parcelId, request, agreed);
   }
   if (parcelId && carrierId) await payLabel(store, labels, { id: parcelId, order_id: order.id, carrier_id: carrierId });
+}
+
+/**
+ * The label that was made before, to go on with, or null when a new one has to be made: the one in the cart
+ * costs more than what was agreed to now, goes with another invoice, or left the cart unpaid.
+ */
+async function usableLabel(store: Store, labels: Labels, parcel: Parcel, agreed: number, invoiceKey: string) {
+  if (!parcel.carrier_id) return null;
+  const { state } = await readOne(labels, parcel.carrier_id).catch(unavailable);
+  const isSame = (parcel.price_cents ?? 0) <= agreed && parcel.invoice_key === invoiceKey;
+  if (state === "gone" ? parcel.pay_asked : state !== "cart" || isSame) return parcel.carrier_id;
+  if (state === "cart") await labels.remove(parcel.carrier_id).catch(unavailable);
+  const { rows } = await store.database.query(
+    "UPDATE shipments SET carrier_id = NULL, pay_asked_at = NULL WHERE id = $1 AND carrier_id = $2 AND status = 'buying' RETURNING id",
+    [parcel.id, parcel.carrier_id],
+  );
+  if (!rows[0]) throw new Refusal("not_now");
+  return null;
 }
 
 interface Start {
@@ -133,9 +151,9 @@ async function addLabel(store: Store, labels: Labels, parcelId: string, request:
     throw new Refusal("price_changed");
   }
   const { rows } = await store.database.query(
-    `UPDATE shipments SET carrier_id = $2 WHERE id = $1 AND carrier_id IS NULL AND status = 'buying'
+    `UPDATE shipments SET carrier_id = $2, price_cents = $3 WHERE id = $1 AND carrier_id IS NULL AND status = 'buying'
        AND cancel_asked_at IS NULL AND NOT by_hand RETURNING id`,
-    [parcelId, id],
+    [parcelId, id, priceCents],
   );
   if (rows[0]) return id;
   // Someone else's label came first, or the order was canceled meanwhile.
@@ -152,8 +170,9 @@ async function payLabel(store: Store, labels: Labels, parcel: { id: string; orde
   let label = await readOne(labels, parcel.carrier_id).catch(unavailable);
   if (label.state === "cart") {
     const { rows } = await store.database.query(
-      "SELECT 1 FROM shipments WHERE id = $1 AND status = 'buying' AND cancel_asked_at IS NULL AND NOT by_hand",
-      [parcel.id],
+      `UPDATE shipments SET pay_asked_at = now() WHERE id = $1 AND carrier_id = $2 AND status = 'buying'
+         AND cancel_asked_at IS NULL AND NOT by_hand RETURNING id`,
+      [parcel.id, parcel.carrier_id],
     );
     if (!rows[0]) throw new Refusal("not_now");
     const failure = await labels.pay(parcel.carrier_id).then(
@@ -162,7 +181,10 @@ async function payLabel(store: Store, labels: Labels, parcel: { id: string; orde
     );
     // It refuses to be paid twice, and an answer can be lost after the payment. What counts is how it is now.
     label = await readOne(labels, parcel.carrier_id).catch(unavailable);
-    if (label.state === "cart") await refused(store, parcel.id, failure);
+    if (label.state === "cart") {
+      if (wasRefused(failure)) await store.database.query("UPDATE shipments SET pay_asked_at = NULL WHERE id = $1", [parcel.id]);
+      await refused(store, parcel.id, failure);
+    }
   }
   if (label.state === "paid") {
     await labels.generate(parcel.carrier_id).catch(logged);

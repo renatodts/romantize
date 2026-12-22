@@ -159,6 +159,16 @@ describe("sending by hand", () => {
     expect(sent[1]?.text).toContain(code);
   });
 
+  test("tells each correction, a code that comes back and one that was wrong included", async () => {
+    const access = await shop.paidOrder();
+    for (const tracking of ["AAA", "BBB", "AAA", ""]) {
+      await shop.teamOrder(access.number, "sent", { carrier: "PAC", tracking });
+      expect((await shop.show(access)).tracking?.code).toBe(tracking);
+    }
+    const sent = await emails("order-sent");
+    expect(sent.map(({ text }) => /rastreio: (\w+)/.exec(text)?.[1])).toEqual(["AAA", "BBB", "AAA", undefined]);
+  });
+
   test("refuses a code that no carrier writes", async () => {
     const { number } = await shop.paidOrder();
     for (const tracking of ["AB/12", "A".repeat(41), "código"]) {

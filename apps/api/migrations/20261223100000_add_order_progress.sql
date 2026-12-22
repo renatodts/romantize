@@ -32,6 +32,8 @@ CREATE TABLE shipments (
   problem text NOT NULL DEFAULT '',
   -- The team said how it was sent, so the provider is no longer asked.
   by_hand boolean NOT NULL DEFAULT false,
+  -- When paying was asked for. A label that the provider then does not find may still have been paid.
+  pay_asked_at timestamptz,
   cancel_asked_at timestamptz,
   checked_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),

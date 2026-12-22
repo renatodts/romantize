@@ -44,8 +44,8 @@ export async function announce(store: Store, queries: Queries, orderId: string) 
       await customer(`order-paid:${orderId}`, paidEmail(letter));
       await team(`order-paid-team:${orderId}`, teamEmail(letter, stockShort));
     },
-    /** `parcel` is the id of the shipment, because an order that came back is sent again. */
-    sent: (parcel: string) => customer(`order-sent:${parcel}:${order.tracking?.code}`, sentEmail(letter)),
+    /** Called only when what it says changed. A code that comes back after another one is told again. */
+    sent: (parcel: string) => customer(`order-sent:${parcel}:${Date.now()}`, sentEmail(letter)),
     delivered: (at: Date) => customer(`order-delivered:${orderId}:${at.getTime()}`, deliveredEmail(letter)),
     async gaveUp(at: Date) {
       await customer(`order-gave-up:${orderId}:${at.getTime()}`, gaveUpEmail(letter));

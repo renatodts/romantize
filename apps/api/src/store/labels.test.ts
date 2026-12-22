@@ -194,6 +194,58 @@ describe("buying", () => {
   });
 });
 
+describe("going on with a purchase that stopped", () => {
+  const stopped = async () => {
+    const access = await shop.paidOrder();
+    shop.labels.refuses.pay = "Saldo insuficiente.";
+    expect((await buy(access.number)).status).toBe(409);
+    shop.labels.refuses = {};
+    return access;
+  };
+
+  test("never pays more than what is agreed to now", async () => {
+    const { number } = await stopped();
+    shop.labels.offer = { priceCents: 1200, volume: { height: 12, width: 20, length: 20, weight: 0.4 } };
+    expect((await buy(number, { priceCents: 1200 })).status).toBe(200);
+    expect(shop.labels).toMatchObject({ removed: ["me-1"], paid: ["me-2"] });
+    expect((await shop.teamOrder(number)).shipment?.priceCents).toBe(1200);
+  });
+
+  test("sends the invoice's key that came meanwhile", async () => {
+    const { number } = await stopped();
+    await shop.teamOrder(number, "invoice", { issued: true });
+    const invoiceKey = "42261211222333000181550010000000011000000012";
+    expect((await buy(number, { priceCents: 1700, invoiceKey })).status).toBe(200);
+    expect(shop.labels.requests.map((request) => request.invoiceKey)).toEqual(["", invoiceKey]);
+    expect(shop.labels.paid).toEqual(["me-2"]);
+  });
+
+  test("makes another when the unpaid one left the cart", async () => {
+    const { number } = await stopped();
+    shop.labels.labels.clear();
+    expect((await buy(number)).status).toBe(200);
+    expect(shop.labels.paid).toEqual(["me-2"]);
+  });
+});
+
+test("a paid label missing from an answer goes on, and is never paid for twice", async () => {
+  const { number } = await labeled();
+  await shop.database.query("UPDATE shipments SET created_at = now() - interval '9 days'");
+  const label = shop.labels.labels.get("me-1");
+  shop.labels.labels.clear();
+  await follow();
+  if (label) shop.labels.labels.set("me-1", label);
+  expect((await buy(number)).status).toBe(200);
+  expect(shop.labels.paid).toEqual(["me-1"]);
+  expect(await shipments()).toMatchObject([{ status: "ready" }]);
+});
+
+test("the panel shows what the label cost", async () => {
+  const { number } = await shop.paidOrder();
+  shop.labels.cartCents = 1500;
+  expect((await shop.teamOrder(number, "label", { priceCents: 1700 })).shipment?.priceCents).toBe(1500);
+});
+
 describe("the parcel", () => {
   test("posted and delivered reach the customer once, with the code when it comes", async () => {
     const access = await labeled();
@@ -350,6 +402,25 @@ describe("a label", () => {
     expect(await refusal(await shop.team(access.number, "label/cancel", {}))).toEqual([409, "not_now"]);
   });
 
+  test("not used never gives its code to the customer", async () => {
+    const access = await labeled();
+    says("ready", "ME111BR");
+    await follow();
+    await shop.teamOrder(access.number, "sent", { carrier: "Moto", tracking: "" });
+    expect((await shop.show(access)).tracking).toEqual({ carrier: "Moto", code: "", url: null });
+    says("posted", "ME111BR");
+    await follow();
+    expect((await shop.show(access)).tracking?.code).toBe("");
+  });
+
+  test("that took the parcel is still followed after someone marked it as sent", async () => {
+    const access = await labeled();
+    await shop.teamOrder(access.number, "sent", { carrier: "Correios PAC", tracking: "" });
+    says("delivered", "BR1");
+    await follow();
+    expect(await shop.show(access)).toMatchObject({ stage: "delivered", tracking: { code: "BR1" } });
+  });
+
   test("never paid leaves the cart", async () => {
     const { number } = await shop.paidOrder();
     shop.labels.refuses.pay = "Saldo insuficiente.";
@@ -359,11 +430,11 @@ describe("a label", () => {
     expect((await shop.teamOrder(number)).shipment).toBeNull();
   });
 
-  test("being canceled still is, after the parcel went another way", async () => {
+  test.each(["X1", ""])("being canceled still is, after the parcel went another way with the code '%s'", async (tracking) => {
     const { number } = await labeled();
     shop.labels.silent = true;
     await shop.teamOrder(number, "label/cancel", {});
-    await shop.teamOrder(number, "sent", { carrier: "Moto", tracking: "X1" });
+    await shop.teamOrder(number, "sent", { carrier: "Moto", tracking });
     shop.labels.silent = false;
     await follow();
     expect(shop.labels.labels.get("me-1")?.state).toBe("canceled");

@@ -186,7 +186,8 @@ function SendDialog({ current, onChange, title }: SendDialogProps) {
 function SendForm({ current: { order, shipment }, onSent }: { current: TeamOrder; onSent: (after: TeamOrder) => void }) {
   const [form, setForm] = useState<SentForm>({
     carrier: shipment?.service || order.shipping.name,
-    tracking: shipment?.tracking ?? "",
+    // A label being canceled is not how it goes.
+    tracking: shipment?.canceling ? "" : (shipment?.tracking ?? ""),
   });
   const { save, saving, error, problem } = useSave();
   const hasLabel = shipment?.status === "buying" || shipment?.status === "ready";
@@ -217,7 +218,7 @@ function SendForm({ current: { order, shipment }, onSent }: { current: TeamOrder
       />
       <TextField
         label="Código de rastreio"
-        hint="Se ainda não tem o código, deixe vazio e complete depois."
+        hint="Se ainda não tem o código, deixe vazio e complete depois. Se enviou sem a etiqueta daqui, apague o código dela."
         autoComplete="off"
         autoCapitalize="characters"
         value={form.tracking}

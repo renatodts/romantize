@@ -2,6 +2,8 @@
 
 **Approved**: 2026-12-22 - user: "Quero que você assuma esse projeto como a minha software factory. Só me chame quando precisar resolver questões que você não pode ser proativo por motivos importantes." (standing mandate of 2026-12-21, given before this plan was written; he has not read this plan. He approved the stage in the architecture document. It does not cover the live site, the domain, credentials or spending)
 **Settled mid-build:** none
+**Review:** sent at 9eeb068
+**Fix pass:** done - going on with a stopped purchase never pays more than what is agreed to now, and takes the invoice key that came meanwhile; a paid label missing from one answer is neither ended nor bought again; a cancellation that was asked for survives a sending by hand; a label that was not used never gives its code to the customer, and a wrong code can be removed; every correction is told, a code that comes back included; the panel shows what the label cost
 **Break the plan:** round 1 - critical: 3, high: 7 - canceling alone ends when the preparation starts, and still 7 days after paying, because a parcel sent by hand is known only when someone says so (21); a shipment stays the live one until the carrier confirms its cancellation, and one posted anyway is a sent order (24, 27, door 2); setting a withdrawal aside keeps its date, tells the customer and gives 7 more days (29, door 1); a parcel that came back can be sent again, and leaves "Para cuidar" (32); a tracking code that comes after the posting is told to the customer (20); the state registration is an optional company field that goes with the invoice, and a refusal shows what Melhor Envio said (15, 19); the team's refund ends 180 days after paying, as the gateway's does (23); sending by hand takes the place of an unused label, and an item that left the cart ends (8, 19); a wrong delivery can be taken back (10). Not taken: a payment in dispute at the gateway still needs a person there, as before this stage
 
 ## Problem
@@ -138,7 +140,7 @@ Giving up is not a stage: it is a mark beside any stage in which the customer no
 | One-way door | Literal shape | Alternative rejected |
 | --- | --- | --- |
 | 1. Progress of an order | `orders.preparing_at`, `sent_at`, `delivered_at`, `undelivered_at`, `withdrawal_asked_at`, `withdrawal_closed_at timestamptz`, `orders.invoice_issued boolean NOT NULL DEFAULT false`; `store_settings.state_register text NOT NULL DEFAULT ''` | more values in `orders.status` - every rule about money asks whether it is `paid`, and so does the version still running during a publish |
-| 2. Shipments | `shipments (id, order_id, provider 'manual'/'simulated'/'melhor-envio', status, carrier_id, service, tracking, price_cents, invoice_key, problem, by_hand, cancel_asked_at, checked_at, created_at)`; unique `(provider, carrier_id)`; unique `order_id` where `status NOT IN ('canceled', 'returned')` | columns on the order - a canceled label followed by another would erase what was paid |
+| 2. Shipments | `shipments (id, order_id, provider 'manual'/'simulated'/'melhor-envio', status, carrier_id, service, tracking, price_cents, invoice_key, problem, by_hand, pay_asked_at, cancel_asked_at, checked_at, created_at)`; unique `(provider, carrier_id)`; unique `order_id` where `status NOT IN ('canceled', 'returned')` | columns on the order - a canceled label followed by another would erase what was paid |
 | 3. Notice secret | API variable `MELHOR_ENVIO_WEBHOOK_SECRET`, optional | none - without it the job asks every 30 minutes |
 
 - Nothing else in this change is hard to reverse

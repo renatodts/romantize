@@ -1,6 +1,6 @@
 import type { Queries } from "../database.ts";
 import { announce } from "./announce.ts";
-import type { Label, Labels } from "./carrier-labels.ts";
+import { type Label, type Labels, wasRefused } from "./carrier-labels.ts";
 import { logged, ServiceError } from "./outside.ts";
 import { lockOrder, recordDelivered, recordSent } from "./progress.ts";
 import type { Store } from "./store.ts";
@@ -71,7 +71,13 @@ export async function readOne(labels: Labels, carrierId: string): Promise<Label>
 /** Cancels a label at the carrier. One that was posted meanwhile travels, and is recorded as that. */
 async function callOff(store: Store, labels: Labels, parcel: Asked, label: Label) {
   let now = label;
-  if (label.state === "cart") {
+  if (label.state === "gone") {
+    // Missing from one answer is not enough. The cancellation itself has to work, or to be refused.
+    await labels.cancel(parcel.carrier_id).catch((error: unknown) => {
+      if (!wasRefused(error)) throw error;
+    });
+    now = { ...label, state: "canceled" };
+  } else if (label.state === "cart") {
     await labels.remove(parcel.carrier_id);
     now = { ...label, state: "canceled" };
   } else if (label.state === "paid" || label.state === "ready") {
@@ -115,6 +121,9 @@ interface ParcelRow {
   tracking: string;
   by_hand: boolean;
   old: boolean;
+  pay_asked: boolean;
+  /** Asked to be paid long enough ago for a label still in the cart to be surely unpaid. */
+  unpaid: boolean;
 }
 
 /** Writes what the carrier says of a parcel, moves its order along, and tells who has to know. */
@@ -122,7 +131,8 @@ export async function recordLabel(store: Store, { id, order_id: orderId }: Pick<
   await store.database.transaction(async (queries) => {
     const order = await lockOrder(queries, "id", orderId);
     const { rows } = await queries.query<ParcelRow>(
-      `SELECT status, tracking, by_hand, created_at < now() - interval '7 days' AS old FROM shipments WHERE id = $1 FOR UPDATE`,
+      `SELECT status, tracking, by_hand, created_at < now() - interval '7 days' AS old, pay_asked_at IS NOT NULL AS pay_asked,
+         COALESCE(pay_asked_at < now() - interval '1 hour', false) AS unpaid FROM shipments WHERE id = $1 FOR UPDATE`,
       [id],
     );
     const parcel = rows[0];
@@ -135,20 +145,25 @@ export async function recordLabel(store: Store, { id, order_id: orderId }: Pick<
       ]);
     };
     const { state, tracking, problem } = label;
-    const isGone = state === "canceled" || state === "gone";
     if (parcel.by_hand) {
       // Someone sent it another way. All that is left to know is whether its unused label was canceled.
-      if (isGone || !["cart", "paid", "ready", "unknown"].includes(state)) await write({ cancel_asked_at: null });
+      if (!["cart", "paid", "ready", "gone", "unknown"].includes(state)) await write({ cancel_asked_at: null });
       return;
     }
     const waits = parcel.status === "buying" || parcel.status === "ready";
 
-    if (isGone) {
-      // The cart may take a moment to show a new label, so one that is only missing gets time.
-      const { rows: asked } = await queries.query("SELECT 1 FROM shipments WHERE id = $1 AND cancel_asked_at IS NOT NULL", [id]);
-      if (waits && (state === "canceled" || parcel.old || asked[0])) await write({ status: "canceled", cancel_asked_at: null });
+    if (state === "canceled") {
+      if (waits) await write({ status: "canceled", cancel_asked_at: null });
+      // Someone said that it was sent, so it went without this label.
+      else await write({ by_hand: true, cancel_asked_at: null });
       return;
     }
+    if (state === "gone") {
+      // The cart keeps a label for 7 days. One that may have been paid ends only when the carrier says so.
+      if (waits && parcel.old && !parcel.pay_asked) await write({ status: "canceled", cancel_asked_at: null });
+      return;
+    }
+    if (state === "cart" && parcel.unpaid) await write({ pay_asked_at: null });
     if (state === "ready") {
       if (waits) await write({ status: "ready", tracking: tracking || parcel.tracking, problem });
       else await write({ problem });

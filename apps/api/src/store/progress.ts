@@ -43,12 +43,17 @@ export interface Parcel {
   tracking: string;
   carrier_id: string | null;
   canceling: boolean;
+  price_cents: number | null;
+  invoice_key: string;
+  /** It may have been paid, whatever the provider answers about it. */
+  pay_asked: boolean;
 }
 
 /** The parcel of an order that did not come back and was not canceled. */
 export async function liveParcel(queries: Queries, orderId: string): Promise<Parcel | null> {
   const { rows } = await queries.query<Parcel>(
-    `SELECT id, provider, status, service, tracking, carrier_id, cancel_asked_at IS NOT NULL AS canceling FROM shipments
+    `SELECT id, provider, status, service, tracking, carrier_id, cancel_asked_at IS NOT NULL AS canceling,
+       price_cents, invoice_key, pay_asked_at IS NOT NULL AS pay_asked FROM shipments
      WHERE order_id = $1 AND status NOT IN ('canceled', 'returned') FOR UPDATE`,
     [orderId],
   );
@@ -112,29 +117,27 @@ export const markSent = (store: Store, author: Author, number: string, body: Rec
     if (order.pickup || !isStage(order, "paid", "preparing", "sent")) throw new Refusal("not_now");
     const { carrier, tracking } = readSent(body, order.shipping_name);
     const before = await liveParcel(queries, order.id);
-    const code = tracking || before?.tracking || "";
-    if (before?.status === "posted" && before.service === carrier && before.tracking === code) return null;
+    if (before?.status === "posted" && before.service === carrier && before.tracking === tracking) return null;
     let id = before?.id ?? "";
     if (before) {
-      // With another code it is another parcel, so where the label is no longer matters, and one that was
-      // being canceled still is.
+      // With another code, or another carrier when there is none, the parcel did not go with its label, so
+      // where the label is no longer matters. One that was being canceled still is.
       await queries.query(
         `UPDATE shipments SET status = 'posted', service = $2, tracking = $3,
-           cancel_asked_at = CASE WHEN status = 'buying' OR tracking <> $3 THEN cancel_asked_at END,
-           by_hand = by_hand OR status = 'buying' OR tracking <> $3 WHERE id = $1`,
-        [id, carrier, code],
+           by_hand = by_hand OR status = 'buying' OR tracking <> $3 OR ($3 = '' AND service <> $2) WHERE id = $1`,
+        [id, carrier, tracking],
       );
     } else {
       const { rows } = await queries.query<{ id: string }>(
         `INSERT INTO shipments (order_id, provider, status, service, tracking, by_hand)
          VALUES ($1, 'manual', 'posted', $2, $3, true) RETURNING id`,
-        [order.id, carrier, code],
+        [order.id, carrier, tracking],
       );
       id = rows[0]?.id ?? "";
     }
     await recordSent(queries, order.id);
     await (await announce(store, queries, order.id)).sent(id);
-    return { field: "sent", from: before?.status === "posted" ? before.tracking : null, to: code || carrier };
+    return { field: "sent", from: before?.status === "posted" ? before.tracking : null, to: tracking || carrier };
   });
 
 export const recordSent = (queries: Queries, orderId: string) =>

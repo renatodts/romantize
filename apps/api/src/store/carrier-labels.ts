@@ -34,11 +34,13 @@ export interface LabelRequest {
   items: { name: string; quantity: number; priceCents: number }[];
   /** Empty without an invoice, and the parcel then goes with a declaration of its contents. */
   invoiceKey: string;
+  /** The price of the quote. */
+  offeredCents: number;
 }
 
 /**
- * `cart`: not paid yet. `paid`: still to be generated. `ready`: can be printed. `canceled` and `gone`: no
- * longer exists. `unknown`: something that this code does not know, and that changes nothing.
+ * `cart`: not paid yet. `paid`: still to be generated. `ready`: can be printed. `canceled`: no longer
+ * good. `gone`: not in the answer, which alone does not say that it was not paid. `unknown`: something that this code does not know, and that changes nothing.
  */
 export type LabelState =
   | "cart"
@@ -275,8 +277,8 @@ export function simulatedLabels(database: Queries): Labels {
       const option = (await simulatedCarriers(parcel)).find(({ id }) => id === serviceId);
       return option ? { priceCents: option.priceCents, volume: { height: 12, width: 20, length: 20, weight: 1 } } : null;
     },
-    async add({ reference }) {
-      return { id: `${Date.now()}.${reference}`, priceCents: 0 };
+    async add({ reference, offeredCents }) {
+      return { id: `${Date.now()}.${reference}`, priceCents: offeredCents };
     },
     async remove() {},
     async pay() {},
