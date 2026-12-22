@@ -11,10 +11,14 @@ ids=$(gh api "repos/$REPOSITORY/actions/runners" --jq '.runners[] | select(.name
 for id in $ids; do
   gh api --method DELETE "repos/$REPOSITORY/actions/runners/$id"
 done
+# The folder has what is needed to try again, and the rules keep the containers isolated: both go last.
 ssh -t "$SERVER" 'sudo bash -c "
-  cd /opt/romantize-runners && docker compose down --volumes --rmi all
+  set -e
+  cd /opt/romantize-runners
+  docker compose down --volumes --rmi all
   systemctl disable --now romantize-runners romantize-runners-network
-  nft delete table inet romantize_runners
+  nft delete table inet romantize_runners || true
   rm -rf /opt/romantize-runners /etc/systemd/system/romantize-runners*.service
   systemctl daemon-reload
 "'
+echo "Removed from GitHub and from $SERVER."

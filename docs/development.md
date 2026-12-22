@@ -71,11 +71,12 @@ Code from a pull request runs here, so the repository must stay private.
 | See whether GitHub reaches them | `gh api repos/renatodts/romantize/actions/runners --jq '.runners[] \| [.name, .status]'` | anywhere |
 | Remove them for good, from GitHub and from the PC | `scripts/ci-runner/remove.sh`, after returning `runs-on` to `ubuntu-latest` | a computer with your `gh` login and SSH to the PC |
 
-`stop` lasts until the PC restarts. To keep them off, use `sudo systemctl disable --now romantize-runners`.
+`stop` lasts until the PC restarts. To keep them off, use `sudo systemctl disable --now romantize-runners`. `install.sh` restarts them, so a job that is running fails. If a runner stays offline with the PC on, or after somebody stopped the PC's Docker, run `sudo systemctl restart romantize-runners`.
 
 When the PC sleeps or is off, the runners are offline:
 
 - A job that has not started waits, and GitHub cancels it after 24 hours. A job that was running fails: run it again.
+- After sleep, the runners connect again by themselves.
 - The runners start with the PC, without anyone signing in. But its disk is encrypted, so somebody has to type the disk's password first.
 - GitHub forgets a runner that stays offline for 14 days. Run `install.sh` again.
 

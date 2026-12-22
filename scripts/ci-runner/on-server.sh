@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs as root on the server, sent by install.sh. Builds and starts the two runners of compose.yaml with the
-# server's Docker, closes their network, and registers them. It touches nothing else there. Safe to repeat.
+# server's Docker, closes their network, and registers them. Besides that, it installs nftables if it is missing.
+# Safe to repeat, but a job that is running fails.
 set -euo pipefail
 
 SENT=$1
