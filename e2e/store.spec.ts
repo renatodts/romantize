@@ -365,3 +365,72 @@ test("the purchase can be made with the keyboard, on a wide screen", async ({ pa
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Falta só o pagamento");
 });
+
+test("the bag waits for the visitor's answer to load the Google tag, and the purchase never has it", async ({ page }) => {
+  const canMeasure = () => page.evaluate(() => "loadGoogleTag" in window);
+  const tags = page.locator('script[src*="googletagmanager"]');
+  await addCandle(page, "calma");
+  await page.goto("/sacola");
+  expect(await canMeasure()).toBe(true);
+  await expect(tags).toHaveCount(0);
+  await page.goto("/checkout");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sua compra");
+  expect(await canMeasure()).toBe(false);
+  await page.goto("/pedidos/1");
+  expect(await canMeasure()).toBe(false);
+});
+
+test("the help pages tell how the store works", async ({ page }) => {
+  await page.goto("/ajuda");
+  await expect(page.getByText("Posso cancelar?")).toBeVisible();
+  await expect(page.getByText("Posso retirar em Florianópolis?")).toBeVisible();
+  await page.goto("/envio-e-trocas");
+  await expect(page.getByText("Você pode cancelar na página do pedido")).toBeVisible();
+  await page.goto("/termos");
+  await expect(page.getByText("por Pix ou com cartão")).toBeVisible();
+  await page.goto("/privacidade");
+  await expect(page.getByText("Os dados do cartão são digitados em um formulário do Mercado Pago")).toBeVisible();
+});
+
+for (const width of [390, 1280]) {
+  test(`the bag, the purchase and the order fit ${width} px, and Tab reaches all of their controls`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const check = async () => {
+      expect(await fitsScreen(page)).toBe(true);
+      const main = page.getByRole("main");
+      const wanted = await main.evaluate((element) => {
+        const controls = [...element.querySelectorAll<HTMLElement>("a[href], button, input, select")];
+        // One stop for each group of radios.
+        const stops = controls.filter(
+          (control) =>
+            control.checkVisibility() &&
+            !control.matches(":disabled") &&
+            !(control instanceof HTMLInputElement && control.type === "radio" && !control.checked),
+        );
+        for (const [index, stop] of stops.entries()) stop.dataset.stop = String(index);
+        element.setAttribute("tabindex", "-1");
+        element.focus();
+        return stops.length;
+      });
+      expect(wanted).toBeGreaterThan(0);
+      const reached = new Set<string>();
+      for (let presses = 0; presses < wanted + 5; presses++) {
+        await page.keyboard.press("Tab");
+        const stop = await page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.stop);
+        if (stop) reached.add(stop);
+      }
+      expect(reached.size).toBe(wanted);
+    };
+    await addCandle(page, "calma");
+    await page.goto("/sacola");
+    await expect(page.getByRole("link", { name: "Finalizar compra" })).toBeVisible();
+    await check();
+    await page.getByRole("link", { name: "Finalizar compra" }).click();
+    await fillCustomer(page);
+    await carriers(page).first().check();
+    await check();
+    await page.getByRole("button", { name: "Pagar com Pix" }).click();
+    await expect(page.getByRole("button", { name: "Cancelar pedido" })).toBeVisible();
+    await check();
+  });
+}

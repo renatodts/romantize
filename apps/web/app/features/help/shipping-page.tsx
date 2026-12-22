@@ -1,3 +1,4 @@
+import { refundTime } from "@romantize/core";
 import type { SiteCatalog } from "../site/catalog-reader";
 import { ContactLink } from "./contact-link";
 import { PolicyPage } from "./policy-page";
@@ -10,10 +11,25 @@ export function ShippingPage({ site }: { site: SiteCatalog }) {
       <p>
         O valor do frete e o prazo dependem do seu endereço.{" "}
         {site.store?.selling
-          ? "Na compra pelo site, os dois aparecem assim que você digita o CEP, antes de pagar."
+          ? "Na sacola e na compra, os dois aparecem assim que você digita o CEP, antes de pagar."
           : "Mande o seu CEP, e informamos os dois antes de você fechar o pedido."}
       </p>
+      {site.store?.selling && site.store.pickupDays !== null && (
+        <>
+          <h2>Retirada em Florianópolis</h2>
+          <p>
+            Quem prefere buscar não paga frete. Escolha a retirada ao finalizar a compra e, depois do pagamento,
+            combinamos o lugar e o horário pelo WhatsApp.
+          </p>
+        </>
+      )}
       <h2>Se você desistir da compra</h2>
+      {site.store?.selling && (
+        <p>
+          Você pode cancelar na página do pedido, sem falar com ninguém, enquanto não pagou e por 7 dias depois do
+          pagamento. Se já pagou, devolvemos todo o valor, com o frete, pelo mesmo meio do pagamento. {refundTime()}
+        </p>
+      )}
       <p>
         Quem compra a distância, como pelo {site.store?.selling ? "site ou pelo WhatsApp" : "WhatsApp"}, pode desistir em até 7 dias depois de receber o produto e tem de
         volta o que pagou. É o que garante o artigo 49 do Código de Defesa do Consumidor.

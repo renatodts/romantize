@@ -19,14 +19,22 @@ export function PrivacyPage({ site }: { site: SiteCatalog }) {
         <>
           <h2>Quando você compra no site</h2>
           <p>
-            Pedimos nome, email, WhatsApp, CPF e endereço. Guardamos esses dados com o seu pedido, para cobrar, emitir a
+            Pedimos nome, email, WhatsApp, CPF e, para entregar, endereço. Guardamos esses dados com o seu pedido, para cobrar, emitir a
             nota fiscal, entregar e atender você.
           </p>
           <p>
             Outras empresas recebem só o que precisam para fazer a parte delas: o ViaCEP e o Melhor Envio recebem o CEP,
-            para achar o endereço e calcular o frete. O Mercado Pago recebe o valor e o número do pedido, para gerar o
-            Pix. O Resend recebe o seu email e a mensagem sobre o pedido, para entregar a confirmação.
+            para achar o endereço e calcular o frete. O Mercado Pago recebe o valor e um código do pedido, para cobrar e
+            devolver. O Resend recebe o seu email e a mensagem sobre o pedido, para entregar os avisos.
           </p>
+          {site.store.cards && (
+            <p>
+              Os dados do cartão são digitados em um formulário do Mercado Pago, dentro da página do pedido, e vão direto
+              para ele. Nós não vemos nem guardamos o número. Recebemos só um código que serve para uma cobrança, e guardamos
+              o tipo do cartão e as parcelas. Para evitar fraudes, esse formulário também coleta dados do seu aparelho e
+              pode guardar cookies. Ele só abre se você escolher pagar com cartão.
+            </p>
+          )}
           <p>
             O endereço da página do pedido tem uma chave que só você recebe. Quem tiver o link completo vê o pedido, então
             não o compartilhe. Nessas páginas não medimos visitas.
@@ -52,8 +60,8 @@ export function PrivacyPage({ site }: { site: SiteCatalog }) {
       </p>
       <CookieChoice />
       <p>
-        Fora isso, o site guarda no seu navegador apenas esta escolha e o aviso de que você já viu o convite das páginas
-        de Natal.
+        Fora isso, o site guarda no seu navegador apenas esta escolha, {site.store?.selling && "as velas da sua sacola "}e o
+        aviso de que você já viu o convite das páginas de Natal.
       </p>
 
       <h2>Seus direitos</h2>
