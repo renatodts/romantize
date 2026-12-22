@@ -2,7 +2,7 @@
 
 **Approved**: 2026-12-21 - user: "Quero que você assuma esse projeto como a minha software factory. Só me chame quando precisar resolver questões que você não pode ser proativo por motivos importantes." (standing mandate, given before this plan was written; he has not read this plan. He approved the stage in the architecture document. It does not cover the live site, the domain, credentials or spending)
 **Settled mid-build:** none
-**Review:**
+**Review:** sent at 5970b25
 **Fix pass:**
 **Break the plan:** round 1 - critical: 1, high: 5 - a production token would have charged real money in the test store, now refused unless the account says it is a test one (1b); orders that nothing could expire now have an end, and each gateway error a rule (15, 19); a new Pix renews the hour (15); a changed form is another request (10); test emails go only to the team, which also ends mail to strangers (22); the switch on the test server and the single request to Renato are now criterion 24. Not taken: canceling the first order when the customer corrects the form after a lost answer - its unit is free again within the hour
 
