@@ -62,6 +62,7 @@ describe("what turns selling on", () => {
     ["MERCADO_PAGO_TOKEN", ""],
     ["MERCADO_PAGO_TOKEN", "TEST-secret"],
     ["MERCADO_PAGO_PUBLIC_KEY", ""],
+    ["MERCADO_PAGO_PUBLIC_KEY", "TEST-secret"],
     ["MERCADO_PAGO_WEBHOOK_SECRET", ""],
     ["MELHOR_ENVIO_TOKEN", ""],
     ["RESEND_KEY", ""],
@@ -74,6 +75,12 @@ describe("what turns selling on", () => {
     expect(logs.join("\n")).toContain(name);
     expect(logs.join("\n")).not.toContain("secret");
     expect((await readCatalog(database, store)).store).toMatchObject({ selling: false, cards: null });
+  });
+
+  test("a test key offers no card, even to an order that already waits", async () => {
+    const { database } = await createTestStore();
+    expect(readStore({ ...complete, MERCADO_PAGO_PUBLIC_KEY: "TEST-secret" }, database, real)).toMatchObject({ cards: null });
+    expect(readStore({ ...complete, MERCADO_PAGO_PUBLIC_KEY: "APP_USR-secret" }, database, none)).toMatchObject({ sells: true });
   });
 
   test("a missing credential fails, and is never simulated", async () => {

@@ -29,14 +29,17 @@ const needed = [
 export const isHome = ({ SITE_URL }: NodeJS.ProcessEnv) =>
   SITE_URL !== undefined && URL.canParse(SITE_URL) && new URL(SITE_URL).origin === home;
 
-export const isTestToken = (token: string) => token.startsWith("TEST-");
+/** Of a token or a public key. The newer test ones begin like the real ones, and cannot be told. */
+export const isTestCredential = (value: string) => value.startsWith("TEST-");
 
 /** What a store that charges still needs in its settings, by name and never by value. */
 export function liveGaps(env: NodeJS.ProcessEnv): string[] {
   const gaps: string[] = needed.filter((name) => !env[name]);
   if (!isHome(env)) gaps.unshift(`SITE_URL (must be ${home})`);
   if ((env.AUTH_SECRET ?? "").length < 32) gaps.push("AUTH_SECRET (32 characters or more, for the panel)");
-  if (isTestToken(env.MERCADO_PAGO_TOKEN ?? "")) gaps.push("MERCADO_PAGO_TOKEN (this one is of a test)");
+  for (const name of ["MERCADO_PAGO_TOKEN", "MERCADO_PAGO_PUBLIC_KEY"] as const) {
+    if (isTestCredential(env[name] ?? "")) gaps.push(`${name} (this one is of a test)`);
+  }
   if (/@(.+\.)?resend\.dev\b/i.test(env.EMAIL_FROM ?? "")) gaps.push("EMAIL_FROM (resend.dev only sends to its owner)");
   return gaps;
 }
