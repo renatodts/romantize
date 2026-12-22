@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { simulatedLabels } from "./carrier-labels.ts";
 import { followParcels } from "./parcels.ts";
@@ -277,6 +278,39 @@ describe("the parcel", () => {
     vi.advanceTimersByTime(120_000);
     await followParcels(shop.store);
     expect((await shop.show(access)).stage).toBe("delivered");
+  });
+});
+
+describe("a notice of Melhor Envio", () => {
+  const notice = (body: string, signature: string) =>
+    shop.api.request("/api/webhooks/melhor-envio", { method: "POST", headers: { "x-me-signature": signature }, body });
+  const sign = (body: string, secret = "segredo-me") => createHmac("sha256", secret).update(body).digest("base64");
+  const body = JSON.stringify({ event: "order.posted", data: { id: "me-1", status: "delivered" } });
+
+  test("signed, asks about the label at once, and believes only the answer", async () => {
+    const access = await labeled();
+    await followParcels(shop.store);
+    says("posted", "BR1");
+    const read = vi.spyOn(shop.labels, "read");
+    expect((await notice(body, sign(body))).status).toBe(200);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(await shop.show(access)).toMatchObject({ stage: "sent", tracking: { code: "BR1" } });
+    for (const other of ["not json", "{}", JSON.stringify({ data: { id: "someone-else" } })]) {
+      expect((await notice(other, sign(other))).status).toBe(200);
+    }
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  test("is refused without the right signature, or without a secret", async () => {
+    await labeled();
+    await followParcels(shop.store);
+    const read = vi.spyOn(shop.labels, "read");
+    for (const signature of ["", "AAAA", sign(body, "outro"), sign(`${body} `)]) {
+      expect(await refusal(await notice(body, signature))).toEqual([401, "not_signed"]);
+    }
+    shop.store.labelSecret = null;
+    expect(await refusal(await notice(body, sign(body)))).toEqual([401, "not_signed"]);
+    expect(read).not.toHaveBeenCalled();
   });
 });
 

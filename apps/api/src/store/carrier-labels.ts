@@ -1,3 +1,4 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
 import type { CompanyForm } from "@romantize/core";
 import type { Queries } from "../database.ts";
 import { calculate, type Parcel, reais, simulatedCarriers } from "./carriers.ts";
@@ -224,6 +225,25 @@ function addressIn(answer: unknown): string | null {
     (value): value is string => typeof value === "string" && URL.canParse(value) && new URL(value).protocol === "https:",
   );
   return found ?? null;
+}
+
+/** Checks the signature on a notice, made over the body exactly as it came. The documentation shows it in base64. */
+export function isFromMelhorEnvio(secret: string, signature: string, body: string) {
+  const right = createHmac("sha256", secret).update(body).digest();
+  return (["base64", "hex"] as const).some((encoding) => {
+    const given = Buffer.from(signature, encoding);
+    return given.length === right.length && timingSafeEqual(given, right);
+  });
+}
+
+/** The label that a notice is about: `{ event, data: { id } }`. */
+export function noticedLabel(body: string): string | null {
+  try {
+    const { id } = record(record(JSON.parse(body)).data);
+    return typeof id === "string" && id !== "" && id.length <= 100 ? id : null;
+  } catch {
+    return null;
+  }
 }
 
 /** What the service wrote when it refused something, for the team to read. Never for the log. */

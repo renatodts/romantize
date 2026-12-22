@@ -25,6 +25,8 @@ export interface Services {
   sendEmail: Mailer | null;
   /** Checks the notices of Mercado Pago. Without it none is accepted, and the payments are asked for. */
   webhookSecret: string | null;
+  /** Checks the notices of Melhor Envio. Without it none is accepted, and the labels are asked for. */
+  labelSecret: string | null;
 }
 
 export interface Store extends Services {
@@ -45,6 +47,7 @@ export function readStore(env: NodeJS.ProcessEnv, database: Database): Store | n
     return null;
   }
   const { MERCADO_PAGO_TOKEN, MERCADO_PAGO_PUBLIC_KEY, MERCADO_PAGO_WEBHOOK_SECRET, MELHOR_ENVIO_TOKEN, RESEND_KEY, EMAIL_FROM } = env;
+  const { MELHOR_ENVIO_WEBHOOK_SECRET } = env;
   const missing = Object.entries({ MERCADO_PAGO_TOKEN, MELHOR_ENVIO_TOKEN, RESEND_KEY }).filter(([, key]) => !key);
   console.log(`the store is on, in test. Simulated: ${missing.map(([name]) => name).join(", ") || "nothing"}`);
   const simulation = simulatedGateway(database);
@@ -63,6 +66,7 @@ export function readStore(env: NodeJS.ProcessEnv, database: Database): Store | n
     gateway: MERCADO_PAGO_TOKEN ? onlyTestAccount(MERCADO_PAGO_TOKEN, simulation) : async () => simulation,
     sendEmail: RESEND_KEY ? resend(RESEND_KEY, EMAIL_FROM || "Romantize <onboarding@resend.dev>") : null,
     webhookSecret: MERCADO_PAGO_WEBHOOK_SECRET || null,
+    labelSecret: MELHOR_ENVIO_WEBHOOK_SECRET || null,
   };
 }
 

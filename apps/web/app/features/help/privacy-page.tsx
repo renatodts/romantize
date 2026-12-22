@@ -24,7 +24,8 @@ export function PrivacyPage({ site }: { site: SiteCatalog }) {
           </p>
           <p>
             Outras empresas recebem só o que precisam para fazer a parte delas: o ViaCEP e o Melhor Envio recebem o CEP,
-            para achar o endereço e calcular o frete. O Mercado Pago recebe o valor e um código do pedido, para cobrar e
+            para achar o endereço e calcular o frete. Para fazer a etiqueta da entrega, o Melhor Envio e a transportadora
+            recebem também o seu nome, CPF, endereço, email e WhatsApp, e o que vai no pacote. O Mercado Pago recebe o valor e um código do pedido, para cobrar e
             devolver. O Resend recebe o seu email e a mensagem sobre o pedido, para entregar os avisos.
           </p>
           {site.store.cards && (

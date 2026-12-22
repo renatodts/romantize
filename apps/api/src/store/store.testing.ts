@@ -234,6 +234,7 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
     cards: { publicKey: "TEST-key" },
     sendEmail: async (message) => void sent.push(message),
     webhookSecret: "segredo",
+    labelSecret: "segredo-me",
   };
   const api = createApi(database, { store });
   /** The size on sale in these tests, unless it is told which. */

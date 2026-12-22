@@ -37,6 +37,7 @@ const store: Store = {
   cards: { publicKey: CARD_KEY ?? null },
   sendEmail: null,
   webhookSecret: null,
+  labelSecret: null,
 };
 if (STORE) await fillStore(database, 50);
 const api = createApi(database, {

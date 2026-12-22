@@ -106,6 +106,9 @@ export const paidEmail = (letter: Letter) =>
     { title: "Pagamento confirmado" },
     { text: summary(letter.order) },
     { text: delivery(letter.order) },
+    {
+      text: "Se mudar de ideia, use a página do pedido: você cancela sozinho por 7 dias, enquanto não começamos o preparo, e depois pode desistir da compra até 7 dias depois de receber.",
+    },
     { link: "Acompanhar o pedido", url: letter.link },
     ...contact(letter),
   ]);

@@ -97,12 +97,10 @@ test("health answers without the database", async () => {
   expect(await response.json()).toEqual({ status: "ok", version: "abc123" });
 });
 
-test.each([
-  ["POST", "/api/webhooks/melhor-envio"],
-])("%s %s is only a placeholder", async (method, path) => {
-  const response = await api.request(path, { method });
-  expect(response.status).toBe(501);
-  expect(await response.json()).toEqual({ error: { code: "not_implemented" } });
+test("the notices of the carriers are off with the store", async () => {
+  const response = await api.request("/api/webhooks/melhor-envio", { method: "POST" });
+  expect(response.status).toBe(503);
+  expect(await response.json()).toEqual({ error: { code: "store_off" } });
 });
 
 test("an unknown route answers 404", async () => {

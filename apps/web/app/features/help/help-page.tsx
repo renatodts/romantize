@@ -30,7 +30,12 @@ const subjectsFor = (selling: boolean, pickup: boolean, cards: boolean, accounts
             {
               question: "Posso cancelar?",
               answer:
-                "Sim, na página do pedido, que chega no seu email. Antes de pagar, nada é cobrado. Depois de pagar, você tem 7 dias para cancelar por lá, e devolvemos todo o valor pelo mesmo meio do pagamento. Passado esse prazo, fale com a gente.",
+                "Sim, na página do pedido, que chega no seu email. Antes de pagar, nada é cobrado. Depois de pagar, você cancela sozinho por 7 dias, enquanto não começamos o preparo. Daí em diante, a mesma página tem “Desistir da compra”, até 7 dias depois de você receber. Nos dois casos, devolvemos todo o valor pelo mesmo meio do pagamento.",
+            },
+            {
+              question: "Onde está o meu pedido?",
+              answer:
+                "A página do pedido mostra se ele está em preparo, a caminho ou entregue, e o código de rastreio quando houver. Também avisamos por email quando ele sai e quando chega.",
             },
           ]
         : []),

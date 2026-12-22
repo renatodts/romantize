@@ -82,9 +82,10 @@ The store sells only in test: nothing is charged, the stock does not go down, an
 | `MERCADO_PAGO_WEBHOOK_SECRET` | Checks the notices sent to `/api/webhooks/mercado-pago`. Without it they are refused, and the payment is found out by asking |
 | `MERCADO_PAGO_PUBLIC_KEY` | The public key of the same test account. It opens the card form in the browser and is not a secret. Without it, only Pix is offered with that account |
 | `MELHOR_ENVIO_TOKEN` | The token of a Melhor Envio **sandbox** account |
+| `MELHOR_ENVIO_WEBHOOK_SECRET` | Optional. The secret of the Melhor Envio application, which signs the notices sent to `/api/webhooks/melhor-envio`. Without it they are refused, and each parcel is asked about every 30 minutes |
 | `RESEND_KEY`, `EMAIL_FROM` | Sends the emails. Without a domain verified at Resend, it delivers only to the owner of the account, from `onboarding@resend.dev` |
 
-Each service whose variable is missing is simulated: two made-up shipping options, a Pix that pays itself after 30 seconds, a card whose answer is chosen on the page, and emails that are recorded in `outbox_emails` and not sent. The log names what is simulated when the API starts. The address of a CEP always comes from ViaCEP.
+Each service whose variable is missing is simulated: two made-up shipping options, labels that are posted after 2 minutes and delivered after 4, a Pix that pays itself after 30 seconds, a card whose answer is chosen on the page, and emails that are recorded in `outbox_emails` and not sent. The log names what is simulated when the API starts. The address of a CEP always comes from ViaCEP.
 
 "Adicionar" appears on a candle when the panel has the company data, the origin CEP and the preparation time, and that size has its weight, measures, price and stock. "Início" in the panel lists what is missing.
 
@@ -99,8 +100,19 @@ Money follows these rules, in `payments.ts`, `cards.ts`, `cancel.ts` and `refund
 - A card is charged once. When the answer is lost, the payment is looked up by its reference, and never sent again.
 - A payment is always read, canceled and returned by the gateway that made it, simulated ones included.
 - Money that arrives for an order that is over, or already paid, goes back by itself. So does the money of a canceled order: a row in `refunds` is retried until the gateway says it is done, and the team gets an email after a day.
-- A customer cancels on the order page until 7 days after paying. Before real sending exists (stage 7), this must also depend on the parcel.
-- Canceling returns to the stock only what the order took from it. A refund made at Mercado Pago itself cancels the order and leaves the stock for the team to count.
+- A customer cancels alone until 7 days after paying, while nobody started the preparation or a label. From then until the end of the 7th day after the delivery, in São Paulo, the customer gives up on the same page, as article 49 of the consumer code asks: the store confirms by email at once, and the money goes back when the team cancels the order.
+- The team cancels a paid order at any stage, within the 180 days in which Mercado Pago returns money. The panel sends the stage it showed, and an order that moved since is refused.
+- Canceling returns to the stock only what the order took from it, and nothing once a parcel left. A refund made at Mercado Pago itself cancels the order and leaves the stock for the team to count.
+
+The team follows orders in `/admin/pedidos`: `team-orders.ts` lists them and `progress.ts` moves them. `orders.status` says only how the payment is. Where a paid order is, its `stage`, comes from its dates. The invoice is issued elsewhere, and the order keeps only whether it was.
+
+A parcel is a row of `shipments`, sent by hand or with a label (`labels.ts`, `parcels.ts`, `carrier-labels.ts`):
+
+- An order has one live parcel. A label goes on being it until the carrier confirms that it was canceled.
+- Only a person pays for a label, with the price that was on the page. The label's id is saved before it is paid, so a lost answer never pays twice. The job finishes, follows and cancels labels, and never pays.
+- The only address of Melhor Envio in the code is its sandbox. A simulated label is refused for an order that is not a test.
+- What the carrier answers moves the order and writes the emails, unless someone already said by hand how it was sent.
+- The CPF is on the order's page in the panel, and never in the list, the history or an email.
 
 ## Customer accounts
 
