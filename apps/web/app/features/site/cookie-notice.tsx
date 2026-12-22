@@ -59,7 +59,8 @@ export function CookieNotice() {
     const element = notice.current;
     if (!asking || !element) return;
     const { style } = document.documentElement;
-    const measure = () => style.setProperty("--notice", `${element.offsetHeight}px`);
+    // Rounded up: a part of a pixel less would let the notice cover the edge of what it lifts.
+    const measure = () => style.setProperty("--notice", `${Math.ceil(element.getBoundingClientRect().height)}px`);
     measure();
     window.addEventListener("resize", measure);
     // The letters may arrive after the notice, and change its height.
