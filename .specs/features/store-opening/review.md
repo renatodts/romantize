@@ -1,4 +1,5 @@
 verified_sha: 136b9bd66dd6570883d8effa52970bdece0fa2fc
+fix_pass_sha: 9549acbef26ea5ae50b42629a311f9b2e653eebc
 
 # Review: getting the store ready to open
 
