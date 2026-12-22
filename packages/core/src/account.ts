@@ -30,6 +30,8 @@ export interface AccountOrder {
   key: string;
   status: OrderStatus;
   stage: OrderStage | null;
+  /** The customer asked to cancel it after paying, and the team did not end it: "Em cancelamento". */
+  gaveUp: boolean;
   /** ISO 8601. */
   createdAt: string;
   totalCents: number;

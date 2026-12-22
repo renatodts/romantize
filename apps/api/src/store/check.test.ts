@@ -100,7 +100,7 @@ describe("forgetting the test orders", () => {
     const real = await shop.paidOrder();
     await shop.notice(shop.gateway.last.id);
     await shop.team(real.number, "preparing", { stage: "paid" });
-    await shop.cancel(real);
+    await shop.teamOrder(real.number, "cancel", { stage: "preparing" });
     const before = await counts(shop);
     const log = await shop.count("admin_log");
     expect(log).toBeGreaterThan(0);
@@ -110,7 +110,7 @@ describe("forgetting the test orders", () => {
     await shop.notice(shop.gateway.last.id);
     await shop.team(paid.number, "preparing", { stage: "paid" });
     const canceled = await shop.paidOrder();
-    await shop.cancel(canceled);
+    await shop.teamOrder(canceled.number, "cancel", { stage: "paid" });
     await shop.order({ payment: "card" });
     await shop.database.query("INSERT INTO simulated_ends (gateway_id, state) VALUES ('x', 'canceled')");
     await shop.database.query(

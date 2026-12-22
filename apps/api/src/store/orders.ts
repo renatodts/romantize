@@ -28,7 +28,6 @@ interface OrderRow {
   paid_by: string | null;
   pickup: boolean;
   stage: OrderStage | null;
-  can_cancel: boolean;
   in_period: boolean;
   withdraw_until: string | null;
   gave_up_at: Date | null;
@@ -56,14 +55,6 @@ export const stageOf = `(CASE WHEN orders.status <> 'paid' THEN NULL
 export const gaveUp =
   "(orders.status = 'paid' AND orders.withdrawal_asked_at IS NOT NULL AND orders.withdrawal_closed_at IS NULL)";
 
-/**
- * SQL: whether a paid order can still be canceled by its customer, without anyone of the team. Once the
- * preparation starts, the parcel may leave before anybody says so.
- */
-export const isLoose = `(orders.status = 'paid' AND COALESCE(orders.paid_at > now() - interval '7 days', false)
-  AND orders.preparing_at IS NULL AND orders.sent_at IS NULL AND orders.delivered_at IS NULL
-  AND NOT EXISTS (SELECT 1 FROM shipments WHERE order_id = orders.id AND status <> 'canceled'))`;
-
 const zone = "AT TIME ZONE 'America/Sao_Paulo'";
 /** The law gives 7 days after the day of the delivery. A withdrawal that was set aside gives them again. */
 const lastDay = `((greatest(orders.delivered_at, orders.withdrawal_closed_at) ${zone})::date + 7)`;
@@ -84,7 +75,7 @@ const shipmentOf = (row: { service: string; tracking: string; provider: string }
 /** The order as its page and its emails show it. */
 export async function readOrder(queries: Queries, id: string) {
   const { rows } = await queries.query<OrderRow>(
-    `SELECT *, ${stageOf} AS stage, ${isLoose} AS can_cancel, ${inPeriod} AS in_period,
+    `SELECT *, ${stageOf} AS stage, ${inPeriod} AS in_period,
        CASE WHEN delivered_at IS NOT NULL THEN to_char(${lastDay}, 'YYYY-MM-DD') END AS withdraw_until,
        CASE WHEN ${gaveUp} THEN withdrawal_asked_at END AS gave_up_at
      FROM orders WHERE id = $1`,
@@ -145,8 +136,8 @@ export async function readOrder(queries: Queries, id: string) {
           `CEP ${formatCep(row.cep)}`,
         ],
     tracking: row.status === "paid" && parcel ? shipmentOf(parcel, row.test) : null,
-    canCancel: row.status === "awaiting_payment" ? !checking : row.can_cancel,
-    canWithdraw: row.status === "paid" && !row.can_cancel && !row.gave_up_at && row.in_period,
+    canCancel: row.status === "awaiting_payment" && !checking,
+    canWithdraw: row.status === "paid" && !row.gave_up_at && row.in_period,
     withdrawUntil: row.withdraw_until,
     withdrawalAskedAt: row.gave_up_at?.toISOString() ?? null,
     refund:

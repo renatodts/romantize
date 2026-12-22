@@ -108,12 +108,12 @@ describe("the invoice", () => {
     expect(await refusal(await shop.team(waiting.number, "invoice", { issued: true }))).toEqual([409, "not_now"]);
     const paid = await shop.paidOrder();
     expect(await refusal(await shop.team(paid.number, "invoice", {}))).toEqual([400, "invalid", { issued: "invalid" }]);
-    await shop.cancel(paid);
+    await shop.teamOrder(paid.number, "cancel", { stage: "paid" });
     expect((await shop.teamOrder(paid.number, "invoice", { issued: true })).invoiceIssued).toBe(true);
     expect((await shop.teamList("show=done")).orders[0]?.invoiceIssued).toBe(true);
     const back = await shop.teamOrder(paid.number, "invoice", { issued: false });
     expect(back.invoiceIssued).toBe(false);
-    expect(back.history).toHaveLength(2);
+    expect(back.history).toHaveLength(3);
   });
 });
 
@@ -185,7 +185,7 @@ describe("sending by hand", () => {
     const unpaid = await shop.order();
     const pickup = await shop.paidOrder({ delivery: "pickup", expected: { itemsCents: 6500, shippingCents: 0 } });
     const canceled = await shop.paidOrder();
-    await shop.cancel(canceled);
+    await shop.teamOrder(canceled.number, "cancel", { stage: "paid" });
     const delivered = await shop.paidOrder();
     await shop.teamOrder(delivered.number, "sent", { carrier: "", tracking: "" });
     await shop.teamOrder(delivered.number, "delivered", { delivered: true });

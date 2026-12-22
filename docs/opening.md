@@ -33,7 +33,7 @@ Do not move `romantize.com`, set `STORE_MODE=live` or buy anything without his e
 1. At Mercado Pago, send the notices of orders to `https://romantize.com/api/webhooks/mercado-pago`, and at Melhor Envio, those of labels to `https://romantize.com/api/webhooks/melhor-envio`.
 2. In the API's container, run `node apps/api/src/check-store.main.ts`. It changes nothing, tells whose accounts the credentials are, and ends with an error while something is missing. Read the notes too: it cannot tell every test credential from a real one.
 3. **Owner's go-ahead**: set `STORE_MODE=live` and restart the API. The log says "the store is on, and charges for real", or what is missing.
-4. **Owner**: buy one candle with a real Pix. See **the money in the Mercado Pago account**, the email, the order in the panel and the label. Compare the carriers and prices that the site offers with those of Melhor Envio. Then cancel it and see the money come back. Do the same with a card.
+4. **Owner**: buy one candle with a real Pix. See **the money in the Mercado Pago account**, the email, the order in the panel and the label. Compare the carriers and prices that the site offers with those of Melhor Envio. Then cancel it in the panel and see the money come back. Do the same with a card.
 5. Only then tell people that the store is open.
 
 Repeat step 4.4 with a Pix after any change of the Mercado Pago credentials.

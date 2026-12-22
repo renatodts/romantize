@@ -12,18 +12,17 @@ import type { Store } from "./store.ts";
 import { wasSent } from "./team-orders.ts";
 
 /**
- * Calls off an order. One that waits ends its payment first, so that nothing is paid afterwards. A paid one
- * leaves its refund written, and the money goes back even if the gateway is silent now.
- * `paid` is what the customer was told: whoever agreed to lose nothing sees first that the payment arrived.
+ * Calls off an order for its customer, while it waits for payment. Its payment ends first, so that nothing is
+ * paid afterwards. Only the team ends a paid one.
  */
-export async function cancelOrder(store: Store, number: string, key: string, paid: boolean): Promise<Order> {
+export async function cancelOrder(store: Store, number: string, key: string): Promise<Order> {
   const id = await openOrder(store.database, number, key);
   const { rows } = await store.database.query<{ status: OrderStatus }>("SELECT status FROM orders WHERE id = $1", [id]);
   if (rows[0]?.status === "awaiting_payment") await cancelWaiting(store, id);
-  else if (rows[0]?.status === "paid") {
-    if (paid) await cancelPaid(store, id);
-  } else if (rows[0]?.status !== "canceled") throw new Refusal("not_cancelable");
-  return (await readOrder(store.database, id)).order;
+  const { order } = await readOrder(store.database, id);
+  // It may have been paid at that moment, which is not what the customer agreed to.
+  if (order.status !== "canceled") throw new Refusal("not_cancelable");
+  return order;
 }
 
 /** `author`: who of the team asked, or nobody when it was the customer. */
@@ -82,10 +81,11 @@ const isShown = ({ stage, status }: Standing, { shown }: Team) => shown === (sta
 /** Mercado Pago returns a Pix for 180 days, and no payment here can be returned after that. */
 const refundable = "COALESCE(orders.paid_at > now() - interval '180 days', false)";
 
-async function cancelPaid(store: Store, orderId: string, team?: Team) {
+/** Leaves the refund written, and the money goes back even if the gateway is silent now. */
+async function cancelPaid(store: Store, orderId: string, team: Team) {
   const canceled = await store.database.transaction(async (queries) => {
     const order = await lockOrder(queries, "id", orderId);
-    if (team && !isShown(order, team)) throw new Refusal("changed_elsewhere");
+    if (!isShown(order, team)) throw new Refusal("changed_elsewhere");
     if (order.status !== "paid") return null;
     const { rows } = await queries.query<{ paid_by: string | null; refundable: boolean; was_sent: boolean }>(
       `SELECT ${refundable} AS refundable, ${wasSent} AS was_sent, COALESCE(paid_by, (SELECT id FROM payments
@@ -94,15 +94,15 @@ async function cancelPaid(store: Store, orderId: string, team?: Team) {
       [orderId],
     );
     const { paid_by: paymentId = null, refundable: inTime = false, was_sent: left = true } = rows[0] ?? {};
-    if (!paymentId || (!team && !order.can_cancel)) throw new Refusal("not_cancelable");
+    if (!paymentId) throw new Refusal("not_cancelable");
     if (!inTime) throw new Refusal("refund_over");
     await queries.query("UPDATE orders SET status = 'canceled', canceled_at = now() WHERE id = $1", [orderId]);
     // What left the store is counted by the team when it is back.
     if (!left) await returnUnits(queries, orderId);
     const parcelId = await dropLabel(queries, orderId);
     await askRefund(queries, paymentId);
-    await (await announce(store, queries, orderId)).canceled(team ? "team" : "asked");
-    if (team) await logOrder(queries, team.author, order.number, { field: "canceled", from: String(team.shown), to: true });
+    await (await announce(store, queries, orderId)).canceled("team");
+    await logOrder(queries, team.author, order.number, { field: "canceled", from: String(team.shown), to: true });
     return { paymentId, parcelId };
   });
   if (!canceled) return;

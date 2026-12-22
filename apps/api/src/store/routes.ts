@@ -88,10 +88,9 @@ export function storeRoutes(store: Store | null, accounts: Accounts | null = nul
     answer(c, () => restartPix(store, c.req.param("number"), c.req.header("x-order-key") ?? "")),
   );
 
-  routes.post("/orders/:number/cancel", lookups, async (c) => {
-    const { paid } = await jsonBody(c);
-    return answer(c, () => cancelOrder(store, c.req.param("number"), c.req.header("x-order-key") ?? "", paid === true));
-  });
+  routes.post("/orders/:number/cancel", lookups, (c) =>
+    answer(c, () => cancelOrder(store, c.req.param("number"), c.req.header("x-order-key") ?? "")),
+  );
   routes.post("/orders/:number/withdraw", lookups, (c) =>
     answer(c, () => withdraw(store, c.req.param("number"), c.req.header("x-order-key") ?? "")),
   );

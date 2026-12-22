@@ -1,4 +1,5 @@
 import type { SiteCatalog } from "../site/catalog-reader";
+import { GiveUpContact } from "../site/give-up-contact";
 import { Company, PolicyPage } from "./policy-page";
 
 export function TermsPage({ site }: { site: SiteCatalog }) {
@@ -33,9 +34,8 @@ export function TermsPage({ site }: { site: SiteCatalog }) {
             já tiver acabado, cancelamos o pedido e devolvemos todo o valor.
           </p>
           <p>
-            Você pode cancelar na página do pedido enquanto não pagou e por 7 dias depois do pagamento, se o preparo ainda
-            não começou. Depois disso, pode desistir da compra na mesma página até 7 dias depois de receber as velas.
-            Devolvemos todo o valor pelo mesmo meio do pagamento.
+            Enquanto não pagou, você pode cancelar na página do pedido. Depois de pagar, pode desistir da compra até 7
+            dias depois de receber as velas: peça o cancelamento na mesma página, <GiveUpContact store={site.store} />. Devolvemos todo o valor pelo mesmo meio do pagamento.
           </p>
         </>
       ) : (

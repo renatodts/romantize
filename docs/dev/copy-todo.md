@@ -11,7 +11,7 @@ Texts on the site that wait for the project owner. Until he answers, each page s
 | `/envio-e-trocas` | The rules of the Consumer Protection Code for giving up, defects and delay. Marked as provisional, and the return freight and the returned candles are marked on the page as not settled | Who pays the return freight (suggestion: the store), and what happens to the candles that come back |
 | Emails of sending, delivery and withdrawal | Written by Claude, in `emails.ts` | That the tone fits, and how the candles come back when someone gives up |
 | `/privacidade` | What the code does with data, and what the LGPD asks a store to say. Marked as provisional | A reading of the text, by a lawyer if he can. For how long the Natal contacts are kept: the page marks it as not settled. Nothing is erased by itself today, and the page says so |
-| `/termos` | How orders, delivery, defects and accounts work, by the Consumer Protection Code. Marked as provisional | The same reading. Claude's choices: 18 years of age or with a parent; canceling alone until 7 days after paying, while the preparation did not start. Giving up until 7 days after receiving is the law |
+| `/termos` | How orders, delivery, defects and accounts work, by the Consumer Protection Code. Marked as provisional | The same reading. Claude's choices: 18 years of age or with a parent; an order that was not paid is canceled on its page. Asking to cancel a paid one, on its page, by email or WhatsApp, until 7 days after receiving is the law |
 | Footer, `/privacidade` and `/termos` | Company data only when filled in | Legal name, CNPJ and address, in `/admin`, "Empresa" |
 
 ## To check before romantize.com moves to this site

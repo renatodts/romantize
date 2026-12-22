@@ -49,8 +49,10 @@ const stageTexts: Record<OrderStage, string> = {
   delivered: "Entregue",
 };
 
-export const statusText = ({ status, stage }: Pick<AccountOrder, "status" | "stage">) =>
-  status === "paid" ? stageTexts[stage ?? "paid"] : statusTexts[status];
+export const statusText = ({ status, stage, gaveUp }: Pick<AccountOrder, "status" | "stage" | "gaveUp">) => {
+  if (gaveUp) return "Em cancelamento";
+  return status === "paid" ? stageTexts[stage ?? "paid"] : statusTexts[status];
+};
 
 /** The day of an order, where the store is. */
 export const dayOf = (createdAt: string) =>
