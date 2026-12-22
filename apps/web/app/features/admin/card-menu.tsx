@@ -48,6 +48,11 @@ function Words({ item: { icon, title, detail, off, danger, usual } }: { item: Me
   );
 }
 
+/** In a dialog, where it is as wide as what it follows. */
+const roomy = "lg:min-h-[54px] lg:py-2.5";
+/** The line between two ends before the edges, and what is under the pointer does not. */
+const line = "-mx-3.5 w-auto border-t-0 px-3.5 before:absolute before:inset-x-3.5 before:top-0 before:border-t before:border-border first:before:hidden";
+
 const outside = { target: "_blank", rel: "noreferrer" } as const;
 
 /** A menu beside its button on a computer, and one that rises from the bottom on a phone. */
@@ -58,16 +63,16 @@ export function CardMenu({ title, items, children, align = "end", width }: MenuP
     return (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
-        <DropdownMenuContent align={align} aria-label={title} className="w-72" style={{ width: width?.() }}>
+        <DropdownMenuContent align={align} aria-label={title} className={cn("w-72", width && "shadow-xl")} style={{ width: width?.() }}>
           {items.map((item) =>
             item.href ? (
-              <DropdownMenuItem key={item.key} asChild className={cn(look, "-mx-3.5 w-auto px-3.5")}>
+              <DropdownMenuItem key={item.key} asChild className={cn(look, line, width && roomy)}>
                 <a href={item.href} {...outside}>
                   <Words item={item} />
                 </a>
               </DropdownMenuItem>
             ) : (
-              <DropdownMenuItem key={item.key} disabled={item.off} onSelect={item.onSelect} className={cn(look, "-mx-3.5 w-auto px-3.5")}>
+              <DropdownMenuItem key={item.key} disabled={item.off} onSelect={item.onSelect} className={cn(look, line, width && roomy)}>
                 <Words item={item} />
               </DropdownMenuItem>
             ),

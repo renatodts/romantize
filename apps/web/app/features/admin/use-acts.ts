@@ -1,5 +1,5 @@
 import type { BoardCard, BoardOrder } from "@romantize/core";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { api } from "./api";
 import { type Act, doings } from "./card-words";
@@ -11,10 +11,12 @@ export const undoMs = 8000;
 /** The steps that change an order at once, without opening it. What was done can be taken back from its message. */
 export function useActs(onDone: () => Promise<void>) {
   const [busy, setBusy] = useState(false);
+  /** Each purchase has one step at a time. */
+  const going = useRef(new Set<string>());
   const send = async (order: BoardOrder, name: Act, isUndo = false) => {
     const { step, body, done, undo } = doings[name];
     try {
-      await api.post(`/admin/orders/${order.number}/${step}`, typeof body === "function" ? body(order) : body);
+      await api.post(`/admin/orders/${order.number}/${step}`, typeof body === "function" ? body(order, isUndo) : body);
       toast.success(done, isUndo ? {} : { duration: undoMs, action: { label: "Desfazer", onClick: () => void send(order, undo, true) } });
     } catch (error) {
       toast.error(errorMessage(error));
@@ -23,10 +25,12 @@ export function useActs(onDone: () => Promise<void>) {
     await onDone();
   };
   const act = async (card: BoardCard, name: Act) => {
-    if (busy || card.kind === "sale") return;
+    if (card.kind === "sale" || going.current.has(card.id)) return;
+    going.current.add(card.id);
     setBusy(true);
     await send(card, name);
-    setBusy(false);
+    going.current.delete(card.id);
+    setBusy(going.current.size > 0);
   };
   return { act, busy };
 }

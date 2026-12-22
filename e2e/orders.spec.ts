@@ -336,6 +336,17 @@ test("a card is taken to another column, which says what happens there, and a wr
   await page.mouse.up();
   await expect(paid).toBeVisible();
 
+  // Given up over its own place, where letting go would be a click.
+  const own = await paid.boundingBox();
+  if (!own) throw new Error("no card");
+  await page.mouse.move(own.x + 60, own.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(own.x + 75, own.y + 50, { steps: 3 });
+  await expect(column("Cancelamento")).toContainText("Nada é cancelado ao soltar.");
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(page).toHaveURL(/\/admin\/pedidos$/);
+
   await take(paid, "Em preparo");
   await page.mouse.up();
   await expect(preparing).toBeVisible();
@@ -363,4 +374,31 @@ test("a card is taken to another column, which says what happens there, and a wr
   await move(/^Voltar para A preparar/);
   await expect(button("Começar o preparo")).toBeVisible();
   await expect(dialog()).toContainText(/preparo desfeito/i);
+});
+
+test("a second card can be moved while the first is still being saved", async ({ request }) => {
+  await buy(request, "Primeira Lenta");
+  await buy(request, "Segunda Rápida");
+  await page.setViewportSize(wide);
+  await page.goto("/admin/pedidos");
+  await page.route("**/api/admin/orders/*/preparing", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    await route.continue();
+  });
+  const names = ["Primeira Lenta", "Segunda Rápida"];
+  for (const name of names) {
+    await take(cardOf(name, column("A preparar")), "Em preparo");
+    await page.mouse.up();
+    // At once, long before its answer.
+    await expect(cardOf(name, column("Em preparo"))).toBeVisible({ timeout: 600 });
+  }
+  const moved = async (timeout: number) => {
+    for (const name of names) await expect(cardOf(name, column("Em preparo"))).toBeVisible({ timeout });
+  };
+  await moved(500);
+  await expect(page.getByText("Pedido em preparo.")).toHaveCount(2);
+  await moved(5000);
+  await page.unroute("**/api/admin/orders/*/preparing");
+  await page.reload();
+  await moved(5000);
 });

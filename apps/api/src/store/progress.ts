@@ -104,10 +104,11 @@ export const startPreparing = (store: Store, author: Author, number: string, bod
     return { field: "stage", from: "paid", to: "preparing" };
   });
 
+/** With a `stage`, only while the order is still there. */
 export const markInvoice = (store: Store, author: Author, number: string, body: Record<string, unknown>) =>
   step(store, author, number, async (queries, order) => {
     if (typeof body.issued !== "boolean") throw new Refusal("invalid", { issued: "invalid" });
-    if (!order.paid_at) throw new Refusal("not_now");
+    if (!order.paid_at || (body.stage !== undefined && body.stage !== order.stage)) throw new Refusal("not_now");
     if (order.invoice_issued === body.issued) return null;
     await queries.query("UPDATE orders SET invoice_issued = $2 WHERE id = $1", [order.id, body.issued]);
     return { field: "invoiceIssued", from: order.invoice_issued, to: body.issued };

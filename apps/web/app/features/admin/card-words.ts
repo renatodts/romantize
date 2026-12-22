@@ -186,10 +186,13 @@ export type Act = "prepare" | "unprepare" | "invoice" | "uninvoice" | "check" | 
 
 interface Doing {
   step: "preparing" | "invoice" | "checked";
-  body: object | ((order: BoardOrder) => object);
+  body: object | ((order: BoardOrder, isUndo: boolean) => object);
   done: string;
   undo: Act;
 }
+
+/** Taking it back is only for an order that nobody went on with. */
+const invoicing = (issued: boolean) => (order: BoardOrder, isUndo: boolean) => (isUndo ? { issued, stage: order.stage } : { issued });
 
 /** With the version that was on the page, because a newer one may have something else to look at. */
 const checking = (checked: boolean) => (order: BoardOrder) => ({ checked, version: order.sale?.version });
@@ -197,8 +200,8 @@ const checking = (checked: boolean) => (order: BoardOrder) => ({ checked, versio
 export const doings: Record<Act, Doing> = {
   prepare: { step: "preparing", body: { started: true }, done: "Pedido em preparo.", undo: "unprepare" },
   unprepare: { step: "preparing", body: { started: false }, done: `Pedido de volta em “${columnNames.paid}”.`, undo: "prepare" },
-  invoice: { step: "invoice", body: { issued: true }, done: "Nota marcada como emitida.", undo: "uninvoice" },
-  uninvoice: { step: "invoice", body: { issued: false }, done: "Nota marcada como não emitida.", undo: "invoice" },
+  invoice: { step: "invoice", body: invoicing(true), done: "Nota marcada como emitida.", undo: "uninvoice" },
+  uninvoice: { step: "invoice", body: invoicing(false), done: "Nota marcada como não emitida.", undo: "invoice" },
   check: { step: "checked", body: checking(true), done: "Mudança conferida.", undo: "uncheck" },
   uncheck: { step: "checked", body: checking(false), done: "A mudança voltou para conferir.", undo: "check" },
 };

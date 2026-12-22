@@ -22,7 +22,7 @@ function textOf(card: BoardCard, kind: MessageKind) {
     expired: `O tempo para pagar o seu pedido ${number} na Romantize acabou. Ainda quer as velas? É só responder aqui que a gente ajuda.`,
     pickup: `Seu pedido ${number} está pronto. Qual dia e horário ficam bons para retirar?`,
     sent: `Seu pedido ${number} está a caminho. Acompanhe por aqui:`,
-    undelivered: `A transportadora não conseguiu entregar o seu pedido ${number}. Podemos conferir o endereço?`,
+    undelivered: `A transportadora não conseguiu entregar o pedido ${number}. Podemos conferir o endereço?`,
   };
   return texts[kind] ?? `Sobre o seu pedido ${number} na Romantize:`;
 }

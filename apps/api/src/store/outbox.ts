@@ -49,8 +49,13 @@ interface Waiting extends Email {
  */
 const isDone = `EXISTS (SELECT 1 FROM purchase_messages AS message LEFT JOIN orders ON orders.id = message.order_id
   LEFT JOIN won_sales ON won_sales.id = message.sale_id
-  WHERE outbox_emails.key = 'message:' || message.id AND ((message.kind = 'pay' AND orders.status <> 'awaiting_payment')
-    OR (message.kind = 'link' AND (won_sales.order_id IS NOT NULL OR won_sales.lost_at IS NOT NULL)) OR won_sales.erased_at IS NOT NULL))`;
+  WHERE outbox_emails.key = 'message:' || message.id AND (won_sales.erased_at IS NOT NULL OR CASE message.kind
+    WHEN 'link' THEN won_sales.order_id IS NOT NULL OR won_sales.lost_at IS NOT NULL
+      OR EXISTS (SELECT 1 FROM orders AS made WHERE made.sale_id = won_sales.id AND made.status = 'awaiting_payment')
+    WHEN 'pay' THEN orders.status <> 'awaiting_payment'
+    WHEN 'expired' THEN orders.status <> 'expired'
+    WHEN 'talk' THEN false
+    ELSE orders.status <> 'paid' OR orders.delivered_at IS NOT NULL END))`;
 
 /**
  * Sends the emails whose time has come, those of orders before those of accounts. A failure waits 1, 2, 4...

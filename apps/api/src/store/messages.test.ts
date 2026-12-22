@@ -146,6 +146,28 @@ describe("a reminder to pay", () => {
   });
 });
 
+test("an email about what an order or a sale no longer is does not leave", async () => {
+  const outcomes = async () => {
+    await onlyMessages();
+    await real();
+    await sendEmails(shop.store);
+    return (await sql("SELECT outcome FROM outbox_emails ORDER BY id")).map(({ outcome }) => outcome);
+  };
+  const collected = await shop.paidOrder(pickup);
+  await shop.teamOrder(collected.number, "preparing", {});
+  await write(collected, "pickup");
+  await shop.teamOrder(collected.number, "cancel", { stage: "preparing" });
+  // The customer completed it, and still has to pay.
+  const { link, write: writeTo } = await sale();
+  await writeTo("link");
+  const { items, ...body } = shop.form({ expected: { itemsCents: 6500, discountCents: 0, shippingCents: 1890 } });
+  expect((await shop.saleCall(link, "/order", body)).status).toBe(201);
+  expect(await outcomes()).toEqual(["dropped", "dropped"]);
+  // A conversation goes on whatever happened with the order.
+  await write(collected, "talk");
+  expect((await outcomes()).at(-1)).toBe("sent");
+});
+
 test("each situation takes only its message, or one that starts a conversation", async () => {
   const waiting = await shop.order();
   expect(await refused(waiting, "sent")).toEqual([409, "not_now"]);

@@ -8,7 +8,7 @@ import {
   type TeamMessage,
   whatsappUrl,
 } from "@romantize/core";
-import { Mail, MessageCircle, Pencil } from "lucide-react";
+import { Mail, MessageCircle } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { api } from "./api";
@@ -110,11 +110,10 @@ function Box<T extends Written>({ current, now, channel: chosen, onDone, onFail,
   const Icon = channel === "whatsapp" ? MessageCircle : Mail;
   return (
     <>
-      <div className="grid gap-0.5 rounded-[10px] bg-[#e9f1e6] px-[13px] py-[11px] text-sm has-[textarea:focus-visible]:ring-[3px] has-[textarea:focus-visible]:ring-ring/50">
+      <div className="grid gap-0.5 rounded-[10px] bg-[#e9f1e6] px-[13px] py-[11px] text-sm ring-[#28492f]/25 hover:ring-1 has-[textarea:focus-visible]:ring-[3px] has-[textarea:focus-visible]:ring-ring/50">
         <label htmlFor={field} className="sr-only">
           Mensagem
         </label>
-        <div className="flex items-start gap-2">
           <textarea
             id={field}
             value={text}
@@ -124,8 +123,6 @@ function Box<T extends Written>({ current, now, channel: chosen, onDone, onFail,
             aria-describedby={link ? `${field}-link` : undefined}
             className="field-sizing-content min-h-0 w-full min-w-0 resize-none bg-transparent text-base break-words outline-none lg:text-sm"
           />
-          <Pencil className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-        </div>
         {link && (
           <p id={`${field}-link`} className="break-all text-muted-foreground">
             {shortLink(link)}

@@ -175,7 +175,7 @@ export function Box({ title, now, children }: { title?: string; now?: boolean; c
 export function SideBox({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="grid grid-cols-[minmax(0,1fr)] gap-2.5 max-lg:rounded-xl max-lg:border max-lg:bg-card max-lg:p-4">
-      <h3 className="text-[15px] font-semibold">{title}</h3>
+      <h3 className="text-[15px] font-semibold lg:mb-1.5">{title}</h3>
       {children}
     </section>
   );
@@ -283,7 +283,7 @@ interface CustomerProps {
 export function Customer({ card, whatsapp, email, cpf, address = [], onWrite }: CustomerProps) {
   return (
     <section className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:gap-2.5">
-      <h3 className="text-[15px] font-semibold max-lg:sr-only">Cliente</h3>
+      <h3 className="text-[15px] font-semibold max-lg:sr-only lg:mb-1.5">Cliente</h3>
       <div className={cn("grid gap-2.5 text-[14.5px]", phoneBox)}>
         {whatsapp && <p>{whatsapp}</p>}
         {email && <p className="break-all">{email}</p>}

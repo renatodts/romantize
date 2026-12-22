@@ -155,7 +155,9 @@ test("only starting and taking back the preparation change something without the
   const acts = Object.entries(doings);
   expect(acts.map(([, { step }]) => step)).toEqual(["preparing", "preparing", "invoice", "invoice", "checked", "checked"]);
   const { body } = doings.check;
-  expect(typeof body === "function" && body(order({ sale: { id: "2", externalId: "deal_1", createdAt: "", changed: true, version: 4 } }))).toEqual({ checked: true, version: 4 });
+  const invoice = doings.uninvoice.body;
+  expect(typeof invoice === "function" && [invoice(sent(), false), invoice(sent(), true)]).toEqual([{ issued: false }, { issued: false, stage: "sent" }]);
+  expect(typeof body === "function" && body(order({ sale: { id: "2", externalId: "deal_1", createdAt: "", changed: true, version: 4 } }), false)).toEqual({ checked: true, version: 4 });
   for (const [name, { undo }] of acts) expect(doings[undo].undo).toBe(name);
 });
 
@@ -304,7 +306,7 @@ describe("a message", () => {
     expect(at(sale({ received: true }))).toBe("Olá, Ana! Recebemos o seu pagamento. Complete os dados da entrega por aqui:");
     expect(at(preparing({ pickup: true }))).toBe("Olá, Bruno! Seu pedido 1052 está pronto. Qual dia e horário ficam bons para retirar?");
     expect(messageOf(sent({ trackLink: "https://loja.test/pedidos/1052#k" }))).toMatchObject({ kind: "sent", link: "https://loja.test/pedidos/1052#k" });
-    expect(at(sent({ stage: "undelivered" }))).toBe("Olá, Bruno! A transportadora não conseguiu entregar o seu pedido 1052. Podemos conferir o endereço?");
+    expect(at(sent({ stage: "undelivered" }))).toBe("Olá, Bruno! A transportadora não conseguiu entregar o pedido 1052. Podemos conferir o endereço?");
     for (const card of [order(), preparing(), order(asked), delivered({ name: "" })]) expect(messageOf(card)).toMatchObject({ kind: "talk", link: null });
     expect(at(delivered({ name: "" }))).toBe("Olá! Sobre o seu pedido 1052 na Romantize:");
   });

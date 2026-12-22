@@ -34,6 +34,15 @@ test("the page of an order has what the team needs, and its history", async () =
 });
 
 describe("the invoice", () => {
+  test("is not taken back from a message once somebody went on with the order", async () => {
+    const { number } = await shop.paidOrder();
+    await shop.teamOrder(number, "preparing", {});
+    await shop.teamOrder(number, "invoice", { issued: true });
+    await shop.teamOrder(number, "sent", { carrier: "PAC", tracking: "" });
+    expect(await refusal(await shop.team(number, "invoice", { issued: false, stage: "preparing" }))).toEqual([409, "not_now"]);
+    expect((await shop.teamOrder(number, "invoice", { issued: false, stage: "sent" })).invoiceIssued).toBe(false);
+  });
+
   test("is marked on any order that was paid, and taken back", async () => {
     const waiting = await shop.order();
     expect(await refusal(await shop.team(waiting.number, "invoice", { issued: true }))).toEqual([409, "not_now"]);

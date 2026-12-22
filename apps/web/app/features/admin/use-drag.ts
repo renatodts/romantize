@@ -23,6 +23,16 @@ interface Options {
 const columnAt = (x: number, y: number) =>
   (document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-drop]")?.dataset.drop as BoardColumn | undefined) ?? null;
 
+/** Letting go of a card is not a click on what is there. */
+function swallowClick() {
+  const swallow = (click: Event) => {
+    click.preventDefault();
+    click.stopPropagation();
+  };
+  window.addEventListener("click", swallow, { capture: true, once: true });
+  setTimeout(() => window.removeEventListener("click", swallow, { capture: true }));
+}
+
 /**
  * Takes a card with the mouse or a pen. A finger scrolls the board, and has the menu. The copy that follows the
  * pointer is moved without drawing the board again.
@@ -98,13 +108,7 @@ export function useDrag({ board, onDrop }: Options) {
       if (next.pointerId !== pointerId) return;
       const to = moving ? columnAt(next.clientX, next.clientY) : null;
       if (moving) {
-        // Letting go is not a click on what is there.
-        const swallow = (click: Event) => {
-          click.preventDefault();
-          click.stopPropagation();
-        };
-        window.addEventListener("click", swallow, { capture: true, once: true });
-        setTimeout(() => window.removeEventListener("click", swallow, { capture: true }));
+        swallowClick();
       }
       finish();
       if (to) dropped.current(id, to);
@@ -112,6 +116,8 @@ export function useDrag({ board, onDrop }: Options) {
     const key = (press: KeyboardEvent) => {
       if (press.key !== "Escape") return;
       press.preventDefault();
+      // The button is still down.
+      if (moving) window.addEventListener("pointerup", swallowClick, { once: true });
       finish();
     };
     function finish() {

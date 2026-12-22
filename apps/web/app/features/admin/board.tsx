@@ -19,10 +19,15 @@ interface BoardProps {
   onDone: () => Promise<void>;
 }
 
+interface Moved {
+  id: string;
+  to: BoardColumn;
+}
+
 /** The board with a card already in the column it is going to. */
-function withMoved(board: Board, moved: { id: string; to: BoardColumn } | null): Board {
-  const from = moved && board.cards.find(({ id }) => id === moved.id)?.column;
-  if (!moved || !from || from === moved.to) return board;
+function withMoved(board: Board, moved: Moved): Board {
+  const from = board.cards.find(({ id }) => id === moved.id)?.column;
+  if (!from || from === moved.to) return board;
   const { id, to } = moved;
   return {
     ...board,
@@ -31,13 +36,18 @@ function withMoved(board: Board, moved: { id: string; to: BoardColumn } | null):
   };
 }
 
+/** How much wider a card is in the air. */
+const lifted = 16;
+
 /** Every column, for a computer. A card can be taken from one to another. */
 export function BoardColumns({ board: found, now, onDone }: BoardProps) {
   const area = useRef<HTMLDivElement>(null);
-  const [moved, setMoved] = useState<{ id: string; to: BoardColumn } | null>(null);
+  const [moved, setMoved] = useState<Moved[]>([]);
+  /** How many of them were not answered. */
+  const waiting = useRef(0);
   const { act } = useActs(onDone);
   const open = useOpen();
-  const board = withMoved(found, moved);
+  const board = moved.reduce(withMoved, found);
   const cardOf = (id: string) => found.cards.find((card) => card.id === id);
 
   async function drop(id: string, to: BoardColumn) {
@@ -46,9 +56,12 @@ export function BoardColumns({ board: found, now, onDone }: BoardProps) {
     const move = moveOf(card, to);
     if (move.panel) return open(card, move.panel);
     if (!move.act) return;
-    setMoved({ id, to });
+    setMoved((before) => [...before, { id, to }]);
+    waiting.current += 1;
     await act(card, move.act);
-    setMoved(null);
+    waiting.current -= 1;
+    // Together, because the answer that shows the first may be the one that the last asked for.
+    if (waiting.current === 0) setMoved([]);
   }
 
   const { drag, ghost, start, cancel } = useDrag({ board: area, onDrop: (id, to) => void drop(id, to) });
@@ -80,16 +93,18 @@ export function BoardColumns({ board: found, now, onDone }: BoardProps) {
               column={column}
               now={now}
               onDone={onDone}
-              onTake={start}
+              onTake={(event, id) => {
+                if (!moved.some((one) => one.id === id)) start(event, id);
+              }}
               taken={taken?.id}
               className="min-h-0 flex-1 overflow-y-auto px-2 pb-4"
             />
-            {taken && taken.column !== column && <DropPlace {...dropOf(taken, column)} isOver={drag.over === column} />}
+            {taken && taken.column !== column && <DropPlace {...dropOf(taken, column)} />}
           </div>
         </section>
       ))}
       {taken && (
-        <div ref={ghost} aria-hidden="true" inert className="pointer-events-none fixed top-0 left-0 z-40" style={{ width: drag.width }}>
+        <div ref={ghost} aria-hidden="true" inert className="pointer-events-none fixed top-0 left-0 z-40" style={{ width: drag.width + lifted }}>
           <PurchaseCard card={taken} now={now} className="-rotate-3 shadow-[0_14px_34px_#2f211a55]">
             <CardActions card={taken} onDone={onDone} />
           </PurchaseCard>
@@ -106,14 +121,13 @@ const looks = {
 };
 
 /** What letting go in a column does, over its cards. */
-function DropPlace({ verdict, title, detail, isOver }: Drop & { isOver: boolean }) {
+function DropPlace({ verdict, title, detail }: Drop) {
   const { Icon, className } = looks[verdict];
   return (
     <div
       className={cn(
-        "absolute inset-0 z-20 flex flex-col items-center gap-2 rounded-t-[10px] border-2 border-dashed px-3 pt-[90px] text-center text-sm",
+        "absolute inset-0 z-20 flex flex-col items-center gap-2 rounded-t-[10px] border-2 border-b-0 border-dashed px-3 pt-[90px] text-center text-sm",
         className,
-        isOver && verdict !== "refused" && "border-solid",
       )}
     >
       <Icon className="size-[30px] shrink-0" strokeWidth={1.8} aria-hidden="true" />
