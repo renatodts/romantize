@@ -316,7 +316,7 @@ it("applies by itself what waited for a payment", async () => {
   const { sale } = await shop.taken(shop.event("sale.won", shop.won()));
   const { items, ...form } = shop.form({ expected: { itemsCents: 6500, discountCents: 0, shippingCents: 1890 } });
   await shop.saleCall(sale.link, "/order", form);
-  await shop.event("sale.won", shop.won({ version: 4 }));
+  await shop.event("sale.won", shop.won({ version: 4, discountCents: 100 }));
   await settleSales(shop.store);
   const version = async () => (await shop.database.query<{ version: number }>("SELECT version::integer FROM won_sales")).rows;
   expect(await version()).toEqual([{ version: 3 }]);

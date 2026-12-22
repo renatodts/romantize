@@ -69,7 +69,23 @@ Sent when a sale is won, and again after each change of it:
 | `received` | no | `true` when the money already came without the site |
 | `receivedCents` | when `received` | Exactly the candles minus the discount plus `shippingCents` |
 
-All money is in whole cents. The prices are the store's, of when the version came, and hold for 30 days. A new version brings the prices and the 30 days again.
+All money is in whole cents. The prices are the store's, of when the version came, and hold for 30 days.
+
+#### What a new version changes
+
+The store compares a newer version with the last `sale.won` that it took. The commercial fields are `items`, in any order, `discountCents`, `shippingCents`, `received` and `receivedCents`.
+
+| What changed | What the store does |
+| --- | --- |
+| Only `contact` | Keeps the version and the contact, at once, even while an order waits for its payment. The prices, the link and its days stay, no limit is checked, and `changed_after_order` is not marked |
+| Nothing, and the link holds | Keeps the version, and answers the same link |
+| Nothing, with the same `contact.id`, and the link expired | Renews the prices and the 30 days. A corrected name or email counts here too |
+| A commercial field, before the payment | Renews the prices and the 30 days |
+| A commercial field, after the payment | Keeps the order as it is, and marks `changed_after_order`. A later version that says again what was paid takes the mark away |
+
+With `received: true`, each `variantId` of the last `sale.won` that was taken keeps its price of that version, even with another quantity, with a link that expired, or when `received` was `false` in it. Only a new candle takes the price of now. `receivedCents` is checked with those prices. When the team marked in the panel that the money came, the prices stay in the same way, and no message takes that mark away.
+
+A sale that was lost comes back with a newer `sale.won`, for 30 new days and with the prices of now. If it was received, the prices of its last `sale.won` stay. The link has one address for each sale: look at `problem` to know if it was renewed.
 
 When the sale is no longer won:
 
@@ -112,8 +128,8 @@ About a contact, `{ "applied": true }`. About a sale, how it is now:
 | `problem` | Meaning |
 | --- | --- |
 | `sold_out`, `not_for_sale` | A candle ended, left the site, or the store is paused |
-| `link_expired` | 30 days went by. A new version renews it |
-| `changed_after_order` | It changed after it was paid. The order stayed as it was, and a person looks |
+| `link_expired` | 30 days went by. Send the sale again with a higher version to renew it |
+| `changed_after_order` | It changed after it was paid. The order stayed as it was, and a person looks. It goes away if the sale comes back as it was paid |
 | `refund_due` | It was lost after its money was received, and somebody has to give it back |
 
 The `link` opens the purchase. Keep it out of logs and lists.

@@ -38,49 +38,55 @@ export class WrongField extends Error {
   }
 }
 
-/** The terms of one version of a sale, with the prices of when it came. */
-type Terms = { version: number } & (
-  | { lost: true }
-  | {
-      lost: false;
-      contact: WonSale["contact"];
-      items: AgreedItem[];
-      discountCents: number;
-      shippingCents: number | null;
-      received: boolean;
-      /** ISO 8601. */
-      at: string;
-    }
-);
+/** What a `sale.won` settles, with the prices that hold for it. */
+interface Terms {
+  items: AgreedItem[];
+  discountCents: number;
+  shippingCents: number | null;
+  received: boolean;
+  /** Since when the prices hold, in ISO 8601. */
+  at: string;
+}
+
+/** A version of a sale. The contact is not in it, because that one applies as soon as it comes. */
+type Version = { version: number } & ({ lost: true } | ({ lost: false } & Terms));
 
 export interface SaleRow {
   id: string;
   external_id: string;
   version: number;
   access_key: string;
+  contact_id: string | null;
   name: string;
   whatsapp: string;
   email: string;
   items: AgreedItem[];
   discount_cents: number;
   shipping_cents: number | null;
+  /** By a message, or by the team. */
   received: boolean;
+  received_by_team: boolean;
+  agreed_at: Date;
   lost: boolean;
   erased: boolean;
   late: boolean;
   /** Its prices no longer hold. */
   over: boolean;
-  next: Terms | null;
+  /** The version that waits for a payment to end. */
+  next: Version | null;
+  /** The terms of the last `sale.won`, when they are not the ones above. */
+  latest: Terms | null;
   order_id: string | null;
 }
 
 /** For how long the prices of a sale hold, and its link with them. */
 export const saleDays = 30;
 
-export const saleColumns = `id, external_id, version::float8 AS version, access_key, name, whatsapp, email, items, discount_cents,
-  shipping_cents, received OR received_by_team_at IS NOT NULL AS received, lost_at IS NOT NULL AS lost,
+export const saleColumns = `id, external_id, version::float8 AS version, access_key, contact_id, name, whatsapp, email, items, discount_cents,
+  shipping_cents, received OR received_by_team_at IS NOT NULL AS received,
+  received_by_team_at IS NOT NULL AS received_by_team, agreed_at, lost_at IS NOT NULL AS lost,
   erased_at IS NOT NULL AS erased, late_at IS NOT NULL AS late, agreed_at < now() - interval '${saleDays} days' AS over,
-  next, order_id`;
+  next, latest, order_id`;
 
 /** A sale, and the order that waits for its payment, or that paid it. */
 export interface Sale extends SaleRow {
@@ -121,61 +127,90 @@ export async function lockSale(
   return { ...row, order };
 }
 
-/** Applies a newer version, or only notes that it came too late for an order that was paid. */
-async function settle(store: Store, queries: Queries, row: SaleRow, terms: Terms) {
+const inForce = (row: SaleRow): Terms => ({
+  items: row.items,
+  discountCents: row.discount_cents,
+  shippingCents: row.shipping_cents,
+  received: row.received,
+  at: row.agreed_at.toISOString(),
+});
+
+type Due = Pick<Terms, "discountCents" | "shippingCents"> & { items: Pick<AgreedItem, "sizeId" | "quantity">[] };
+
+const dueCents = (terms: Terms) => saleCents(terms) - terms.discountCents + (terms.shippingCents ?? 0);
+
+/** The commercial part of a version, to compare. The order of the items says nothing. */
+const commercial = ({ items, discountCents, shippingCents }: Due, receivedCents: number | null) =>
+  JSON.stringify([items.map(({ sizeId, quantity }) => `${sizeId}:${quantity}`).sort(), discountCents, shippingCents, receivedCents]);
+
+/** The same for terms that were taken. What the team marked as received stays received, whatever a message says. */
+const commercialOf = (terms: Terms, { received_by_team: byTeam }: SaleRow) =>
+  commercial(terms, terms.received || byTeam ? dueCents(terms) : null);
+
+/** Changes when what the customer agrees to changes. A new version may bring only another contact. */
+export const agreementOf = ({ items, discount_cents: discountCents, shipping_cents: shippingCents, received }: SaleRow) =>
+  JSON.stringify([
+    items.map(({ sizeId, quantity, priceCents }) => `${sizeId}:${quantity}:${priceCents}`).sort(),
+    discountCents,
+    shippingCents,
+    received,
+  ]);
+
+/** Applies a newer version, or only notes whether it differs from what was paid. */
+async function settle(store: Store, queries: Queries, row: SaleRow, version: Version) {
   if (row.order_id) {
-    // What the CRM changes by itself after an order, such as its own stage, is nothing to look at.
-    // But money said to have come while the site was being paid may have come twice.
-    const twice = row.next !== null && !terms.lost && terms.received;
-    const late = terms.lost || twice || agreement(terms.items, terms.discountCents, terms.shippingCents) !== agreementOf(row);
+    const late = version.lost || commercialOf(version, row) !== commercialOf(inForce(row), row);
     await queries.query(
-      `UPDATE won_sales SET version = $2, next = NULL, late_at = CASE WHEN $3 THEN now() ELSE late_at END,
-         updated_at = now() WHERE id = $1`,
-      [row.id, terms.version, late],
+      `UPDATE won_sales SET version = $2, next = NULL, late_at = CASE WHEN $3 THEN COALESCE(late_at, now()) END,
+         latest = CASE WHEN $3 THEN COALESCE($4, latest) END, updated_at = now() WHERE id = $1`,
+      [row.id, version.version, late, version.lost ? null : JSON.stringify(termsIn(version))],
     );
     if (late && !row.late) await warnOfSale(store, queries, row, "changed_after_order");
     return;
   }
-  if (terms.lost) {
+  // One that was won and lost during the same payment is lost with what it said last, such as money that came.
+  const terms = version.lost ? row.latest : version;
+  if (terms) {
+    await queries.query(
+      `UPDATE won_sales SET items = $2, discount_cents = $3, shipping_cents = $4, received = $5, agreed_at = $6, latest = NULL
+       WHERE id = $1`,
+      [row.id, JSON.stringify(terms.items), terms.discountCents, terms.shippingCents, terms.received, terms.at],
+    );
+  }
+  if (version.lost) {
     await queries.query(
       "UPDATE won_sales SET version = $2, next = NULL, lost_at = COALESCE(lost_at, now()), updated_at = now() WHERE id = $1",
-      [row.id, terms.version],
+      [row.id, version.version],
     );
-    if (row.received && !row.lost) await warnOfSale(store, queries, row, "refund_due");
+    if ((row.received || terms?.received) && !row.lost) await warnOfSale(store, queries, row, "refund_due");
     return;
   }
-  const { contact } = terms;
   await queries.query(
-    `UPDATE won_sales SET version = $2, contact_id = $3, name = $4, whatsapp = $5, email = $6, items = $7,
-       discount_cents = $8, shipping_cents = $9, received = $10, agreed_at = $11, next = NULL, lost_at = NULL,
-       returned_at = NULL, updated_at = now() WHERE id = $1`,
-    [
-      row.id,
-      terms.version,
-      contact.id,
-      contact.name,
-      contact.whatsapp,
-      contact.email,
-      JSON.stringify(terms.items),
-      terms.discountCents,
-      terms.shippingCents,
-      terms.received,
-      terms.at,
-    ],
+    "UPDATE won_sales SET version = $2, next = NULL, lost_at = NULL, returned_at = NULL, updated_at = now() WHERE id = $1",
+    [row.id, version.version],
   );
 }
 
-const agreement = (items: AgreedItem[], discountCents: number, shippingCents: number | null) =>
-  JSON.stringify([items.map(({ sizeId, quantity }) => `${sizeId}:${quantity}`).sort(), discountCents, shippingCents]);
-const agreementOf = (row: SaleRow) => agreement(row.items, row.discount_cents, row.shipping_cents);
+const termsIn = ({ items, discountCents, shippingCents, received, at }: Terms): Terms => ({
+  items,
+  discountCents,
+  shippingCents,
+  received,
+  at,
+});
 
 /** The most that a discount takes from the candles. A wrong number in a message costs no more than this. */
 export const mostDiscount = 0.5;
 
-/** The terms of a message, with the prices of now. */
-async function termsOf(queries: Queries, sale: WonSale): Promise<Terms> {
+/** The terms of a message, with the prices of now, except for the candles in `kept`, which were already paid for. */
+async function termsOf(queries: Queries, sale: WonSale, kept: AgreedItem[]): Promise<Terms> {
   const items: AgreedItem[] = [];
   for (const [index, { sizeId, quantity }] of sale.items.entries()) {
+    const known = kept.find((item) => item.sizeId === sizeId);
+    if (known) {
+      items.push({ ...known, quantity });
+      continue;
+    }
     // One that left the site is kept too: the team has to see it.
     const { rows } = await queries.query<{ name: string; label: string; price_cents: number | null }>(
       `SELECT products.name, product_sizes.label, product_sizes.price_cents
@@ -186,13 +221,43 @@ async function termsOf(queries: Queries, sale: WonSale): Promise<Terms> {
     if (!size?.price_cents) throw new WrongField(`data.items.${index}.variantId`);
     items.push({ sizeId, name: size.name, size: size.label, priceCents: size.price_cents, quantity });
   }
-  const itemsCents = saleCents({ items });
-  if (sale.discountCents > itemsCents * mostDiscount) throw new WrongField("data.discountCents");
-  const dueCents = itemsCents - sale.discountCents + (sale.shippingCents ?? 0);
-  if (sale.receivedCents !== null && sale.receivedCents !== dueCents) throw new WrongField("data.receivedCents");
-  const { version, contact, discountCents, shippingCents } = sale;
-  const received = sale.receivedCents !== null;
-  return { version, lost: false, contact, items, discountCents, shippingCents, received, at: new Date().toISOString() };
+  const { discountCents, shippingCents, receivedCents } = sale;
+  const terms = { items, discountCents, shippingCents, received: receivedCents !== null, at: new Date().toISOString() };
+  if (discountCents > saleCents(terms) * mostDiscount) throw new WrongField("data.discountCents");
+  if (receivedCents !== null && receivedCents !== dueCents(terms)) throw new WrongField("data.receivedCents");
+  return terms;
+}
+
+/**
+ * What a newer `sale.won` changes in the terms, compared with the last one that was taken. Null when it changes
+ * nothing in them: then no limit is checked, and the prices and the link stay.
+ */
+async function newTerms(queries: Queries, sale: Sale, message: WonSale): Promise<Terms | null> {
+  const last = sale.latest ?? inForce(sale);
+  const received = message.receivedCents !== null || sale.received_by_team;
+  const says = (terms: Terms) =>
+    commercial(message, message.receivedCents ?? (sale.received_by_team ? dueCents(terms) : null)) === commercialOf(terms, sale);
+  if (sale.order_id) {
+    if (says(inForce(sale))) return inForce(sale);
+    if (says(last)) return last;
+  } else {
+    const lost = sale.next ? sale.next.lost : sale.lost;
+    // The same sale again, of the same contact, is how a new link is asked for once the last one expired.
+    const renews = sale.over && !sale.next && message.contact.id === sale.contact_id;
+    if (says(last) && !lost && !renews) return null;
+  }
+  return termsOf(queries, message, received ? last.items : []);
+}
+
+/** Keeps who the sale is of. It applies at once, even during a payment, because it changes nothing that is paid. */
+async function keepContact(queries: Queries, sale: Sale, { contact }: WonSale) {
+  await queries.query("UPDATE won_sales SET contact_id = $2, name = $3, whatsapp = $4, email = $5, updated_at = now() WHERE id = $1", [
+    sale.id,
+    contact.id,
+    contact.name,
+    contact.whatsapp,
+    contact.email,
+  ]);
 }
 
 /** Takes what superbaileys says of a sale, unless something as new is already here. */
@@ -207,14 +272,30 @@ export async function takeSale(store: Store, message: WonSale | LostSale) {
     );
     const sale = await lockSale(store, queries, "external_id", message.id);
     if (!sale || sale.erased || message.version <= Math.max(sale.version, sale.next?.version ?? 0)) return false;
-    const terms = "lost" in message ? { version: message.version, lost: true as const } : await termsOf(queries, message);
+    let version: Version = { version: message.version, lost: true };
+    if (!("lost" in message)) {
+      const terms = await newTerms(queries, sale, message);
+      await keepContact(queries, sale, message);
+      if (!terms && sale.next) {
+        version = { ...sale.next, version: message.version };
+      } else if (!terms) {
+        await queries.query("UPDATE won_sales SET version = $2 WHERE id = $1", [sale.id, message.version]);
+        return true;
+      } else {
+        version = { ...terms, version: message.version, lost: false };
+      }
+    }
     if (sale.order && !sale.order_id) {
-      await queries.query("UPDATE won_sales SET next = $2, updated_at = now() WHERE id = $1", [sale.id, JSON.stringify(terms)]);
+      await queries.query("UPDATE won_sales SET next = $2, latest = COALESCE($3, latest), updated_at = now() WHERE id = $1", [
+        sale.id,
+        JSON.stringify(version),
+        version.lost ? null : JSON.stringify(termsIn(version)),
+      ]);
       // Nobody pays for what is over, or pays twice.
-      if (terms.lost || terms.received) ending = sale.order.id;
+      if (version.lost || version.received) ending = sale.order.id;
       return false;
     }
-    await settle(store, queries, sale, terms);
+    await settle(store, queries, sale, version);
     return !sale.order_id;
   });
   // A card in review, or a gateway that is silent, leaves the version waiting for how the payment ends.
