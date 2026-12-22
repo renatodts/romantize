@@ -1,4 +1,5 @@
 verified_sha: 0ba72ae1330863b90e0ee3735643eeb3b9e5153a
+fix_pass_sha: 2b8a7da58b0038a23cf6cb0cdbfdf1f26a6658e3
 
 # Review: complete purchase, in the test store
 
