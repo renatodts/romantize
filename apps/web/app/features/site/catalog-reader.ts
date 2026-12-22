@@ -13,6 +13,12 @@ export interface SiteCatalog {
   state: "fresh" | "kept" | "none";
 }
 
+/**
+ * Whether the site has a store, which goes on serving the orders it has while its sales are paused. Without one, it
+ * never took an order. Accounts exist only with a store.
+ */
+export const hasStore = ({ store }: Pick<SiteCatalog, "store">) => Boolean(store?.selling || store?.accounts);
+
 interface Options {
   url: string;
   fetch?: typeof fetch;

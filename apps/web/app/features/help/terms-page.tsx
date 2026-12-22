@@ -1,4 +1,4 @@
-import type { SiteCatalog } from "../site/catalog-reader";
+import { hasStore, type SiteCatalog } from "../site/catalog-reader";
 import { GiveUpContact } from "../site/give-up-contact";
 import { Company, PolicyPage } from "./policy-page";
 
@@ -33,10 +33,16 @@ export function TermsPage({ site }: { site: SiteCatalog }) {
             acabar sem o pagamento, o pedido é encerrado e nada é cobrado. Se um pagamento chegar depois disso e a vela
             já tiver acabado, cancelamos o pedido e devolvemos todo o valor.
           </p>
+          <Cancel store={site.store} />
+        </>
+      ) : hasStore(site) ? (
+        <>
           <p>
-            Enquanto não pagou, você pode cancelar na página do pedido. Depois de pagar, pode desistir da compra até 7
-            dias depois de receber as velas: peça o cancelamento na mesma página, <GiveUpContact store={site.store} />. Devolvemos todo o valor pelo mesmo meio do pagamento.
+            As compras pelo site estão pausadas. Por enquanto, os pedidos novos são feitos pelo WhatsApp: na conversa
+            confirmamos se a vela está disponível, o frete, o prazo e o pagamento.
           </p>
+          <p>Se você já comprou pelo site, o seu pedido continua valendo, e você o acompanha na página do pedido.</p>
+          <Cancel store={site.store} />
         </>
       ) : (
         <p>
@@ -84,5 +90,16 @@ export function TermsPage({ site }: { site: SiteCatalog }) {
         primeiro, que quase tudo se resolve na conversa. Se for preciso ir à Justiça, você pode usar a da cidade onde mora.
       </p>
     </PolicyPage>
+  );
+}
+
+/** For an order made on the site, whether it sells now or not. */
+function Cancel({ store }: Pick<SiteCatalog, "store">) {
+  return (
+    <p>
+      Enquanto não pagou, você pode cancelar na página do pedido. Depois de pagar, pode desistir da compra até 7 dias
+      depois de receber as velas: peça o cancelamento na mesma página, <GiveUpContact store={store} />. Devolvemos todo o
+      valor pelo mesmo meio do pagamento.
+    </p>
   );
 }

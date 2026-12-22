@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { SiteCatalog } from "../site/catalog-reader";
+import { hasStore, type SiteCatalog } from "../site/catalog-reader";
 import { GiveUpContact } from "../site/give-up-contact";
 import { helpLinks, policyLinks } from "../site/help-links";
 import { SitePage } from "../site/site-page";
@@ -26,7 +26,7 @@ const subjectsFor = (store: SiteCatalog["store"], selling: boolean, pickup: bool
           ? `No site, por Pix${cards ? " ou com cartão, de uma vez ou parcelado. O total com os juros do parcelamento, quando houver, aparece antes de você pagar" : ""}. Pelo WhatsApp, combinamos com você na conversa.`
           : "Combinamos a forma de pagamento com você na conversa pelo WhatsApp.",
       },
-      ...(selling
+      ...(hasStore({ store })
         ? [
             {
               question: "Posso cancelar?",

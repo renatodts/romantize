@@ -60,7 +60,7 @@ flowchart LR
 | domain | the limit of units of a purchase now counts what the same visitor has waiting (AD-055) |
 | stored data | nothing to migrate |
 | readers | the checkout page shows the new refusal |
-| shared code | `cancelWaiting` takes options instead of `author` - callers: `cancel.ts` (2), `sales.ts` (3); `createOrder` takes the visitor - callers: `routes.ts`, `orderSale`; `readFeed` and `sendOrders` keep their signatures |
+| shared code | `hasStore`, in `catalog-reader.ts`, is the one rule of whether the site has a store - used by privacy, terms, shipping and help; `cancelWaiting` takes options instead of `author` - callers: `cancel.ts` (2), `sales.ts` (3); `createOrder` takes the visitor - callers: `routes.ts`, `orderSale`; `readFeed` and `sendOrders` keep their signatures |
 
 Data: none - nothing stored changes, only which orders are made
 
