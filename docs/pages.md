@@ -16,7 +16,7 @@ Write code, identifiers, comments, and docs in English. Write visitor-facing cop
 
 | Address | Feature | Content |
 | --- | --- | --- |
-| `/` | `features/home` | One full-screen photo per collection, then two fixed ones: `sections.ts` |
+| `/` | `features/home` | One full-screen photo per collection, then two fixed ones: `sections.ts`. While a candle of the collection is for sale, its photo has "Comprar", which opens `QuickBuyList` in the side panel |
 | `/velas`, `/colecoes/<slug>` | `features/listing` | The candles, with views, filters and order, all kept in the address: `listing.ts` |
 | `/velas/<slug>` | `features/candle` | One candle: `candle.ts`, and the side panels' copy in `candle-details.tsx` |
 | `/busca?q=` | `features/search` | What a search finds: `search.ts` |

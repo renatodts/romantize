@@ -1,18 +1,34 @@
 import { useEffect, useState } from "react";
 import { BannerPicture } from "../site/banner-picture";
 import type { SiteCatalog } from "../site/catalog-reader";
+import { SidePanel, useSidePanel } from "../site/side-panel";
 import { SitePage } from "../site/site-page";
+import { QuickBuyList } from "../store/quick-buy-list";
+import { useBag } from "../store/use-bag";
 import { type HomeSection, homeSections } from "./sections";
 
 export function HomePage({ site }: { site: SiteCatalog }) {
   const sections = homeSections(site);
   const current = useCurrent(sections);
+  const lines = useBag(site);
+  const panel = useSidePanel();
+  const [buying, setBuying] = useState<HomeSection>();
+  function buy(section: HomeSection) {
+    setBuying(section);
+    panel.open();
+  }
   return (
     <SitePage site={site} overPhoto>
       <h1 className="only-read">Romantize Home, velas artesanais</h1>
       <div className="photos" data-photo>
         {sections.map((section, index) => (
-          <PhotoSection key={section.id} section={section} first={index === 0} />
+          <PhotoSection
+            key={section.id}
+            section={section}
+            first={index === 0}
+            // Off until the page can answer, so that no press is lost.
+            onBuy={lines ? () => buy(section) : undefined}
+          />
         ))}
         <nav className="photo-index" aria-label="Nesta página">
           {sections.map(({ id, name }) => (
@@ -22,12 +38,23 @@ export function HomePage({ site }: { site: SiteCatalog }) {
           ))}
         </nav>
       </div>
+      {sections.some(({ forSale }) => forSale.length > 0) && (
+        <SidePanel panel={panel} title={buying?.name ?? "Comprar"}>
+          {buying && lines && <QuickBuyList key={buying.id} candles={buying.forSale} lines={lines} />}
+        </SidePanel>
+      )}
     </SitePage>
   );
 }
 
-function PhotoSection({ section, first }: { section: HomeSection; first: boolean }) {
-  const { id, name, text, photo, link } = section;
+interface PhotoSectionProps {
+  section: HomeSection;
+  first: boolean;
+  onBuy: (() => void) | undefined;
+}
+
+function PhotoSection({ section, first, onBuy }: PhotoSectionProps) {
+  const { id, name, text, photo, link, forSale } = section;
   return (
     <section className="photo-section" id={id} aria-labelledby={`${id}-name`}>
       <BannerPicture photo={photo} phone="(max-aspect-ratio: 4/5)" first={first} />
@@ -38,6 +65,11 @@ function PhotoSection({ section, first }: { section: HomeSection; first: boolean
           <a className="text-link" href={link.href} aria-label={`${link.label}: ${name}`}>
             {link.label}
           </a>
+        )}
+        {forSale.length > 0 && (
+          <button type="button" className="text-link" aria-label={`Comprar: ${name}`} disabled={!onBuy} onClick={onBuy}>
+            Comprar
+          </button>
         )}
       </div>
     </section>

@@ -1,7 +1,8 @@
-import { type Banner, type CatalogBanner, fragranceCount } from "@romantize/core";
+import { type Banner, type CatalogBanner, type CatalogProduct, fragranceCount } from "@romantize/core";
 import { bannerPhoto } from "../site/banner-photo.ts";
 import type { SiteCatalog } from "../site/catalog-reader.ts";
 import { collectionPath, openCollections } from "../site/collections.ts";
+import { candlesForSale } from "../store/quick-buy.ts";
 
 export interface HomeSection {
   id: string;
@@ -9,6 +10,8 @@ export interface HomeSection {
   text: string;
   photo: ReturnType<typeof bannerPhoto>;
   link?: { href: string; label: string };
+  /** What can be bought from the photo. Empty while nothing in it is for sale. */
+  forSale: CatalogProduct[];
 }
 
 const file = (name: string): Banner => ({
@@ -25,18 +28,19 @@ const builtIn: Record<"velas" | "historia", CatalogBanner> = {
 /** The full-screen photos of the home: one per collection with candles, then the two fixed ones. */
 export function homeSections(site: Pick<SiteCatalog, "products" | "collections" | "banners">): HomeSection[] {
   const collections = openCollections(site).map((collection): HomeSection => {
-    const count = site.products.filter((product) => product.collection === collection.id).length;
+    const candles = site.products.filter((product) => product.collection === collection.id);
     return {
       id: `colecao-${collection.slug}`,
       name: collection.name,
-      text: fragranceCount(count, collection.text),
+      text: fragranceCount(candles.length, collection.text),
       photo: bannerPhoto(collection.home),
       link: { href: collectionPath(collection), label: "Ver a coleção" },
+      forSale: candlesForSale(candles),
     };
   });
   const fixed = (place: keyof typeof builtIn): HomeSection => {
     const banner = site.banners[place] ?? builtIn[place];
-    return { id: place, name: banner.title, text: banner.text, photo: bannerPhoto(banner) };
+    return { id: place, name: banner.title, text: banner.text, photo: bannerPhoto(banner), forSale: [] };
   };
   return [
     ...collections,

@@ -37,41 +37,9 @@
   font-weight: 600;
 }
 
-/* The pill is thin, and the button around it is as tall as a finger needs. */
-.sizes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 0.75rem;
-  margin: 0.75rem 0;
-}
-
-.sizes button {
-  display: flex;
-  align-items: center;
-  min-width: 2.75rem;
-  min-height: 2.75rem;
-}
-
-.sizes span {
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  padding: 0.3125rem 0.875rem;
-}
-
-.sizes button[aria-pressed="true"] span {
-  border-color: var(--straw);
-  background: var(--straw);
-  font-weight: 500;
-}
-
 .candle-buy {
   display: grid;
   gap: 0.5rem;
-}
-
-.sold-out {
-  margin-bottom: 0.75rem;
-  color: var(--soft);
 }
 
 .candle-text {

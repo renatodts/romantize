@@ -434,3 +434,44 @@ for (const width of [390, 1280]) {
     await check();
   });
 }
+
+test("buys from the photos of the home, on a phone and with the keyboard on a computer", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 812 });
+  await page.goto("/");
+  const open = page.getByRole("button", { name: "Comprar: Pequenos Rituais" });
+  const panel = page.getByRole("dialog", { name: "Pequenos Rituais" });
+  await open.click();
+  await panel.getByRole("group", { name: "Tamanho de Calma" }).getByRole("button", { name: "100 g" }).click();
+  const add = panel.getByRole("button", { name: "Adicionar Calma, 100 g" });
+  await add.click();
+  await expect(panel.getByRole("button", { name: "Adicionado Calma, 100 g" })).toBeVisible();
+  await expect(panel.getByText("1 vela na sacola.")).toBeVisible();
+  expect(await fitsScreen(page)).toBe(true);
+  expect(await panel.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  await expect(open).toBeFocused();
+  await page.keyboard.press("Enter");
+  await panel.getByRole("button", { name: "Adicionar Doce Entardecer, 170 g" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(panel.getByText("2 velas na sacola.")).toBeVisible();
+  await panel.getByRole("link", { name: "Abrir a sacola" }).click();
+  await expect(page.getByRole("listitem").filter({ hasText: "Calma" })).toContainText("100 g");
+  await expect(page.getByRole("listitem").filter({ hasText: "Doce Entardecer" })).toContainText("170 g");
+});
+
+test("the home says when the bag takes no more of a candle", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Comprar: Pequenos Rituais" }).click();
+  const calma = page.getByRole("dialog").getByRole("listitem").filter({ hasText: "Calma" });
+  const add = calma.getByRole("button", { name: / Calma, 170 g$/ });
+  for (let unit = 1; unit <= 10; unit++) {
+    await add.click();
+    await expect(page.getByText(unit === 1 ? "1 vela na sacola." : `${unit} velas na sacola.`)).toBeVisible();
+  }
+  await add.click();
+  await expect(add).toHaveText(/^Já está no limite/);
+  await expect(page.getByText("10 velas na sacola.")).toBeVisible();
+});
