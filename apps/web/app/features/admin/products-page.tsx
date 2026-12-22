@@ -62,7 +62,7 @@ export function ProductsPage({ products, collections }: ProductsPageProps) {
 function ProductCard({ product }: { product: PanelProduct }) {
   const { sizes } = product;
   const photo = sizes[sizes.length - 1]?.photo;
-  const gaps = [...new Set(sizes.flatMap(sizeGaps))];
+  const gaps = [...new Set(sizes.flatMap((size) => sizeGaps(size, product)))];
   return (
     <Card className="relative h-full flex-row gap-4 p-3 transition-colors hover:bg-accent/40">
       <div className="size-20 shrink-0 overflow-hidden rounded-md bg-muted">

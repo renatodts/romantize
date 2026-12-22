@@ -1,6 +1,6 @@
 import { type PanelCollection, type PanelProduct, type PanelSize, type StockMovement, type StockReason, stockReasons } from "@romantize/core";
 import { type FormEvent, useEffect, useState } from "react";
-import { useRevalidator } from "react-router";
+import { Link, useRevalidator } from "react-router";
 import { toast } from "sonner";
 import { api } from "./api";
 import { withProducts } from "./products-page";
@@ -50,7 +50,11 @@ export function StockPage({ products, collections }: { products: PanelProduct[];
                           {!product.published && " · fora do site"}
                         </span>
                       </TableCell>
-                      <TableCell className="text-right text-base tabular-nums">{size.stock}</TableCell>
+                      {product.tracksStock ? (
+                        <TableCell className="text-right text-base tabular-nums">{size.stock}</TableCell>
+                      ) : (
+                        <TableCell className="text-right text-muted-foreground">Sem controle</TableCell>
+                      )}
                       <TableCell className="pr-4 text-right">
                         <Button variant="outline" size="sm" onClick={() => setOpenId(size.id)}>
                           Atualizar<span className="sr-only"> {`${product.name}, ${size.label}`}</span>
@@ -68,7 +72,7 @@ export function StockPage({ products, collections }: { products: PanelProduct[];
           {open && (
             <CountForm
               key={open.size.id}
-              title={`${open.product.name}, ${open.size.label}`}
+              product={open.product}
               size={open.size}
               onDone={() => setOpenId(undefined)}
             />
@@ -79,7 +83,14 @@ export function StockPage({ products, collections }: { products: PanelProduct[];
   );
 }
 
-function CountForm({ title, size, onDone }: { title: string; size: PanelSize; onDone: () => void }) {
+interface CountFormProps {
+  product: PanelProduct;
+  size: PanelSize;
+  onDone: () => void;
+}
+
+function CountForm({ product, size, onDone }: CountFormProps) {
+  const title = `${product.name}, ${size.label}`;
   const { revalidate } = useRevalidator();
   const { save, saving, error, problem } = useSave();
   const [quantity, setQuantity] = useState("");
@@ -108,6 +119,16 @@ function CountForm({ title, size, onDone }: { title: string; size: PanelSize; on
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>
           Hoje constam <strong className="text-foreground">{size.stock}</strong> no estoque.
+          {!product.tracksStock && (
+            <>
+              {" "}
+              Esta vela está sem controle de estoque, então este número não limita a venda. Para mudar isso,{" "}
+              <Link to={`/admin/produtos/${product.id}`} className="underline underline-offset-4">
+                abra a vela
+              </Link>
+              .
+            </>
+          )}
         </DialogDescription>
       </DialogHeader>
       <form onSubmit={submit} className="grid gap-5" noValidate>

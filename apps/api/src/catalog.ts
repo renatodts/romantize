@@ -2,7 +2,7 @@ import type { Catalog, CatalogBanner, CatalogCollection, CatalogProduct, Catalog
 import { bagLimits, formatCep, formatCnpj } from "@romantize/core";
 import type { Queries } from "./database.ts";
 import type { Store } from "./store/store.ts";
-import { heldUnits, isPacked, isSelling, saleOf } from "./store/sale.ts";
+import { freeUnits, isPacked, isSelling, saleOf } from "./store/sale.ts";
 
 interface SettingsRow {
   legal_name: string;
@@ -46,7 +46,7 @@ export async function readCatalog(
         'id', product_sizes.id,
         'label', product_sizes.label,
         'packed', ${isPacked},
-        'free', product_sizes.stock - ${heldUnits("$1")},
+        'free', ${freeUnits("$1")},
         'priceCents', product_sizes.price_cents,
         'burnHours', product_sizes.burn_hours,
         'photo', json_build_object(

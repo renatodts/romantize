@@ -210,7 +210,7 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
     `INSERT INTO "user" ("id", "name", "email", "role", "emailVerified") VALUES ($1, $2, $3, 'staff', true) ON CONFLICT DO NOTHING`,
     [member.id, member.name, member.email],
   );
-  await database.query("UPDATE products SET published = true");
+  await database.query("UPDATE products SET published = true, tracks_stock = true");
   await database.query("UPDATE product_sizes SET price_cents = CASE label WHEN '100 g' THEN 5000 ELSE 6500 END");
   await fillStore(database, stock);
   const gateway = new FakeGateway();

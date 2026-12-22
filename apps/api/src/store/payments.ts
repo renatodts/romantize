@@ -6,7 +6,7 @@ import { openOrder, readOrder } from "./orders.ts";
 import { logged, ServiceError } from "./outside.ts";
 import { dropLabel } from "./parcels.ts";
 import { Refusal, unavailable } from "./refusal.ts";
-import { heldUnits } from "./sale.ts";
+import { freeUnits } from "./sale.ts";
 import type { Store } from "./store.ts";
 
 /** SQL: a payment by card whose charge had no answer, or that the gateway says it never saw. */
@@ -270,7 +270,8 @@ interface OrderedItem {
   size_id: string;
   quantity: number;
   stock: number;
-  /** Units that no other order holds. */
+  tracked: boolean;
+  /** Units left for this order. */
   free: number;
 }
 
@@ -282,9 +283,10 @@ async function lockItems(queries: Queries, orderId: string, test: boolean) {
     [orderId],
   );
   const { rows } = await queries.query<OrderedItem>(
-    `SELECT order_items.size_id, order_items.quantity, product_sizes.stock,
-       product_sizes.stock - ${heldUnits("$2", "$1")} AS free
+    `SELECT order_items.size_id, order_items.quantity, product_sizes.stock, products.tracks_stock AS tracked,
+       ${freeUnits("$2", "$1")} AS free
      FROM order_items JOIN product_sizes ON product_sizes.id = order_items.size_id
+     JOIN products ON products.id = product_sizes.product_id
      WHERE order_items.order_id = $1 ORDER BY order_items.size_id`,
     [orderId, test],
   );
@@ -293,8 +295,8 @@ async function lockItems(queries: Queries, orderId: string, test: boolean) {
 
 /** Takes the units of a paid order from the stock, and remembers how many there were to take. */
 async function takeUnits(queries: Queries, orderId: string, items: OrderedItem[]) {
-  for (const { size_id: sizeId, quantity, stock } of items) {
-    const taken = Math.min(stock, quantity);
+  for (const { size_id: sizeId, quantity, stock, tracked } of items) {
+    const taken = tracked ? Math.min(stock, quantity) : 0;
     if (taken === 0) continue;
     await queries.query("UPDATE product_sizes SET stock = $2 WHERE id = $1", [sizeId, stock - taken]);
     await queries.query("UPDATE order_items SET taken = $3 WHERE order_id = $1 AND size_id = $2", [orderId, sizeId, taken]);

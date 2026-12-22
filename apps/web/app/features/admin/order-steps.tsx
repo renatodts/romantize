@@ -150,7 +150,7 @@ function CancelNotes({ current: { order, wasSent, shipment } }: { current: TeamO
           ? "É um pedido de teste, então o estoque não muda."
           : wasSent
             ? "As velas já saíram, então não voltam ao estoque sozinhas. Conte quando chegarem."
-            : "As velas voltam ao estoque."}
+            : "O que este pedido tirou do estoque volta para ele."}
       </p>
       {(shipment?.status === "buying" || shipment?.status === "ready") && <p>A etiqueta também é cancelada.</p>}
     </div>

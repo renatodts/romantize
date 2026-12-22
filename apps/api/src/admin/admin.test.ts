@@ -390,6 +390,32 @@ test("the first page lists what is missing to sell", async () => {
   expect(JSON.stringify(missing)).not.toContain("Pão de Mel");
 });
 
+test("a candle without stock control lacks no count, says so in the log, and an older page keeps it so", async () => {
+  const calma = await named("Calma");
+  expect((await products()).every(({ tracksStock }) => tracksStock)).toBe(true);
+  const gaps = async () =>
+    (await read<Overview>("/admin/overview")).missing.flatMap((item) =>
+      "product" in item && item.product === "Calma" ? [[item.size, item.gaps]] : [],
+    );
+  expect(await gaps()).toContainEqual(["170 g", ["stock"]]);
+  const save = async (part: Partial<ProductForm>) =>
+    (await (await ana.put(`/admin/products/${calma.id}`, { ...formOf(await named("Calma")), ...part })).json()) as PanelProduct;
+
+  expect((await save({ tracksStock: false })).tracksStock).toBe(false);
+  expect(await gaps()).toEqual([["170 g", ["package"]]]);
+  const { changes } = await read<Overview>("/admin/overview");
+  expect(changes[0]?.changes).toEqual([{ field: "tracksStock", from: true, to: false }]);
+
+  // As the panel sent it before this field existed, and with something that is not an answer.
+  expect(await save({ mood: "Sem o campo" })).toMatchObject({ mood: "Sem o campo", tracksStock: false });
+  expect((await save({ tracksStock: "sim" as never })).tracksStock).toBe(false);
+
+  // It can still be counted, so that the number is right before it is valid again.
+  const [size] = calma.sizes;
+  await ana.post(`/admin/stock/${size?.id}`, { quantity: "4", expected: 0, reason: "count" });
+  expect(await save({ tracksStock: true })).toMatchObject({ tracksStock: true, sizes: [{ stock: 4 }, { stock: 0 }] });
+});
+
 test("a change whose log cannot be written is undone", async () => {
   await panel.database.query("ALTER TABLE admin_log ADD CONSTRAINT refuse CHECK (area <> 'stock') NOT VALID");
   const size = (await named("Tesouros")).sizes[0]!;

@@ -41,6 +41,8 @@ export interface PanelProduct {
   mood: string;
   description: string;
   published: boolean;
+  /** False when it is for sale without a count, in every size. */
+  tracksStock: boolean;
   version: number;
   sizes: PanelSize[];
   /** Beyond the photo of each size. */
@@ -60,6 +62,7 @@ export interface ProductForm {
   description?: string;
   photos?: { photoId: string; alt: string }[];
   published: boolean;
+  tracksStock?: boolean;
   /** In the order the site shows them. A current size that is not here is removed. */
   sizes: SizeForm[];
 }
@@ -293,11 +296,11 @@ export interface SentForm {
   tracking: string;
 }
 
-export function sizeGaps(size: PanelSize): SizeGap[] {
+export function sizeGaps(size: PanelSize, { tracksStock }: Pick<PanelProduct, "tracksStock">): SizeGap[] {
   const gaps: SizeGap[] = [];
   if (!size.priceCents) gaps.push("price");
   if (!size.photo) gaps.push("photo");
   if (!size.weightG || !size.lengthCm || !size.widthCm || !size.heightCm) gaps.push("package");
-  if (size.stock === 0) gaps.push("stock");
+  if (tracksStock && size.stock === 0) gaps.push("stock");
   return gaps;
 }

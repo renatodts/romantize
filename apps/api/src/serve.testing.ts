@@ -66,6 +66,10 @@ app.post("/testing/stock/:slug/:units", async (c) => {
   ]);
   return c.body(null, 204);
 });
+app.post("/testing/untracked/:slug", async (c) => {
+  await database.query("UPDATE products SET tracks_stock = false WHERE slug = $1", [c.req.param("slug")]);
+  return c.body(null, 204);
+});
 app.all("/api/*", (c) => api.fetch(c.req.raw));
 
 const handle = getRequestListener(app.fetch);

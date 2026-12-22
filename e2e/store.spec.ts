@@ -475,3 +475,16 @@ test("the home says when the bag takes no more of a candle", async ({ page }) =>
   await expect(add).toHaveText(/^Já está no limite/);
   await expect(page.getByText("10 velas na sacola.")).toBeVisible();
 });
+
+test("a candle without stock control is bought with nothing counted", async ({ page }) => {
+  // In this order, so that it never ends for the other tests that buy it.
+  await page.request.post("/testing/untracked/tesouros");
+  await page.request.post("/testing/stock/tesouros/0");
+  await openCheckout(page, "tesouros");
+  await fillCustomer(page);
+  await carriers(page).first().check();
+  await page.getByRole("button", { name: "Pagar com Pix" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Falta só o pagamento");
+  await page.goto("/velas/tesouros");
+  await expect(page.getByRole("button", { name: "Adicionar" }).first()).toBeVisible();
+});
