@@ -161,7 +161,7 @@ About a contact, `{ "applied": true }`. About a sale, how it is now:
 | `problem` | Meaning |
 | --- | --- |
 | `sold_out`, `not_for_sale` | A candle ended, left the site, or the store is paused |
-| `link_expired` | 30 days went by. Send the sale again with a higher version to renew it |
+| `link_expired` | 30 days went by. Send the sale again with a higher version and another `renewedAt` to renew it |
 | `changed_after_order` | It changed after it was paid. The order stayed as it was, and a person looks. It goes away if the sale comes back as it was paid |
 | `refund_due` | It was lost after its money was received, and somebody has to give it back |
 

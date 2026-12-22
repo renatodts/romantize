@@ -2,9 +2,9 @@
 
 **Approved**: 2026-12-22 - user: "Se você aprovar tudo, comece a construir com a TLC Spec Lean em fases, bem planejado." (Claude approved the 12 adjustments with three additions, and this is phase 1 of the "Pedidos" page. He has not read this plan. Standing mandate of 2026-12-21: "Só me chame quando precisar resolver questões que você não pode ser proativo por motivos importantes.")
 **Settled mid-build:** none
-**Review:** 
-**Fix pass:** 
-**Break the plan:** round 1 - critical: 0, high: 3, all changed the plan - (1) the first `renewedAt` could renew for a request that the rule of today had already answered: while none is stored, it has to be later than the prices (criterion 6); (2) an address of a conversation refused at the entrance, by a setting still missing or another host, was lost for good: it is kept as it came, and its host is checked by whoever shows it (AD-056); (3) the address stayed in the sales of a person who was erased: it is kept only with the contact (door 1)
+**Review:** sent at fe2bb20
+**Fix pass:** done - three small findings, each with a test but the first: `docs/integration.md` says that an expired link needs another `renewedAt`; a day that does not exist is refused; an object in place of an id answers 400 and not 500. AD-056 of the review is AD-060 now, because another phase took that number
+**Break the plan:** round 1 - critical: 0, high: 3, all changed the plan - (1) the first `renewedAt` could renew for a request that the rule of today had already answered: while none is stored, it has to be later than the prices (criterion 6); (2) an address of a conversation refused at the entrance, by a setting still missing or another host, was lost for good: it is kept as it came, and its host is checked by whoever shows it (AD-060); (3) the address stayed in the sales of a person who was erased: it is kept only with the contact (door 1)
 
 ## Problem
 
@@ -26,7 +26,7 @@ When this ships, superbaileys can start to send all of it, and an expired price 
 | Lose a renewal because its version was skipped | what is compared is the time of the request, carried by every later version, and never which fields changed | 2 |
 | Renew twice for one request | the time is stored in the transaction that takes the version, and stored even when the link still held | 4, 5 |
 | Change how sales work for a superbaileys that does not send `renewedAt` yet, or that starts to | absent is not the same as `null`, and keeps the rule of today; the first time that comes counts only if it is later than the prices | 6 |
-| Lead the team to an address that is not of superbaileys | nothing shows the address in this phase; only `https` is stored, and AD-056 binds whoever shows it to check its host against `INTEGRATION_URL` | 9 |
+| Lead the team to an address that is not of superbaileys | nothing shows the address in this phase; only `https` is stored, and AD-060 binds whoever shows it to check its host against `INTEGRATION_URL` | 9 |
 | Keep the way to the conversation of someone who asked to be erased | it is only in `contacts`, where `forgetPerson` and `contact.deleted` empty it with the name, and an erased contact takes nothing more | 10 |
 | Make anything leave the store because of what it received | `message.changed` only writes to the list of messages | 11 |
 
@@ -131,7 +131,7 @@ All of these are about a newer `sale.won` with no commercial change, of a sale t
 | --- | --- |
 | Sending `message.requested`, `sale.requested` and `sale.loss_requested`, and the state of each message | phases 4 and 5. Until then every `requestId` of a message is unknown, and "`sent` is worth more than `failed`" has nothing to act on |
 | Any screen, and the new fields in the answers of the panel | the owner's phases: this one has no screen |
-| Checking the host of `conversationUrl` | phase 4, which shows it: AD-056. Addition C still waits for superbaileys, and a rule at the entrance would lose what it refused |
+| Checking the host of `conversationUrl` | phase 4, which shows it: AD-060. Addition C still waits for superbaileys, and a rule at the entrance would lose what it refused |
 | The version of a sale in the panel | phase 5, which uses it |
 
 ## Assumptions

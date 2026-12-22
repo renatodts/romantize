@@ -120,6 +120,7 @@ describe("how a message that the store asked for ended", () => {
   it.each([
     [{ status: "sent" }, "data.requestId"],
     [{ requestId: "1", status: "sent" }, "data.requestId"],
+    [{ requestId: { toString: 1 }, status: "sent" }, "data.requestId"],
     [{ requestId, status: "queued" }, "data.status"],
     [{ requestId }, "data.status"],
   ])("is refused when it cannot be understood: %o", async (data, field) => {

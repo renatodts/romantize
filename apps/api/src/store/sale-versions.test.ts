@@ -285,6 +285,7 @@ describe("what is said about a sale and changes nothing in it", () => {
     ["renewedAt", "ontem"],
     ["renewedAt", "2026-12-22T19:30:00"],
     ["renewedAt", 1797967800],
+    ["renewedAt", "2026-02-30T10:00:00Z"],
     ["linkSentAt", "2026-13-45T19:30:00Z"],
   ])("refuses the version when %s is %s", async (field, value) => {
     const shop = await createTestStore();

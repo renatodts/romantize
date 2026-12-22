@@ -73,7 +73,9 @@ function readTime(value: unknown, field: string) {
   if (value === undefined || value === null) return null;
   const isTime = typeof value === "string" && /^20\d\d-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d{1,9})?)?(Z|[+-]\d\d:\d\d)$/.test(value);
   const time = new Date(isTime ? value : Number.NaN);
-  if (Number.isNaN(time.getTime())) throw new WrongField(field);
+  // February 30 would become March 2.
+  const day = isTime ? value.slice(0, 10) : "";
+  if (Number.isNaN(time.getTime()) || new Date(`${day}T00:00:00Z`).toISOString().slice(0, 10) !== day) throw new WrongField(field);
   return time;
 }
 
