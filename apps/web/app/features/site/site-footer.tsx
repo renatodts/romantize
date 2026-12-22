@@ -1,17 +1,14 @@
-import { type Catalog, type CatalogProduct, formatWhatsapp } from "@romantize/core";
+import { formatWhatsapp } from "@romantize/core";
 import { Logo } from "../../components/logo";
 import { generalQuestion } from "../../components/whatsapp";
 import { WhatsappButton } from "../../components/whatsapp-button";
+import type { SiteCatalog } from "./catalog-reader";
 import { collectionPath, openCollections } from "./collections";
 import { helpLinks, policyLinks } from "./help-links";
 import { instagram } from "./site-header";
 
-interface SiteFooterProps {
-  products: CatalogProduct[];
-  store: Catalog["store"] | null;
-}
-
-export function SiteFooter({ products, store }: SiteFooterProps) {
+export function SiteFooter({ site }: { site: SiteCatalog }) {
+  const { store } = site;
   const company = [store?.legalName, store?.cnpj && `CNPJ ${store.cnpj}`, store?.address].filter(Boolean);
   return (
     <footer className="site-footer">
@@ -20,7 +17,7 @@ export function SiteFooter({ products, store }: SiteFooterProps) {
         <nav aria-labelledby="footer-candles">
           <h2 id="footer-candles">Velas</h2>
           <a href="/velas">Todas as velas</a>
-          {openCollections(products).map((collection) => (
+          {openCollections(site).map((collection) => (
             <a key={collection.id} href={collectionPath(collection)}>
               {collection.name}
             </a>

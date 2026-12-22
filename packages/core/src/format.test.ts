@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { formatCep, formatCnpj, formatPrice, formatWhatsapp } from "./format.ts";
+import { fragranceCount, formatCep, formatCnpj, formatPrice, formatWhatsapp } from "./format.ts";
 
 test.each([
   [7000, "R$ 70"],
@@ -16,4 +16,11 @@ test("phones, CNPJ and CEP read as people write them", () => {
   expect(formatWhatsapp("351912345678")).toBe("+351912345678");
   expect(formatCnpj("12ABC34501DE35")).toBe("12.ABC.345/01DE-35");
   expect(formatCep("88010000")).toBe("88010-000");
+});
+
+test("a collection's phrase starts with how many fragrances it has", () => {
+  expect(fragranceCount(3, "para desacelerar")).toBe("Três fragrâncias para desacelerar");
+  expect(fragranceCount(1, "")).toBe("Uma fragrância");
+  expect(fragranceCount(11, "")).toBe("11 fragrâncias");
+  expect(fragranceCount(0, "")).toBe("Nenhuma fragrância");
 });

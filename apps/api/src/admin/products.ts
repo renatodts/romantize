@@ -1,22 +1,19 @@
-import {
-  collections,
-  type LogChange,
-  type PanelProduct,
-  type PanelSize,
-} from "@romantize/core";
-import { photoSrc } from "../catalog.ts";
+import type { LogChange, PanelProduct, PanelSize } from "@romantize/core";
 import type { Database, Queries } from "../database.ts";
 import { Fields, parsePrice, wholeNumber } from "./fields.ts";
 import { type Author, compare, writeLog } from "./log.ts";
 import type { Outcome } from "./outcome.ts";
+import { checkPhotos, panelPhoto } from "./photo.ts";
+import { freeSlug } from "./slug.ts";
 
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const maxSizes = 10;
+const maxPhotos = 10;
 
 export async function listProducts(queries: Queries, id?: string) {
   const { rows } = await queries.query<PanelProduct>(
     `SELECT products.id, products.collection, products.name, products.scent, products.mood,
-       products.published, products.version,
+       products.description, products.published, products.version,
        COALESCE(json_agg(json_build_object(
          'id', product_sizes.id,
          'label', product_sizes.label,
@@ -25,18 +22,21 @@ export async function listProducts(queries: Queries, id?: string) {
          'lengthCm', product_sizes.length_cm,
          'widthCm', product_sizes.width_cm,
          'heightCm', product_sizes.height_cm,
-         'photo', CASE WHEN photos.id IS NOT NULL THEN json_build_object(
-           'id', photos.id, 'src', ${photoSrc}, 'width', photos.width, 'height', photos.height
-         ) END,
+         'burnHours', product_sizes.burn_hours,
+         'photo', ${panelPhoto("product_sizes.photo_id")},
          'photoAlt', product_sizes.photo_alt,
          'stock', product_sizes.stock
-       ) ORDER BY product_sizes.position) FILTER (WHERE product_sizes.id IS NOT NULL), '[]') AS sizes
+       ) ORDER BY product_sizes.position) FILTER (WHERE product_sizes.id IS NOT NULL), '[]') AS sizes,
+       (SELECT COALESCE(json_agg(
+           (${panelPhoto("product_photos.photo_id")})::jsonb || jsonb_build_object('alt', product_photos.alt)
+           ORDER BY product_photos.position), '[]')
+         FROM product_photos WHERE product_photos.product_id = products.id) AS photos
      FROM products
+     JOIN collections ON collections.id = products.collection
      LEFT JOIN product_sizes ON product_sizes.product_id = products.id AND product_sizes.removed_at IS NULL
-     LEFT JOIN photos ON photos.id = product_sizes.photo_id
      WHERE $1::uuid IS NULL OR products.id = $1
-     GROUP BY products.id
-     ORDER BY products.collection, products.position`,
+     GROUP BY products.id, collections.id
+     ORDER BY collections.position, products.position`,
     [id ?? null],
   );
   return rows;
@@ -55,11 +55,10 @@ export async function createProduct(
 ): Promise<Outcome<PanelProduct>> {
   const fields = new Fields();
   const name = fields.text("name", body.name, { max: 60, required: true });
-  const collection = collections.find((option) => option === body.collection);
-  if (!collection) fields.refuse("collection", "required");
-  if (!fields.valid) return { refused: fields.problems };
-
   return database.transaction(async (queries) => {
+    const collection = await findCollection(queries, body.collection);
+    if (!collection) fields.refuse("collection", "required");
+    if (!fields.valid) return { refused: fields.problems };
     // One at a time, so two new products never get the same place or address.
     await queries.query("LOCK TABLE products IN SHARE ROW EXCLUSIVE MODE");
     const slugs = await queries.query<{ slug: string }>("SELECT slug FROM products");
@@ -67,27 +66,26 @@ export async function createProduct(
     const { rows } = await queries.query<{ id: string }>(
       `INSERT INTO products (slug, collection, name, position)
        SELECT $1, $2, $3, COALESCE(max(position), 0) + 1 FROM products WHERE collection = $2 RETURNING id`,
-      [slug, collection, name],
+      [slug, collection?.id, name],
     );
     await writeLog(queries, author, "product", name, [{ field: "created", from: null, to: true }]);
     return { saved: (await readProduct(queries, rows[0]?.id ?? "")) as PanelProduct };
   });
 }
 
-function freeSlug(name: string, taken: Set<string>) {
-  const base =
-    name
-      .normalize("NFD")
-      .toLowerCase()
-      .replace(/[^a-z0-9\s-]/g, "")
-      .trim()
-      .replace(/[\s-]+/g, "-") || "vela";
-  let slug = base;
-  for (let i = 2; taken.has(slug); i++) slug = `${base}-${i}`;
-  return slug;
+/** The id and name of a collection, by an id that came from outside. */
+async function findCollection(queries: Queries, id: unknown) {
+  if (typeof id !== "string") return null;
+  const { rows } = await queries.query<{ name: string }>("SELECT name FROM collections WHERE id = $1", [id]);
+  return rows[0] ? { id, name: rows[0].name } : null;
 }
 
-type NewSize = Omit<PanelSize, "id" | "photo" | "stock"> & { id: string | null; photoId: string | null };
+type NewSize = Omit<PanelSize, "id" | "photo" | "stock" | "burnHours"> & {
+  id: string | null;
+  photoId: string | null;
+  /** Undefined keeps what is stored. */
+  burnHours: number | null | undefined;
+};
 
 function readForm(body: Record<string, unknown>) {
   const fields = new Fields();
@@ -96,6 +94,10 @@ function readForm(body: Record<string, unknown>) {
     name: fields.text("name", body.name, { max: 60, required: true }),
     scent: fields.text("scent", body.scent, { max: 80 }),
     mood: fields.text("mood", body.mood, { max: 120 }),
+    description:
+      body.description === undefined
+        ? undefined
+        : fields.paragraphs("description", body.description, { max: 1500 }),
     published,
   };
   const list: unknown[] = Array.isArray(body.sizes) ? body.sizes : [];
@@ -111,7 +113,6 @@ function readForm(body: Record<string, unknown>) {
     labels.add(label.toLowerCase());
     const id = typeof size.id === "string" ? size.id : null;
     const photoId = typeof size.photoId === "string" ? size.photoId : null;
-    if (photoId && !uuid.test(photoId)) fields.refuse(key("photo"), "invalid");
     const result = {
       id,
       label,
@@ -120,6 +121,10 @@ function readForm(body: Record<string, unknown>) {
       lengthCm: fields.parsed(key("length"), size.length, wholeNumber(1, 100)),
       widthCm: fields.parsed(key("width"), size.width, wholeNumber(1, 100)),
       heightCm: fields.parsed(key("height"), size.height, wholeNumber(1, 100)),
+      burnHours:
+        size.burnHours === undefined
+          ? undefined
+          : fields.parsed(key("burnHours"), size.burnHours, wholeNumber(1, 500)),
       photoId,
       photoAlt: fields.text(key("photoAlt"), size.photoAlt, { max: 200, required: published }),
     };
@@ -127,7 +132,16 @@ function readForm(body: Record<string, unknown>) {
     if (published && !photoId) fields.refuse(key("photo"), "required");
     return result;
   });
-  return { fields, product, sizes };
+
+  const extra: unknown[] | undefined = Array.isArray(body.photos) ? body.photos : undefined;
+  if (extra && extra.length > maxPhotos) fields.refuse("photos", "invalid");
+  const photos = extra?.slice(0, maxPhotos).map((item, index) => {
+    const photo = (item ?? {}) as Record<string, unknown>;
+    const photoId = typeof photo.photoId === "string" ? photo.photoId : null;
+    if (!photoId) fields.refuse(`photos.${index}.photo`, "required");
+    return { photoId, alt: fields.text(`photos.${index}.alt`, photo.alt, { max: 200, required: published }) };
+  });
+  return { fields, product, sizes, photos };
 }
 
 export async function saveProduct(
@@ -137,7 +151,7 @@ export async function saveProduct(
   body: Record<string, unknown>,
 ): Promise<Outcome<PanelProduct>> {
   if (!uuid.test(id)) return { problem: "not_found" };
-  const { fields, product, sizes } = readForm(body);
+  const { fields, product, sizes, photos } = readForm(body);
 
   return database.transaction(async (queries) => {
     await queries.query("SELECT 1 FROM products WHERE id = $1 FOR UPDATE", [id]);
@@ -153,16 +167,13 @@ export async function saveProduct(
       if (!current.has(size.id) || kept.has(size.id)) fields.refuse("sizes", "invalid");
       kept.add(size.id);
     }
-    const photoIds = [...new Set(sizes.flatMap((size) => (size.photoId ? [size.photoId] : [])))];
-    if (fields.valid && photoIds.length > 0) {
-      const { rows } = await queries.query<{ id: string }>("SELECT id FROM photos WHERE id = ANY($1::uuid[])", [
-        photoIds,
-      ]);
-      const found = new Set(rows.map((row) => row.id));
-      sizes.forEach((size, index) => {
-        if (size.photoId && !found.has(size.photoId)) fields.refuse(`sizes.${index}.photo`, "invalid");
-      });
-    }
+    await checkPhotos(queries, fields, [
+      ...sizes.map((size, index): [string, string | null] => [`sizes.${index}.photo`, size.photoId]),
+      ...(photos ?? []).map((photo, index): [string, string | null] => [`photos.${index}.photo`, photo.photoId]),
+    ]);
+    const from = await findCollection(queries, before.collection);
+    const to = body.collection === undefined ? from : await findCollection(queries, body.collection);
+    if (!to) fields.refuse("collection", "required");
     if (!fields.valid) return { refused: fields.problems };
 
     // Every label is freed first, so two sizes can trade names. A removed size gets its own back.
@@ -188,31 +199,50 @@ export async function saveProduct(
         size.photoId,
         size.photoAlt,
         index + 1,
+        size.burnHours === undefined ? (current.get(size.id ?? "")?.burnHours ?? null) : size.burnHours,
       ];
       await queries.query(
         size.id
           ? `UPDATE product_sizes SET label = $1, price_cents = $2, weight_g = $3, length_cm = $4, width_cm = $5,
-               height_cm = $6, photo_id = $7, photo_alt = $8, position = $9 WHERE id = $10`
+               height_cm = $6, photo_id = $7, photo_alt = $8, position = $9, burn_hours = $10
+               WHERE id = $11`
           : `INSERT INTO product_sizes (label, price_cents, weight_g, length_cm, width_cm, height_cm, photo_id,
-               photo_alt, position, product_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+               photo_alt, position, burn_hours, product_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
         [...values, size.id ?? id],
       );
     }
+    if (photos) {
+      await queries.query("DELETE FROM product_photos WHERE product_id = $1", [id]);
+      for (const [index, { photoId, alt }] of photos.entries()) {
+        await queries.query(
+          "INSERT INTO product_photos (product_id, position, photo_id, alt) VALUES ($1, $2, $3, $4)",
+          [id, index + 1, photoId, alt],
+        );
+      }
+    }
+    if (to && to.id !== before.collection) {
+      await queries.query(
+        `UPDATE products SET collection = $2,
+           position = (SELECT COALESCE(max(position), 0) + 1 FROM products WHERE collection = $2) WHERE id = $1`,
+        [id, to.id],
+      );
+    }
     await queries.query(
-      `UPDATE products SET name = $2, scent = $3, mood = $4, published = $5, version = version + 1,
-         updated_at = now() WHERE id = $1`,
-      [id, product.name, product.scent, product.mood, product.published],
+      `UPDATE products SET name = $2, scent = $3, mood = $4, published = $5, description = COALESCE($6, description),
+         version = version + 1, updated_at = now() WHERE id = $1`,
+      [id, product.name, product.scent, product.mood, product.published, product.description ?? null],
     );
 
     const after = (await readProduct(queries, id)) as PanelProduct;
     const changes = productChanges(before, after);
+    if (from && to && from.id !== to.id) changes.push({ field: "collection", from: from.name, to: to.name });
     if (changes.length > 0) await writeLog(queries, author, "product", after.name, changes);
     return { saved: after };
   });
 }
 
 function productChanges(before: PanelProduct, after: PanelProduct) {
-  const changes: LogChange[] = compare(before, after, ["name", "scent", "mood", "published"]);
+  const changes: LogChange[] = compare(before, after, ["name", "scent", "mood", "description", "published"]);
   const old = new Map(before.sizes.map((size) => [size.id, size]));
   const flat = (size: PanelSize) => ({ ...size, photo: size.photo?.id ?? null });
   for (const size of after.sizes) {
@@ -226,13 +256,17 @@ function productChanges(before: PanelProduct, after: PanelProduct) {
       ...compare(
         flat(previous),
         flat(size),
-        ["label", "priceCents", "weightG", "lengthCm", "widthCm", "heightCm", "photo", "photoAlt"],
+        ["label", "priceCents", "weightG", "lengthCm", "widthCm", "heightCm", "burnHours", "photo", "photoAlt"],
         previous.label,
       ),
     );
   }
   for (const size of old.values()) {
     changes.push({ field: "sizeRemoved", size: size.label, from: size.priceCents, to: null });
+  }
+  const extra = ({ photos }: PanelProduct) => JSON.stringify(photos.map(({ id, alt }) => [id, alt]));
+  if (extra(before) !== extra(after)) {
+    changes.push({ field: "photos", from: before.photos.length, to: after.photos.length });
   }
   const order = (product: PanelProduct) =>
     product.sizes.filter((size) => before.sizes.some((other) => other.id === size.id)).map((size) => size.id);

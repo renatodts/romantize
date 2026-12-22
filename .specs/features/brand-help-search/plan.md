@@ -3,7 +3,7 @@
 **Approved**: 2026-12-21 - user: "Aprovado o estilo!" (said of the discovery document, whose step 3 is this work; he has not read this plan) and "Quero que você assuma esse projeto como a minha software factory. Só me chame quando precisar resolver questões que você não pode ser proativo por motivos importantes."
 **Settled mid-build:** none
 **Review:** sent at fc1d742
-**Fix pass:** <pending>
+**Fix pass:** done - what a link or the keyboard brings to the top stops below the header; the candle text has the capture's line height. Beyond the findings, the search also ignores "ao", "aroma", "cheiro" and "perfume", and it reads the collection name the panel now sends. Merged with the panel link (PR 9)
 **Break the plan:** round 1 - critical: 1, high: 3 - a refusal after accepting now reloads the page, erases the cookies again before anything loads, and reaches other open tabs and pages restored by Back (19); the privacy page must say that the Natal readings measure without asking (10); the notice lifts the order bar, the WhatsApp corner and the home's index instead of covering them (17); what the Google container does is not verified: the sequence of today is kept and the check is listed for the owner (External behavior)
 
 ## Problem
@@ -153,7 +153,7 @@ stateDiagram-v2
 | Assumption | Chosen default | Rationale | Confirmed? |
 | --- | --- | --- | --- |
 | Brand history, burn time and exchange rule, asked of him and not yet answered | the pages ship to beta without them; "30 a 40 horas" is what romantize.com says today | user delegated: "Só me chame quando precisar resolver questões que você não pode ser proativo"; beta is not indexed | y |
-| The law's 7 days appear, though AD-016 states no exchange rule | shown as the law, not as the store's rule: AD-019 | it holds whatever he answers | y |
+| The law's 7 days appear, though AD-016 states no exchange rule | shown as the law, not as the store's rule: AD-022 | it holds whatever he answers | y |
 | What must never happen | the table above | user delegated, same words | y |
 
 **Open questions:** none - all resolved or logged above.

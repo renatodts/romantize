@@ -1,28 +1,56 @@
-/** The home's two shelves, in the order it shows them. */
-export const collections = ["natal-2026", "rituais"] as const;
-
-export type Collection = (typeof collections)[number];
-
-export interface Photo {
+export interface Image {
   src: string;
-  alt: string;
   width: number;
   height: number;
+}
+
+export interface Photo extends Image {
+  alt: string;
+}
+
+/** One place of the site, for computers and for phones. The team may have sent only one, or none. */
+export interface Banner {
+  wide: Image | null;
+  tall: Image | null;
 }
 
 export interface CatalogSize {
   label: string;
   priceCents: number;
+  burnHours: number | null;
   photo: Photo;
 }
 
 export interface CatalogProduct {
   slug: string;
-  collection: Collection;
+  /** The `id` of its collection. */
+  collection: string;
+  collectionSlug: string;
+  collectionName: string;
   name: string;
   scent: string;
   mood: string;
+  /** Paragraphs separated by line breaks. */
+  description: string;
   sizes: CatalogSize[];
+  /** Beyond the photo of each size. */
+  photos: Photo[];
+}
+
+export interface CatalogCollection {
+  id: string;
+  /** Its public address: `/colecoes/<slug>`. Customers share it, so it never changes. */
+  slug: string;
+  name: string;
+  /** Written on the home after the number of fragrances. */
+  text: string;
+  home: Banner;
+  page: Banner;
+}
+
+export interface CatalogBanner extends Banner {
+  title: string;
+  text: string;
 }
 
 /** What the site shows about the company. A field the team left empty is an empty string. */
@@ -38,5 +66,10 @@ export interface CatalogStore {
 /** Answer of `GET /api/catalog`: only what is published. */
 export interface Catalog {
   store: CatalogStore;
+  /** By collection, and inside each one in the team's order. */
   products: CatalogProduct[];
+  /** In the site's order, those without a candle included. */
+  collections: CatalogCollection[];
+  /** By place, such as `velas` for that section of the home. */
+  banners: Record<string, CatalogBanner>;
 }

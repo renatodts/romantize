@@ -88,9 +88,14 @@ html {
   text-size-adjust: 100%;
 }
 
-/* What the keyboard reaches stays above the cookie notice. */
+/* What a link or the keyboard reaches stops between the header and the cookie notice. Over a photo
+   the header is clear, and the photo goes to the top of the screen. */
 html {
   scroll-padding-bottom: var(--notice, 0px);
+}
+
+html:has(.below-header) {
+  scroll-padding-top: calc(var(--header) + 0.5rem);
 }
 
 html:has(dialog[open]) {

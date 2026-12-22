@@ -6,9 +6,9 @@ const products = [
   candle({ name: "Doce Entardecer", scent: "Cereja & Avelã", mood: "Aconchego, recompensa, fim de tarde" }),
   candle({ name: "Calma", scent: "Lavanda Francesa", mood: "Descanso, desacelerar, noite" }),
   candle({ name: "Clara Manhã", scent: "Chá Branco", mood: "Leveza, recomeço, frescor" }),
-  candle({ name: "Grande Alegria", scent: "Laranja e canela", collection: "natal-2026" }),
-  candle({ name: "Tesouros", scent: "Cedro e mirra", collection: "natal-2026" }),
-  candle({ name: "Belém", scent: "", collection: "natal-2026" }),
+  candle({ name: "Grande Alegria", scent: "Laranja e canela", collectionName: "Natal" }),
+  candle({ name: "Tesouros", scent: "Cedro e mirra", collectionName: "Natal" }),
+  candle({ name: "Belém", scent: "", collectionName: "Natal" }),
 ];
 const natal = ["Grande Alegria", "Tesouros", "Belém"];
 
@@ -18,6 +18,7 @@ test.each([
   ["NOITE", ["Calma"]],
   ["vela de natal", natal],
   ["manha", ["Clara Manhã"]],
+  ["aroma de lavanda", ["Calma"]],
   ["la", ["Calma", "Grande Alegria"]],
   ["velas", products.map(({ name }) => name)],
   ["anha", []],

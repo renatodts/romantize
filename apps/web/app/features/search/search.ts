@@ -1,6 +1,5 @@
 import type { CatalogProduct } from "@romantize/core";
 import { slugify } from "../listing/listing.ts";
-import { openCollections } from "../site/collections.ts";
 
 export const maxLength = 60;
 
@@ -9,7 +8,7 @@ export const readSearch = (url: string) =>
   (new URL(url).searchParams.get("q") ?? "").replace(/\s+/g, " ").trim().slice(0, maxLength).trim();
 
 /** Words that say nothing about which candle: "vela de lavanda" looks for "lavanda". */
-const ignored = new Set("vela velas a o as os um uma e de da do das dos com para no na".split(" "));
+const ignored = new Set("vela velas a o as os um uma ao e de da do das dos com para no na aroma cheiro perfume".split(" "));
 
 const words = (text: string) => slugify(text).split("-").filter(Boolean);
 
@@ -18,9 +17,7 @@ export function searchCandles(products: CatalogProduct[], search: string) {
   const asked = words(search);
   if (asked.length === 0) return [];
   const wanted = asked.filter((word) => !ignored.has(word));
-  const collections = openCollections(products);
-  return products.filter(({ name, scent, mood, collection }) => {
-    const collectionName = collections.find(({ id }) => id === collection)?.name ?? "";
+  return products.filter(({ name, scent, mood, collectionName }) => {
     const own = words([name, scent, mood, collectionName].join(" "));
     return wanted.every((word) => own.some((mine) => mine.startsWith(word)));
   });

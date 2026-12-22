@@ -1,5 +1,3 @@
-import type { Collection } from "./catalog.ts";
-
 /** Why a field was refused. The panel turns each one into a sentence. */
 export type FieldProblem = "required" | "invalid" | "duplicate" | "too_long" | "unchanged";
 
@@ -26,6 +24,7 @@ export interface PanelSize {
   lengthCm: number | null;
   widthCm: number | null;
   heightCm: number | null;
+  burnHours: number | null;
   photo: PanelPhoto | null;
   photoAlt: string;
   stock: number;
@@ -33,21 +32,31 @@ export interface PanelSize {
 
 export interface PanelProduct {
   id: string;
-  collection: Collection;
+  /** The `id` of its collection. */
+  collection: string;
   name: string;
   scent: string;
   mood: string;
+  description: string;
   published: boolean;
   version: number;
   sizes: PanelSize[];
+  /** Beyond the photo of each size. */
+  photos: (PanelPhoto & { alt: string })[];
 }
 
-/** Body of `PUT /api/admin/products/:id`. Numbers go as they were typed, and the API reads them. */
+/**
+ * Body of `PUT /api/admin/products/:id`. Numbers go as they were typed, and the API reads them.
+ * An optional field that is absent keeps what is stored: a page opened before it existed never sends it.
+ */
 export interface ProductForm {
   version: number;
   name: string;
   scent: string;
   mood: string;
+  collection?: string;
+  description?: string;
+  photos?: { photoId: string; alt: string }[];
   published: boolean;
   /** In the order the site shows them. A current size that is not here is removed. */
   sizes: SizeForm[];
@@ -62,8 +71,58 @@ export interface SizeForm {
   length: string;
   width: string;
   height: string;
+  burnHours?: string;
   photoId: string | null;
   photoAlt: string;
+}
+
+export interface PanelCollection {
+  id: string;
+  slug: string;
+  name: string;
+  text: string;
+  version: number;
+  /** How many of its candles are on the site. */
+  onSite: number;
+  homeWide: PanelPhoto | null;
+  homeTall: PanelPhoto | null;
+  pageWide: PanelPhoto | null;
+  pageTall: PanelPhoto | null;
+}
+
+/** Body of `PUT /api/admin/collections/:id`. */
+export interface CollectionForm {
+  version: number;
+  name: string;
+  text: string;
+  homeWideId: string | null;
+  homeTallId: string | null;
+  pageWideId: string | null;
+  pageTallId: string | null;
+}
+
+/** Body of `PUT /api/admin/collections/order`: the new order, and the one the person was looking at. */
+export interface CollectionOrder {
+  ids: string[];
+  expected: string[];
+}
+
+export interface PanelBanner {
+  place: string;
+  title: string;
+  text: string;
+  version: number;
+  wide: PanelPhoto | null;
+  tall: PanelPhoto | null;
+}
+
+/** Body of `PUT /api/admin/banners/:place`. */
+export interface BannerForm {
+  version: number;
+  title: string;
+  text: string;
+  wideId: string | null;
+  tallId: string | null;
 }
 
 export const stockReasons = ["production", "sale", "loss", "count"] as const;
@@ -113,7 +172,7 @@ export interface PanelSettings {
   shipping: ShippingForm;
 }
 
-export type LogArea = "product" | "stock" | "company" | "shipping";
+export type LogArea = "product" | "stock" | "company" | "shipping" | "collection" | "banner";
 
 export type LogValue = string | number | boolean | null;
 

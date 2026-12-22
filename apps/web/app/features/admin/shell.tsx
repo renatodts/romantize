@@ -1,4 +1,4 @@
-import { Building2, ExternalLink, Flame, House, LogOut, Package, Truck } from "lucide-react";
+import { Building2, ExternalLink, Flame, House, Images, LogOut, Package, Truck } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, useLocation, useNavigate, useNavigation } from "react-router";
 import { api } from "./api";
@@ -23,6 +23,7 @@ import { errorMessage } from "./words";
 const pages = [
   { to: "/admin", label: "Início", icon: House },
   { to: "/admin/produtos", label: "Produtos", icon: Flame },
+  { to: "/admin/vitrine", label: "Coleções e banners", icon: Images },
   { to: "/admin/estoque", label: "Estoque", icon: Package },
   { to: "/admin/envio", label: "Envio", icon: Truck },
   { to: "/admin/empresa", label: "Empresa", icon: Building2 },

@@ -39,7 +39,12 @@ export function CandlePage({ site, candle }: { site: SiteCatalog; candle: Catalo
           <WhatsappButton ref={order} className="button" message={question}>
             Pedir no WhatsApp
           </WhatsappButton>
-          <p className="candle-text">{candleText(candle)}</p>
+          <div className="candle-text">
+            {candleText(candle).map((paragraph, index) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: the paragraphs never move
+              <p key={index}>{paragraph}</p>
+            ))}
+          </div>
           <CandleDetails candle={candle} />
           {related.length > 0 && (
             <section className="related" aria-labelledby="related">

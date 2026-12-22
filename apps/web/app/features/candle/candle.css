@@ -68,7 +68,11 @@
   margin: 1.25rem 0 0.375rem;
   color: var(--soft);
   font-size: 0.9375rem;
-  line-height: 1.5;
+  line-height: 1.35;
+}
+
+.candle-text p + p {
+  margin-top: 0.75rem;
 }
 
 .candle-more {
@@ -105,6 +109,10 @@
 .facts dt {
   padding-right: 1.5rem;
   color: var(--soft);
+}
+
+.facts dd {
+  white-space: pre-line;
 }
 
 .care {

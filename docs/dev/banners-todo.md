@@ -6,6 +6,7 @@ The list comes from the discovery document, [Novo site Romantize: descoberta](ht
 
 ## How to keep this list
 
+- The photos of the home, the collections and the candles are sent in the panel: `/admin`, in "Coleções e banners" and in each product. The panel marks the ones that are still placeholders with "Foto provisória", so it is right when this list is late.
 - When a page gets a placeholder, set its row to `placeholder` and name the placeholder file in it.
 - When the final image is in the site, set the row to `done`.
 - A new placeholder without a row here is a mistake.

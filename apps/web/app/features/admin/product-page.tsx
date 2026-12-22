@@ -1,17 +1,20 @@
-import type { PanelPhoto, PanelProduct, PanelSize, ProductForm, SizeForm } from "@romantize/core";
-import { ArrowDown, ArrowLeft, ArrowUp, ImageUp, Plus, Trash2 } from "lucide-react";
-import { type ChangeEvent, type FormEvent, useId, useState } from "react";
+import type { PanelCollection, PanelPhoto, PanelProduct, PanelSize, ProductForm, SizeForm } from "@romantize/core";
+import { ArrowDown, ArrowLeft, ArrowUp, Plus, Trash2 } from "lucide-react";
+import { type FormEvent, useId, useState } from "react";
 import { Link, useRevalidator } from "react-router";
 import { toast } from "sonner";
 import { api } from "./api";
+import { type ExtraPhoto, MorePhotos } from "./more-photos";
 import { Page } from "./page";
+import { PhotoField } from "./photo-field";
 import { isConflict, LeaveGuard, SaveError, useSave } from "./save";
-import { TextField } from "./text-field";
+import { TextArea, TextField } from "./text-field";
+import { UploadsOf, useUploads } from "./uploads";
 import { Button } from "./ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "./ui/card";
 import { Field, FieldContent, FieldDescription, FieldError, FieldLabel } from "./ui/field";
+import { NativeSelect, NativeSelectOption } from "./ui/native-select";
 import { Switch } from "./ui/switch";
-import { collectionNames, errorMessage } from "./words";
 
 /** A size as it is being edited: what the API receives, plus the photo to show. */
 interface SizeDraft extends SizeForm {
@@ -19,7 +22,12 @@ interface SizeDraft extends SizeForm {
   photo: PanelPhoto | null;
 }
 
-type Draft = Omit<ProductForm, "sizes"> & { sizes: SizeDraft[] };
+type Draft = Omit<ProductForm, "sizes" | "photos"> & {
+  collection: string;
+  description: string;
+  photos: ExtraPhoto[];
+  sizes: SizeDraft[];
+};
 
 const text = (value: number | null) => String(value ?? "");
 
@@ -33,6 +41,7 @@ function draftSize(size: PanelSize): SizeDraft {
     length: text(size.lengthCm),
     width: text(size.widthCm),
     height: text(size.heightCm),
+    burnHours: text(size.burnHours),
     photo: size.photo,
     photoId: size.photo?.id ?? null,
     photoAlt: size.photoAlt,
@@ -40,8 +49,8 @@ function draftSize(size: PanelSize): SizeDraft {
 }
 
 function draftOf(product: PanelProduct): Draft {
-  const { version, name, scent, mood, published, sizes } = product;
-  return { version, name, scent, mood, published, sizes: sizes.map(draftSize) };
+  const { version, name, scent, mood, collection, description, published, photos, sizes } = product;
+  return { version, name, scent, mood, collection, description, published, photos, sizes: sizes.map(draftSize) };
 }
 
 const emptySize = (key: string): SizeDraft => ({
@@ -52,17 +61,24 @@ const emptySize = (key: string): SizeDraft => ({
   length: "",
   width: "",
   height: "",
+  burnHours: "",
   photo: null,
   photoId: null,
   photoAlt: "",
 });
 
-export function ProductPage({ product }: { product: PanelProduct }) {
+interface ProductPageProps {
+  product: PanelProduct;
+  collections: PanelCollection[];
+}
+
+export function ProductPage({ product, collections }: ProductPageProps) {
   const [saved, setSaved] = useState(() => draftOf(product));
   const [draft, setDraft] = useState(saved);
   const [added, setAdded] = useState(0);
   const { save, saving, error, clear, problem } = useSave();
   const { revalidate } = useRevalidator();
+  const { uploading, track } = useUploads();
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
 
   const change = (part: Partial<Draft>) => setDraft((current) => ({ ...current, ...part }));
@@ -90,7 +106,11 @@ export function ProductPage({ product }: { product: PanelProduct }) {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    const form: ProductForm = { ...draft, sizes: draft.sizes.map(({ key, photo, ...size }) => size) };
+    const form: ProductForm = {
+      ...draft,
+      photos: draft.photos.map(({ id, alt }) => ({ photoId: id, alt })),
+      sizes: draft.sizes.map(({ key, photo, ...size }) => size),
+    };
     const next = await save(() => api.put<PanelProduct>(`/admin/products/${product.id}`, form));
     if (!next) return;
     start(next);
@@ -106,7 +126,7 @@ export function ProductPage({ product }: { product: PanelProduct }) {
   return (
     <Page
       title={saved.name}
-      description={collectionNames[product.collection]}
+      description={collections.find(({ id }) => id === saved.collection)?.name}
       action={
         <Button variant="ghost" size="sm" asChild>
           <Link to="/admin/produtos">
@@ -115,76 +135,96 @@ export function ProductPage({ product }: { product: PanelProduct }) {
         </Button>
       }
     >
-      <LeaveGuard when={dirty} />
+      <LeaveGuard when={dirty || uploading} />
       <form onSubmit={submit} className="flex flex-col gap-6" noValidate>
-        <fieldset disabled={saving} className="contents">
-          <Card>
-            <CardContent className="grid gap-5 md:grid-cols-2">
-              <PublishedField checked={draft.published} onChange={(published) => change({ published })} />
-              <TextField
-                label="Nome"
-                value={draft.name}
-                onValue={(name) => change({ name })}
-                problem={problem("name")}
-              />
-              <TextField
-                label="Fragrância"
-                value={draft.scent}
-                onValue={(scent) => change({ scent })}
-                problem={problem("scent")}
-              />
-              {product.collection === "rituais" && (
+        <UploadsOf track={track}>
+          <fieldset disabled={saving} className="contents">
+            <Card>
+              <CardContent className="grid gap-5 md:grid-cols-2">
+                <PublishedField checked={draft.published} onChange={(published) => change({ published })} />
                 <TextField
-                  className="md:col-span-2"
+                  label="Nome"
+                  value={draft.name}
+                  onValue={(name) => change({ name })}
+                  problem={problem("name")}
+                />
+                <TextField
+                  label="Fragrância"
+                  value={draft.scent}
+                  onValue={(scent) => change({ scent })}
+                  problem={problem("scent")}
+                />
+                <CollectionField
+                  value={draft.collection}
+                  collections={collections}
+                  onValue={(collection) => change({ collection })}
+                  problem={problem("collection")}
+                />
+                <TextField
                   label="Momento"
-                  hint="A frase em itálico no cartão da vela, como “Descanso, desacelerar, noite”."
+                  hint="Abre o texto da vela, como “Descanso, desacelerar, noite”."
                   value={draft.mood}
                   onValue={(mood) => change({ mood })}
                   problem={problem("mood")}
                 />
-              )}
-            </CardContent>
-          </Card>
+                <TextArea
+                  className="md:col-span-2"
+                  label="Descrição"
+                  hint="O texto da página da vela. Sem ela, o site fala só da cera e de onde a vela é feita."
+                  rows={5}
+                  value={draft.description}
+                  onValue={(description) => change({ description })}
+                  problem={problem("description")}
+                />
+              </CardContent>
+            </Card>
 
-          <section aria-labelledby="sizes" className="flex flex-col gap-4">
-            <div>
-              <h2 id="sizes" className="font-medium">
-                Tamanhos
-              </h2>
-              <p className="text-sm text-muted-foreground">
-                O site mostra na ordem abaixo e começa pelo último.
-              </p>
-            </div>
-            {problem("sizes") && <FieldError>Adicione pelo menos um tamanho para publicar.</FieldError>}
-            {draft.sizes.map((size, index) => (
-              <SizeCard
-                key={size.key}
-                size={size}
-                first={index === 0}
-                last={index === draft.sizes.length - 1}
-                problem={(field) => problem(`sizes.${index}.${field}`)}
-                onChange={(part) => changeSize(size.key, part)}
-                onMove={(by) => move(index, by)}
-                onRemove={() => {
-                  change({ sizes: draft.sizes.filter((other) => other.key !== size.key) });
-                  clear();
+            <section aria-labelledby="sizes" className="flex flex-col gap-4">
+              <div>
+                <h2 id="sizes" className="font-medium">
+                  Tamanhos
+                </h2>
+                <p className="text-sm text-muted-foreground">
+                  O site mostra na ordem abaixo e começa pelo último.
+                </p>
+              </div>
+              {problem("sizes") && <FieldError>Adicione pelo menos um tamanho para publicar.</FieldError>}
+              {draft.sizes.map((size, index) => (
+                <SizeCard
+                  key={size.key}
+                  size={size}
+                  first={index === 0}
+                  last={index === draft.sizes.length - 1}
+                  problem={(field) => problem(`sizes.${index}.${field}`)}
+                  onChange={(part) => changeSize(size.key, part)}
+                  onMove={(by) => move(index, by)}
+                  onRemove={() => {
+                    change({ sizes: draft.sizes.filter((other) => other.key !== size.key) });
+                    clear();
+                  }}
+                />
+              ))}
+              <Button
+                type="button"
+                variant="outline"
+                className="self-start"
+                disabled={draft.sizes.length >= 10}
+                onClick={() => {
+                  change({ sizes: [...draft.sizes, emptySize(`new-${added}`)] });
+                  setAdded(added + 1);
                 }}
-              />
-            ))}
-            <Button
-              type="button"
-              variant="outline"
-              className="self-start"
-              disabled={draft.sizes.length >= 10}
-              onClick={() => {
-                change({ sizes: [...draft.sizes, emptySize(`new-${added}`)] });
-                setAdded(added + 1);
-              }}
-            >
-              <Plus /> Adicionar tamanho
-            </Button>
-          </section>
-        </fieldset>
+              >
+                <Plus /> Adicionar tamanho
+              </Button>
+            </section>
+            <MorePhotos
+              photos={draft.photos}
+              problem={problem}
+              onChange={(next) => setDraft((current) => ({ ...current, photos: next(current.photos) }))}
+              clear={clear}
+            />
+          </fieldset>
+        </UploadsOf>
 
         <SaveError error={error}>
           {isConflict(error) && (
@@ -193,20 +233,20 @@ export function ProductPage({ product }: { product: PanelProduct }) {
             </Button>
           )}
         </SaveError>
-        <SaveBar saving={saving} dirty={dirty} />
+        <SaveBar saving={saving} dirty={dirty} uploading={uploading} />
       </form>
     </Page>
   );
 }
 
-export function SaveBar({ saving, dirty }: { saving: boolean; dirty: boolean }) {
+export function SaveBar({ saving, dirty, uploading = false }: { saving: boolean; dirty: boolean; uploading?: boolean }) {
   return (
     <div className="sticky bottom-0 -mx-4 flex items-center gap-3 border-t bg-background p-4 md:-mx-6 md:px-6">
-      <Button type="submit" disabled={saving || !dirty}>
+      <Button type="submit" disabled={saving || uploading || !dirty}>
         {saving ? "Salvando…" : "Salvar"}
       </Button>
       <p className="text-sm text-muted-foreground" role="status">
-        {dirty ? "Há mudanças não salvas." : "Tudo salvo."}
+        {uploading ? "Espere a foto terminar de subir." : dirty ? "Há mudanças não salvas." : "Tudo salvo."}
       </p>
     </div>
   );
@@ -223,6 +263,35 @@ function PublishedField({ checked, onChange }: { checked: boolean; onChange: (ch
           Para aparecer no site, cada tamanho precisa de preço, foto e descrição da foto.
         </FieldDescription>
       </FieldContent>
+    </Field>
+  );
+}
+
+interface CollectionFieldProps {
+  value: string;
+  collections: PanelCollection[];
+  onValue: (collection: string) => void;
+  problem?: string;
+}
+
+function CollectionField({ value, collections, onValue, problem }: CollectionFieldProps) {
+  const id = useId();
+  return (
+    <Field data-invalid={Boolean(problem)}>
+      <FieldLabel htmlFor={id}>Coleção</FieldLabel>
+      <NativeSelect
+        id={id}
+        value={value}
+        aria-invalid={Boolean(problem)}
+        onChange={(event) => onValue(event.target.value)}
+      >
+        {collections.map((collection) => (
+          <NativeSelectOption key={collection.id} value={collection.id}>
+            {collection.name}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+      {problem && <FieldError>{problem}</FieldError>}
     </Field>
   );
 }
@@ -258,7 +327,12 @@ function SizeCard({ size, first, last, problem, onChange, onMove, onRemove }: Si
         </CardAction>
       </CardHeader>
       <CardContent className="grid gap-6 md:grid-cols-[14rem_1fr]">
-        <PhotoPicker size={size} problem={problem("photo")} onPick={(photo) => onChange({ photo, photoId: photo.id })} />
+        <PhotoField
+          photo={size.photo}
+          alt={size.photoAlt}
+          problem={problem("photo")}
+          onPick={(photo) => onChange({ photo, photoId: photo.id })}
+        />
         <div className="grid content-start gap-5 sm:grid-cols-2">
           <TextField
             label="Nome do tamanho"
@@ -283,6 +357,14 @@ function SizeCard({ size, first, last, problem, onChange, onMove, onRemove }: Si
             onValue={(photoAlt) => onChange({ photoAlt })}
             problem={problem("photoAlt")}
           />
+          <TextField
+            label="Tempo de queima (horas)"
+            placeholder="40"
+            inputMode="numeric"
+            value={size.burnHours ?? ""}
+            onValue={(burnHours) => onChange({ burnHours })}
+            problem={problem("burnHours")}
+          />
           <fieldset className="grid grid-cols-2 gap-4 sm:col-span-2 lg:grid-cols-4">
             <legend className="mb-3 text-sm text-muted-foreground">Vela já embalada, para calcular o frete</legend>
             {(
@@ -306,53 +388,5 @@ function SizeCard({ size, first, last, problem, onChange, onMove, onRemove }: Si
         </div>
       </CardContent>
     </Card>
-  );
-}
-
-interface PhotoPickerProps {
-  size: SizeDraft;
-  problem?: string;
-  onPick: (photo: PanelPhoto) => void;
-}
-
-function PhotoPicker({ size, problem, onPick }: PhotoPickerProps) {
-  const id = useId();
-  const { save, saving, error } = useSave();
-
-  async function pick(event: ChangeEvent<HTMLInputElement>) {
-    const input = event.target;
-    const file = input.files?.[0];
-    if (!file) return;
-    const photo = await save(() => api.post<PanelPhoto>("/admin/photos", file));
-    // The same file can be chosen again after a failure.
-    input.value = "";
-    if (photo) onPick(photo);
-  }
-
-  const message = error ? errorMessage(error) : problem;
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="flex aspect-[4/5] w-full max-w-56 items-center justify-center overflow-hidden rounded-md border bg-muted">
-        {size.photo ? (
-          <img src={size.photo.src} alt={size.photoAlt} className="size-full object-cover" />
-        ) : (
-          <span className="text-sm text-muted-foreground">Sem foto</span>
-        )}
-      </div>
-      <Button variant="outline" size="sm" asChild className="max-w-56 has-focus-visible:ring-[3px]">
-        <label htmlFor={id} aria-disabled={saving}>
-          <ImageUp /> {saving ? "Enviando…" : size.photo ? "Trocar foto" : "Escolher foto"}
-          <input
-            id={id}
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            className="sr-only"
-            disabled={saving}
-            onChange={pick}
-          />
-        </label>
-      </Button>
-      {message && <FieldError>{message}</FieldError>}
-    </div>
   );
 }

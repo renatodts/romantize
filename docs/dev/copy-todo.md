@@ -6,7 +6,7 @@ Texts on the site that wait for the project owner. Until he answers, each page s
 | --- | --- | --- |
 | `/nossa-historia` | Only phrases romantize.com already used, with no date, person or origin | A few lines of history: who makes the candles, when and why it started |
 | `/como-acender`, and the same panel on each candle | General candle care, written by Claude | That it fits his candles: wick length, four hours at most, when to stop, washing the glass |
-| `/ajuda`, "Quanto tempo dura uma vela?" | "De 30 a 40 horas", as romantize.com says today | The burn time of each size |
+| `/ajuda`, "Quanto tempo dura uma vela?" | "De 30 a 40 horas", as romantize.com says today | The burn time of each size, in `/admin`, on each product. Then this answer must agree with it |
 | `/ajuda`, "Como eu pago?" | Settled on WhatsApp | The ways to pay he accepts |
 | `/envio-e-trocas` | The 7 days of the Consumer Protection Code, article 49, and a contact for problems. Marked as provisional | His exchange rule: deadline, who pays the return freight, what he does with a broken candle |
 | `/privacidade` | What the code does with data. Marked as provisional | A reading of the text, by a lawyer if he can. How long the Natal contacts are kept |

@@ -66,3 +66,15 @@ test("without a number to write to, help offers Instagram", async ({ page }) => 
   await page.goto("http://localhost:4176/ajuda");
   await expect(page.getByRole("link", { name: "Falar no Instagram" })).toBeVisible();
 });
+
+test("a link and the keyboard stop below the header", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.goto("/privacidade#cookies");
+  const top = async (name: string) =>
+    (await page.getByRole("main").getByText(name, { exact: true }).boundingBox())?.y ?? 0;
+  await expect.poll(() => top("Medição de visitas e cookies")).toBeGreaterThanOrEqual(56);
+  await page.getByRole("main").getByRole("link", { name: "Falar no WhatsApp" }).focus();
+  await page.keyboard.press("Shift+Tab");
+  await expect(page.getByRole("button", { name: "Aceitar" })).toBeFocused();
+  await expect.poll(() => top("Aceitar")).toBeGreaterThanOrEqual(56);
+});

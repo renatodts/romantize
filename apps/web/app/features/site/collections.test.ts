@@ -1,19 +1,16 @@
 import { expect, test } from "vitest";
-import { candle } from "./candle.testing.ts";
-import { byCollection, collectionPath, openCollections, siteCollections } from "./collections.ts";
+import { candle, collection } from "./candle.testing.ts";
+import { collectionPath, openCollections } from "./collections.ts";
 
-const natal = [candle({ name: "Tesouros", collection: "natal-2026" }), candle({ name: "Belém", collection: "natal-2026" })];
-const rituals = [candle({ name: "Doce" }), candle({ name: "Calma" })];
+const collections = [collection({ id: "a", name: "Mães" }), collection({ id: "b", slug: "natal-2026" })];
 
-test("Pequenos Rituais comes first, and each collection keeps the team's order", () => {
-  expect(byCollection([...natal, ...rituals]).map(({ name }) => name)).toEqual(["Doce", "Calma", "Tesouros", "Belém"]);
+test("a collection without a candle is not shown, and the others keep the team's order", () => {
+  const products = [candle({ collection: "b" }), candle({ collection: "a" })];
+  expect(openCollections({ collections, products }).map(({ id }) => id)).toEqual(["a", "b"]);
+  expect(openCollections({ collections, products: products.slice(0, 1) }).map(({ id }) => id)).toEqual(["b"]);
+  expect(openCollections({ collections, products: [] })).toEqual([]);
 });
 
-test("a collection without a candle is not shown", () => {
-  expect(openCollections(rituals).map(({ name }) => name)).toEqual(["Pequenos Rituais"]);
-  expect(openCollections([])).toEqual([]);
-});
-
-test("the addresses customers share", () => {
-  expect(siteCollections.map(collectionPath)).toEqual(["/colecoes/pequenos-rituais", "/colecoes/natal-2026"]);
+test("the address customers share", () => {
+  expect(collectionPath(collections[1]!)).toBe("/colecoes/natal-2026");
 });
