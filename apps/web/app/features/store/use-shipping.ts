@@ -11,7 +11,7 @@ export type Shipping =
 export const codeOf = (error: unknown) => (error instanceof ApiError ? error.code : "unknown");
 
 /** Answers that mean that the prices or units on the page are no longer true. */
-export const isStale = (code: string) => ["price_changed", "sold_out", "not_for_sale"].includes(code);
+export const isStale = (code: string) => ["price_changed", "sold_out", "not_for_sale", "no_pickup"].includes(code);
 
 /** The ways to send these items to a CEP, asked again when either changes. `itemsCents` is what the page shows. */
 export function useShipping(items: BagItem[], itemsCents: number, cep: string | null) {

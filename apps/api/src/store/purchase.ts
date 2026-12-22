@@ -71,12 +71,22 @@ async function shippingOptions(store: Store, items: BoughtItem[], toCep: string)
     .sort((a, b) => a.priceCents - b.priceCents || a.days - b.days);
 }
 
+/** What a pickup is, in the place of what a carrier offers. */
+async function pickupOption(queries: Queries): Promise<ShippingOption> {
+  const { shipping } = await readSettings(queries);
+  if (!shipping.pickup) throw new Refusal("no_pickup");
+  return { id: "pickup", name: "Retirada em Florianópolis", priceCents: 0, days: Number(shipping.preparationDays) };
+}
+
 /** Makes the order and holds its units. Then asks for the Pix, which can also be asked for later. */
 export async function createOrder(store: Store, body: Record<string, unknown>): Promise<OrderAccess> {
   const fields = new Fields();
-  const customer = readCustomer(fields, body);
+  const pickup = body.delivery === "pickup";
+  if (!pickup && body.delivery !== "carrier") fields.refuse("delivery", "invalid");
+  const customer = readCustomer(fields, body, pickup);
   const wanted = parseItems(body.items);
-  const { requestKey, shippingId } = body;
+  const { requestKey } = body;
+  const shippingId = pickup ? "pickup" : body.shippingId;
   const expected = (body.expected ?? {}) as { itemsCents?: unknown; shippingCents?: unknown };
   if (!wanted) fields.refuse("items", "invalid");
   if (!isUuid(requestKey)) fields.refuse("requestKey", "invalid");
@@ -88,7 +98,8 @@ export async function createOrder(store: Store, body: Record<string, unknown>): 
   if (before) return before;
 
   const items = await itemsForSale(store, store.database, wanted);
-  const option = (await shippingOptions(store, items, customer.cep)).find(({ id }) => id === shippingId);
+  const options = pickup ? [await pickupOption(store.database)] : await shippingOptions(store, items, customer.cep);
+  const option = options.find(({ id }) => id === shippingId);
   if (!option || totalOf(items) !== expected.itemsCents || option.priceCents !== expected.shippingCents) {
     throw new Refusal("price_changed");
   }
@@ -108,9 +119,9 @@ export async function createOrder(store: Store, body: Record<string, unknown>): 
     const { rows } = await queries.query<{ id: string; number: number; key: string }>(
       `INSERT INTO orders (access_key, request_key, request_hash, test, name, email, whatsapp, cpf, cep, street,
          street_number, complement, district, city, state, items_cents, shipping_cents, total_cents,
-         shipping_service, shipping_name, shipping_days, expires_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21,
-         now() + $22 * interval '1 minute')
+         shipping_service, shipping_name, shipping_days, pickup, expires_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22,
+         now() + $23 * interval '1 minute')
        RETURNING id, number, access_key AS key`,
       [
         randomBytes(32).toString("base64url"),
@@ -134,6 +145,7 @@ export async function createOrder(store: Store, body: Record<string, unknown>): 
         option.id,
         option.name,
         option.days,
+        pickup,
         pixMinutes,
       ],
     );

@@ -271,6 +271,65 @@ describe("several candles", () => {
   });
 });
 
+describe("pickup", () => {
+  const pickup = () => ({
+    delivery: "pickup",
+    shippingId: "",
+    cep: "",
+    street: "",
+    number: "",
+    district: "",
+    city: "",
+    state: "",
+    expected: { itemsCents: 6500, shippingCents: 0 },
+  });
+  const pickupDays = async () =>
+    ((await (await shop.api.request("/api/catalog")).json()) as Catalog).store.pickupDays;
+
+  test("is free, asks for no address and no carrier, and is ready with the preparation", async () => {
+    expect(await pickupDays()).toBe(3);
+    const access = await shop.order(pickup());
+    expect(shop.carriers.asked).toEqual([]);
+    const order = await shop.show(access);
+    expect(order).toMatchObject({
+      pickup: true,
+      totalCents: 6500,
+      shippingCents: 0,
+      shipping: { name: "Retirada em Florianópolis", days: 3 },
+      address: [],
+    });
+    shop.gateway.last.payment.state = "paid";
+    await shop.show(access);
+    const { rows } = await shop.database.query<{ key: string; text: string }>("SELECT key, text FROM outbox_emails");
+    expect(rows).toHaveLength(3);
+    for (const { key, text } of rows) {
+      expect(text).toContain("Retirada em Florianópolis: grátis");
+      expect(text).not.toContain("CEP");
+      if (!key.startsWith("order-received")) expect(text).toMatch(/lugar e o horário .*pelo WhatsApp/);
+    }
+  });
+
+  test("still asks who comes, and refuses another delivery", async () => {
+    expect(await refusal(await shop.post("/orders", shop.form({ ...pickup(), name: "" })))).toEqual([
+      400,
+      "invalid",
+      { name: "required" },
+    ]);
+    expect(await refusal(await shop.post("/orders", shop.form({ delivery: "drone" })))).toEqual([
+      400,
+      "invalid",
+      { delivery: "invalid" },
+    ]);
+  });
+
+  test("is not offered or sold once the team turns it off", async () => {
+    await shop.database.query("UPDATE store_settings SET pickup = false");
+    expect(await pickupDays()).toBeNull();
+    expect(await refusal(await shop.post("/orders", shop.form(pickup())))).toEqual([409, "no_pickup"]);
+    expect(await shop.count("orders")).toBe(0);
+  });
+});
+
 describe("payment", () => {
   test("a test order that is paid leaves the stock as the team typed it", async () => {
     const access = await shop.order();

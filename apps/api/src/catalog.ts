@@ -15,6 +15,8 @@ interface SettingsRow {
   state: string;
   email: string;
   whatsapp: string;
+  pickup: boolean;
+  preparation_days: number | null;
 }
 
 /** The address a photo is served at. The site already has the files of the seeded ones. */
@@ -85,6 +87,7 @@ export async function readCatalog(database: Queries, store: { test: boolean } | 
       email: row.email,
       whatsapp: row.whatsapp,
       selling,
+      pickupDays: selling && row.pickup ? row.preparation_days : null,
     },
     products: products.rows.map((product) => ({
       ...product,

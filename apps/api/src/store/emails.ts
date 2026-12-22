@@ -1,4 +1,4 @@
-import { formatPrice, type Order } from "@romantize/core";
+import { formatPrice, type Order, readyIn, workingDays } from "@romantize/core";
 
 export interface Email {
   subject: string;
@@ -39,12 +39,18 @@ function write(order: Order, subject: string, blocks: Block[]): Email {
   };
 }
 
-function summary({ items, shipping, shippingCents, totalCents }: Order) {
+function summary({ items, pickup, shipping, shippingCents, totalCents }: Order) {
   return [
     ...items.map(({ name, size, quantity, priceCents }) => `${quantity} × ${name}, ${size}: ${formatPrice(priceCents * quantity)}`),
-    `Entrega, ${shipping.name}: ${formatPrice(shippingCents)}`,
+    pickup ? `${shipping.name}: grátis` : `Entrega, ${shipping.name}: ${formatPrice(shippingCents)}`,
     `Total: ${formatPrice(totalCents)}`,
   ].join("\n");
+}
+
+/** How the candles reach the customer, once the order is paid. */
+function delivery({ pickup, shipping, address }: Order) {
+  if (pickup) return `${shipping.name}, ${readyIn(shipping.days)}. O lugar e o horário a gente combina pelo WhatsApp.`;
+  return `Entrega em até ${workingDays(shipping.days)}, neste endereço:\n${address.join("\n")}`;
 }
 
 const help = "Se precisar de ajuda, responda a este email ou fale com a gente no WhatsApp.";
@@ -53,7 +59,7 @@ export const receivedEmail = (order: Order, link: string) =>
   write(order, `Recebemos seu pedido ${order.number}`, [
     { title: `Recebemos seu pedido ${order.number}` },
     { text: summary(order) },
-    { text: "Para concluir, pague com o Pix copia e cola. Ele vale por uma hora, e a vela fica reservada enquanto isso." },
+    { text: "Para concluir, pague com o Pix copia e cola. Ele vale por uma hora, e as velas ficam reservadas enquanto isso." },
     { code: order.pix?.code ?? "" },
     { link: "Ver o pedido", url: link },
     { text: help },
@@ -63,7 +69,7 @@ export const paidEmail = (order: Order, link: string) =>
   write(order, `Pagamento confirmado, pedido ${order.number}`, [
     { title: "Pagamento confirmado" },
     { text: summary(order) },
-    { text: `Entrega em até ${order.shipping.days} dias úteis, neste endereço:\n${order.address.join("\n")}` },
+    { text: delivery(order) },
     { link: "Acompanhar o pedido", url: link },
     { text: help },
   ]);
@@ -74,5 +80,5 @@ export const teamEmail = (order: Order, whatsapp: string, stockShort: boolean) =
     ...(stockShort ? [{ text: "Atenção: o pagamento chegou quando não havia mais unidade no estoque. Fale com o cliente." }] : []),
     { text: summary(order) },
     { text: `${order.name}\n${order.email}\n${whatsapp}` },
-    { text: order.address.join("\n") },
+    { text: order.pickup ? "Retirada: combine o lugar e o horário pelo WhatsApp." : order.address.join("\n") },
   ]);

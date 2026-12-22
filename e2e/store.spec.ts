@@ -5,6 +5,7 @@ test.use({ baseURL: "http://localhost:4179", cookies: null, locale: "pt-BR" });
 
 const field = (page: Page, name: string) => page.getByRole("textbox", { name });
 
+const carriers = (page: Page) => page.getByRole("group", { name: "Entrega", exact: true }).getByRole("radio");
 const sideBag = (page: Page) => page.getByRole("dialog", { name: "Sua sacola" });
 
 async function addCandle(page: Page, slug: string, size?: string) {
@@ -51,7 +52,7 @@ test("buys two candles, from their pages to the confirmed payment", async ({ pag
   await expect(field(page, "CEP")).toHaveValue("01310-100");
   expect(await fitsScreen(page)).toBe(true);
 
-  const options = page.getByRole("radio");
+  const options = carriers(page);
   await expect(options).toHaveCount(2);
   await page.getByRole("button", { name: "Pagar com Pix" }).click();
   await expect(page.getByRole("alert")).toHaveText("Escolha uma forma de entrega para continuar.");
@@ -84,7 +85,7 @@ test("the Pix code can be copied", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await openCheckout(page);
   await fillCustomer(page);
-  await page.getByRole("radio").first().check();
+  await carriers(page).first().check();
   await page.getByRole("button", { name: "Pagar com Pix" }).click();
   await page.getByRole("button", { name: "Copiar o código" }).click();
   await expect(page.getByText("Código copiado.")).toBeVisible();
@@ -98,7 +99,7 @@ test("a field that is wrong is named and gets the focus", async ({ page }) => {
   await expect(field(page, "CEP")).toBeFocused();
   await fillCustomer(page);
   await field(page, "CPF").fill("11111111111");
-  await page.getByRole("radio").first().check();
+  await carriers(page).first().check();
   await page.getByRole("button", { name: "Pagar com Pix" }).click();
   await expect(field(page, "CPF")).toBeFocused();
   await expect(field(page, "CPF")).toHaveAccessibleDescription(/Este CPF não existe/);
@@ -151,16 +152,39 @@ test("units that ended bring the quantity down before anything is ordered", asyn
   await sideBag(page).getByRole("button", { name: "Mais uma" }).click();
   await sideBag(page).getByRole("link", { name: "Finalizar compra" }).click();
   await fillCustomer(page);
-  await page.getByRole("radio").first().check();
+  await carriers(page).first().check();
   await page.request.post("/testing/stock/belem/1");
   await page.getByRole("button", { name: "Pagar com Pix" }).click();
   await expect(page.getByRole("alert")).toContainText("Não há mais tantas unidades.");
   await expect(page.getByText("Só resta 1 agora")).toBeVisible();
   await expect(page.getByText("1 vela", { exact: true })).toBeVisible();
   await expect(field(page, "Nome completo")).toHaveValue("Ana Souza");
-  await page.getByRole("radio").first().check();
+  await carriers(page).first().check();
   await page.getByRole("button", { name: "Pagar com Pix" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Falta só o Pix");
+});
+
+test("a pickup asks for no address, and says why when it is refused", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 812 });
+  await openCheckout(page, "grande-alegria");
+  await field(page, "Nome completo").fill("Ana Souza");
+  await field(page, "Email").fill("ana@example.com");
+  await field(page, "WhatsApp").fill("48936182576");
+  await field(page, "CPF").fill("52998224725");
+  await page.getByRole("radio", { name: /Retirar em Florianópolis/ }).check();
+  await expect(field(page, "CEP")).toHaveCount(0);
+  await expect(page.locator("dd.total")).toHaveText(/R\$\s70$/);
+  expect(await fitsScreen(page)).toBe(true);
+
+  await page.route("**/api/orders", (route) => route.fulfill({ status: 409, json: { error: { code: "no_pickup" } } }), {
+    times: 1,
+  });
+  await page.getByRole("button", { name: "Pagar com Pix" }).click();
+  await expect(page.getByRole("alert")).toContainText("A retirada deixou de ser oferecida");
+  await page.getByRole("button", { name: "Pagar com Pix" }).click();
+  await expect(page.getByRole("region", { name: "Seu pedido" })).toContainText("Retirada em Florianópolis");
+  await expect(page.getByRole("region", { name: "Seu pedido" })).toContainText("combina pelo WhatsApp");
+  await expect(page.locator("address")).toHaveCount(0);
 });
 
 test("a CEP nobody knows leaves the address to be typed", async ({ page }) => {
@@ -191,7 +215,7 @@ test("without an answer about shipping there is another try, and WhatsApp", asyn
   await expect(page.getByRole("link", { name: "Pedir ajuda no WhatsApp" })).toBeVisible();
   down = false;
   await page.getByRole("button", { name: "Tentar de novo" }).click();
-  await expect(page.getByRole("radio")).toHaveCount(2);
+  await expect(carriers(page)).toHaveCount(2);
 });
 
 test("an answer lost on the way does not make a second order", async ({ page }) => {
@@ -203,7 +227,7 @@ test("an answer lost on the way does not make a second order", async ({ page }) 
   });
   await openCheckout(page);
   await fillCustomer(page);
-  await page.getByRole("radio").first().check();
+  await carriers(page).first().check();
   const requests: string[] = [];
   const answers: number[] = [];
   page.on("request", (request) => {
@@ -245,16 +269,17 @@ test("the purchase can be made with the keyboard, on a wide screen", async ({ pa
   await openCheckout(page);
   await expect(field(page, "Nome completo")).toBeEnabled();
   await field(page, "Nome completo").focus();
-  for (const text of ["Ana Souza", "ana@example.com", "48936182576", "52998224725", "01310100"]) {
+  // The empty one passes by "Como receber".
+  for (const text of ["Ana Souza", "ana@example.com", "48936182576", "52998224725", "", "01310100"]) {
     await page.keyboard.type(text);
     await page.keyboard.press("Tab");
   }
   await expect(field(page, "Rua")).toHaveValue("Avenida Paulista");
   await page.keyboard.press("Tab");
   await page.keyboard.type("1000");
-  await expect(page.getByRole("radio")).toHaveCount(2);
+  await expect(carriers(page)).toHaveCount(2);
   for (let left = 5; left; left--) await page.keyboard.press("Tab");
-  await expect(page.getByRole("radio").first()).toBeFocused();
+  await expect(carriers(page).first()).toBeFocused();
   await page.keyboard.press("Space");
   expect(await fitsScreen(page)).toBe(true);
   await page.keyboard.press("Enter");

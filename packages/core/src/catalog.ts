@@ -69,6 +69,8 @@ export interface CatalogStore {
   whatsapp: string;
   /** Whether the site sells online at all. A size still says if it can be bought. */
   selling: boolean;
+  /** Working days until an order can be picked up in Florianópolis. Null when that is not offered. */
+  pickupDays: number | null;
 }
 
 /** Answer of `GET /api/catalog`: only what is published. */

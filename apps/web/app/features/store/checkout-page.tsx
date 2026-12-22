@@ -1,4 +1,13 @@
-import { type CepAddress, type CustomerField, type FieldProblem, formatPrice, type OrderAccess } from "@romantize/core";
+import {
+  type CepAddress,
+  type CustomerField,
+  type Delivery,
+  type FieldProblem,
+  formatPrice,
+  type OrderAccess,
+  readyIn,
+  workingDays,
+} from "@romantize/core";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useRevalidator } from "react-router";
 import { ApiError, api } from "../../components/api";
@@ -21,7 +30,7 @@ import {
   tidy,
   tidyForm,
   wholeCep,
-  workingDays,
+  withoutAddress,
 } from "./checkout";
 import { Field } from "./field";
 import { TestNotice } from "./test-notice";
@@ -32,6 +41,7 @@ export function CheckoutPage({ site }: { site: SiteCatalog }) {
   const [form, setForm] = useState(emptyForm);
   const [problems, setProblems] = useState<Partial<Record<CustomerField, FieldProblem>>>({});
   const [cepNote, setCepNote] = useState<string>();
+  const [wanted, setWanted] = useState<Delivery>("carrier");
   const [shippingId, setShippingId] = useState<string>();
   const [failure, setFailure] = useState<string>();
   const [sending, setSending] = useState(false);
@@ -46,6 +56,9 @@ export function CheckoutPage({ site }: { site: SiteCatalog }) {
   const filled = useRef<CepAddress | null>(null);
   const [keys] = useState(() => createRequestKeys(() => crypto.randomUUID()));
 
+  // Undefined while an older API runs beside this page, during an update.
+  const pickupDays = site.store?.pickupDays ?? null;
+  const pickup = wanted === "pickup" && pickupDays !== null;
   const cep = wholeCep(form.cep);
   const bag = useBag(site);
   /** What was just ordered. It left the bag, and stays on the screen while the browser opens the order. */
@@ -54,10 +67,11 @@ export function CheckoutPage({ site }: { site: SiteCatalog }) {
   const bought = buyable(lines ?? []);
   const items = bought.map(({ id, quantity }) => ({ sizeId: id, quantity }));
   const itemsCents = totalOf(bought);
-  const { shipping, askAgain } = useShipping(items, itemsCents, cep);
+  const { shipping, askAgain } = useShipping(items, itemsCents, pickup ? null : cep);
   const { revalidate } = useRevalidator();
   const quote = shipping.state === "ready" ? shipping.quote : null;
   const option = quote?.options.find(({ id }) => id === shippingId);
+  const shippingCents = pickup ? 0 : option?.priceCents;
   const question = bagQuestion(bought);
 
   // A new CEP brings its address. An answer about an older one is dropped.
@@ -104,6 +118,11 @@ export function CheckoutPage({ site }: { site: SiteCatalog }) {
     onBlur: () => setForm((current) => ({ ...current, [name]: tidy(name, current[name]) })),
   });
 
+  function choose(delivery: Delivery) {
+    setWanted(delivery);
+    setFailure(undefined);
+  }
+
   function fail(code: string) {
     setFailure(orderProblem(code));
     // The first field to correct, or else what went wrong. Both exist only after the page is drawn again.
@@ -116,7 +135,7 @@ export function CheckoutPage({ site }: { site: SiteCatalog }) {
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (sending || bought.length === 0) return;
-    if (!option) {
+    if (shippingCents === undefined) {
       if (!cep) setProblems((current) => ({ ...current, cep: form.cep.trim() ? "invalid" : "required" }));
       setFailure(cep ? "Escolha uma forma de entrega para continuar." : "Digite o CEP para ver as formas de entrega.");
       requestAnimationFrame(() =>
@@ -128,10 +147,11 @@ export function CheckoutPage({ site }: { site: SiteCatalog }) {
     setFailure(undefined);
     setProblems({});
     const content: OrderContent = {
-      ...tidyForm(form),
+      ...tidyForm(pickup ? withoutAddress(form) : form),
       items,
-      shippingId: option.id,
-      expected: { itemsCents, shippingCents: option.priceCents },
+      delivery: pickup ? "pickup" : "carrier",
+      shippingId: pickup ? "" : (option?.id ?? ""),
+      expected: { itemsCents, shippingCents },
     };
     try {
       const { number, key } = await makeOrder(content);
@@ -213,64 +233,87 @@ export function CheckoutPage({ site }: { site: SiteCatalog }) {
                 {...field("cpf")}
               />
             </fieldset>
-            <fieldset disabled={!ready}>
-              <legend>Endereço de entrega</legend>
-              <Field
-                label="CEP"
-                inputMode="numeric"
-                autoComplete="postal-code"
-                className="half"
-                hint={cepNote}
-                {...field("cep")}
-              />
-              <Field label="Rua" autoComplete="address-line1" {...field("street")} />
-              <Field label="Número" className="third" autoComplete="off" {...field("number")} />
-              <Field
-                label="Complemento (opcional)"
-                className="two-thirds"
-                autoComplete="address-line2"
-                {...field("complement")}
-              />
-              <Field label="Bairro" autoComplete="address-level3" {...field("district")} />
-              <Field label="Cidade" className="two-thirds" autoComplete="address-level2" {...field("city")} />
-              <Field label="Estado" className="third" autoComplete="address-level1" maxLength={2} {...field("state")} />
-            </fieldset>
-            <fieldset aria-busy={shipping.state === "loading"}>
-              <legend>Entrega</legend>
-              <div className="shipping" aria-live="polite">
-                {shipping.state === "waiting" && <p>Digite o CEP para ver os preços e os prazos.</p>}
-                {shipping.state === "loading" && <p>Buscando as formas de entrega…</p>}
-                {shipping.state === "failed" && (
-                  <>
-                    <p>{orderProblem(shipping.code)}</p>
-                    <div className="checkout-help">
-                      <button type="button" className="text-link" onClick={askAgain}>
-                        Tentar de novo
-                      </button>
-                      <WhatsappButton className="text-link" message={question}>
-                        Pedir ajuda no WhatsApp
-                      </WhatsappButton>
-                    </div>
-                  </>
-                )}
-                {quote?.options.map(({ id, name, days, priceCents: cents }) => (
-                  <label key={id} className="shipping-option">
-                    <input
-                      type="radio"
-                      name="shipping"
-                      value={id}
-                      checked={id === shippingId}
-                      onChange={() => setShippingId(id)}
-                    />
-                    <span>
-                      {name}
-                      <small>até {workingDays(days)}</small>
-                    </span>
-                    <strong>{formatPrice(cents)}</strong>
+            {pickupDays !== null && (
+              <fieldset disabled={!ready}>
+                <legend>Como receber</legend>
+                <div className="shipping">
+                  <label className="shipping-option">
+                    <input type="radio" name="delivery" checked={!pickup} onChange={() => choose("carrier")} />
+                    <span>Receber em casa</span>
                   </label>
-                ))}
-              </div>
-            </fieldset>
+                  <label className="shipping-option">
+                    <input type="radio" name="delivery" checked={pickup} onChange={() => choose("pickup")} />
+                    <span>
+                      Retirar em Florianópolis
+                      <small>{readyIn(pickupDays)}, em lugar e horário combinados pelo WhatsApp</small>
+                    </span>
+                    <strong>Grátis</strong>
+                  </label>
+                </div>
+              </fieldset>
+            )}
+            {!pickup && (
+              <>
+                <fieldset disabled={!ready}>
+                  <legend>Endereço de entrega</legend>
+                  <Field
+                    label="CEP"
+                    inputMode="numeric"
+                    autoComplete="postal-code"
+                    className="half"
+                    hint={cepNote}
+                    {...field("cep")}
+                  />
+                  <Field label="Rua" autoComplete="address-line1" {...field("street")} />
+                  <Field label="Número" className="third" autoComplete="off" {...field("number")} />
+                  <Field
+                    label="Complemento (opcional)"
+                    className="two-thirds"
+                    autoComplete="address-line2"
+                    {...field("complement")}
+                  />
+                  <Field label="Bairro" autoComplete="address-level3" {...field("district")} />
+                  <Field label="Cidade" className="two-thirds" autoComplete="address-level2" {...field("city")} />
+                  <Field label="Estado" className="third" autoComplete="address-level1" maxLength={2} {...field("state")} />
+                </fieldset>
+                <fieldset aria-busy={shipping.state === "loading"}>
+                  <legend>Entrega</legend>
+                  <div className="shipping" aria-live="polite">
+                    {shipping.state === "waiting" && <p>Digite o CEP para ver os preços e os prazos.</p>}
+                    {shipping.state === "loading" && <p>Buscando as formas de entrega…</p>}
+                    {shipping.state === "failed" && (
+                      <>
+                        <p>{orderProblem(shipping.code)}</p>
+                        <div className="checkout-help">
+                          <button type="button" className="text-link" onClick={askAgain}>
+                            Tentar de novo
+                          </button>
+                          <WhatsappButton className="text-link" message={question}>
+                            Pedir ajuda no WhatsApp
+                          </WhatsappButton>
+                        </div>
+                      </>
+                    )}
+                    {quote?.options.map(({ id, name, days, priceCents: cents }) => (
+                      <label key={id} className="shipping-option">
+                        <input
+                          type="radio"
+                          name="shipping"
+                          value={id}
+                          checked={id === shippingId}
+                          onChange={() => setShippingId(id)}
+                        />
+                        <span>
+                          {name}
+                          <small>até {workingDays(days)}</small>
+                        </span>
+                        <strong>{formatPrice(cents)}</strong>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              </>
+            )}
           </div>
 
           <section className="checkout-summary" aria-labelledby="summary">
@@ -286,10 +329,10 @@ export function CheckoutPage({ site }: { site: SiteCatalog }) {
             <dl className="totals" aria-live="polite">
               <dt>{candles(unitsOf(bought))}</dt>
               <dd>{formatPrice(itemsCents)}</dd>
-              <dt>Entrega</dt>
-              <dd>{option ? formatPrice(option.priceCents) : "a calcular"}</dd>
+              <dt>{pickup ? "Retirada" : "Entrega"}</dt>
+              <dd>{pickup ? "grátis" : option ? formatPrice(option.priceCents) : "a calcular"}</dd>
               <dt className="total">Total</dt>
-              <dd className="total">{option ? formatPrice(itemsCents + option.priceCents) : "–"}</dd>
+              <dd className="total">{shippingCents === undefined ? "–" : formatPrice(itemsCents + shippingCents)}</dd>
             </dl>
             {failure && (
               <p ref={failureElement} className="checkout-failure" role="alert" tabIndex={-1}>

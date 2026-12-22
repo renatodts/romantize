@@ -1,17 +1,17 @@
-import { formatPrice } from "@romantize/core";
+import { formatPrice, workingDays } from "@romantize/core";
 import { useRef, useState } from "react";
 import { bagQuestion } from "../../components/whatsapp";
 import { WhatsappButton } from "../../components/whatsapp-button";
 import { CandlePhoto } from "../site/candle-photo";
 import { candlePath } from "../site/collections";
 import { type BagLine, buyable, removeFromBag, setQuantity, totalOf } from "./bag";
-import { orderProblem, wholeCep, workingDays } from "./checkout";
+import { orderProblem, wholeCep } from "./checkout";
 import { Field } from "./field";
 import { changeBag } from "./use-bag";
 import { useShipping } from "./use-shipping";
 
 /** The bag, for its own page and for the side of a candle's. */
-export function BagContents({ lines }: { lines: BagLine[] }) {
+export function BagContents({ lines, pickup }: { lines: BagLine[]; pickup: boolean }) {
   const top = useRef<HTMLDivElement>(null);
   const bought = buyable(lines);
 
@@ -41,6 +41,7 @@ export function BagContents({ lines }: { lines: BagLine[] }) {
             {bought.length > 0 ? (
               <>
                 <BagShipping lines={lines} />
+                {pickup && <p>Ou retire em Florianópolis, sem frete.</p>}
                 <p className="bag-total" aria-live="polite">
                   Total sem o frete <strong>{formatPrice(totalOf(lines))}</strong>
                 </p>

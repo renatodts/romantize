@@ -13,7 +13,7 @@ export async function fillStore(database: Database, stock: number) {
   await database.query(
     `UPDATE store_settings SET legal_name = 'Romantize Ltda', cnpj = '11222333000181', street = 'Rua das Flores',
        number = '10', district = 'Centro', city = 'Florianópolis', state = 'SC', cep = '88010000',
-       email = 'loja@romantize.test', origin_cep = '88010000', preparation_days = 3`,
+       email = 'loja@romantize.test', origin_cep = '88010000', preparation_days = 3, pickup = true`,
   );
   await database.query(
     "UPDATE product_sizes SET weight_g = 400, length_cm = 10, width_cm = 10, height_cm = 12, stock = $1",
@@ -125,6 +125,7 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
     ...customer,
     requestKey: randomUUID(),
     items: [{ sizeId, quantity: 1 }],
+    delivery: "carrier",
     shippingId: "1",
     expected: { itemsCents: 6500, shippingCents: 1890 },
     ...changes,

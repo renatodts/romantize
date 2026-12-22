@@ -13,8 +13,10 @@ export function parseCpf(text: string) {
   return cpf.endsWith(`${digit(9)}${digit(10)}`) ? cpf : null;
 }
 
+const noAddress = { cep: "", street: "", number: "", complement: "", district: "", city: "", state: "" };
+
 /** Reads what the customer typed, and refuses in `fields` what is missing or wrong. */
-export function readCustomer(fields: Fields, body: Record<string, unknown>): CustomerForm {
+export function readCustomer(fields: Fields, body: Record<string, unknown>, pickup: boolean): CustomerForm {
   const text = (name: keyof CustomerForm, max: number, required = true) =>
     fields.text(name, body[name], { max, required });
   const parsed = (name: keyof CustomerForm, read: (text: string) => string | null) => {
@@ -22,13 +24,7 @@ export function readCustomer(fields: Fields, body: Record<string, unknown>): Cus
     if (value === null) fields.refuse(name, "required");
     return value ?? "";
   };
-  const email = parsed("email", parseEmail);
-  if (email.length > 200) fields.refuse("email", "too_long");
-  return {
-    name: text("name", 120),
-    email,
-    whatsapp: parsed("whatsapp", parseWhatsapp),
-    cpf: parsed("cpf", parseCpf),
+  const readAddress = () => ({
     cep: parsed("cep", parseCep),
     street: text("street", 120),
     number: text("number", 20),
@@ -36,5 +32,14 @@ export function readCustomer(fields: Fields, body: Record<string, unknown>): Cus
     district: text("district", 80),
     city: text("city", 80),
     state: parsed("state", parseState),
+  });
+  const email = parsed("email", parseEmail);
+  if (email.length > 200) fields.refuse("email", "too_long");
+  return {
+    name: text("name", 120),
+    email,
+    whatsapp: parsed("whatsapp", parseWhatsapp),
+    cpf: parsed("cpf", parseCpf),
+    ...(pickup ? noAddress : readAddress()),
   };
 }

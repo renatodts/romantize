@@ -1,4 +1,4 @@
-import { formatPrice, type Order } from "@romantize/core";
+import { formatPrice, type Order, readyIn, workingDays } from "@romantize/core";
 import { useCallback, useEffect, useState } from "react";
 import { renderSVG } from "uqr";
 import { ApiError, api } from "../../components/api";
@@ -113,16 +113,23 @@ function OrderView({ order, onOrder, question }: OrderViewProps) {
             (order.pix ? <PixPayment pix={order.pix} cents={order.totalCents} /> : <NoPix order={order} onOrder={onOrder} />)}
           {order.status === "paid" && (
             <>
-              <p>Obrigado, {order.name.split(" ")[0]}! Recebemos o seu pagamento e vamos preparar a sua vela.</p>
-              <p>
-                A entrega leva até {order.shipping.days} dias úteis, por {order.shipping.name}.
-              </p>
+              <p>Obrigado, {order.name.split(" ")[0]}! Recebemos o seu pagamento e vamos preparar o seu pedido.</p>
+              {order.pickup ? (
+                <p>
+                  Seu pedido fica {readyIn(order.shipping.days)}. Fale com a gente no WhatsApp para combinar o lugar e o
+                  horário da retirada.
+                </p>
+              ) : (
+                <p>
+                  A entrega leva até {workingDays(order.shipping.days)}, por {order.shipping.name}.
+                </p>
+              )}
               <EmailNote order={order} />
             </>
           )}
           {order.status === "expired" && (
             <>
-              <p>A vela deixou de ficar reservada e nada foi cobrado. Se ainda quiser, é só comprar de novo.</p>
+              <p>O pedido deixou de ficar reservado e nada foi cobrado. Se ainda quiser, é só comprar de novo.</p>
               <a className="button" href="/velas">
                 Ver as velas
               </a>
@@ -145,20 +152,24 @@ function OrderView({ order, onOrder, question }: OrderViewProps) {
             ))}
             <div>
               <dt>{order.shipping.name}</dt>
-              <dd>{formatPrice(order.shippingCents)}</dd>
+              <dd>{order.pickup ? "Grátis" : formatPrice(order.shippingCents)}</dd>
             </div>
             <div className="total">
               <dt>Total</dt>
               <dd>{formatPrice(order.totalCents)}</dd>
             </div>
           </dl>
-          <h2>Entrega</h2>
-          <address>
-            {order.name}
-            {order.address.map((line) => (
-              <span key={line}>{line}</span>
-            ))}
-          </address>
+          <h2>{order.pickup ? "Retirada" : "Entrega"}</h2>
+          {order.pickup ? (
+            <p>Em Florianópolis. O lugar e o horário a gente combina pelo WhatsApp, depois do pagamento.</p>
+          ) : (
+            <address>
+              {order.name}
+              {order.address.map((line) => (
+                <span key={line}>{line}</span>
+              ))}
+            </address>
+          )}
         </section>
       </div>
     </div>
@@ -191,7 +202,7 @@ function PixPayment({ pix, cents }: { pix: NonNullable<Order["pix"]>; cents: num
     <>
       <p>
         Pague <strong>{formatPrice(cents)}</strong> até as{" "}
-        {until.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}. A vela fica reservada para você até lá.
+        {until.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}. O pedido fica reservado para você até lá.
       </p>
       <img className="pix-image" src={image} alt="QR code do Pix" width="220" height="220" />
       <p>Abra o aplicativo do seu banco, escolha pagar com Pix e aponte a câmera, ou use o código:</p>

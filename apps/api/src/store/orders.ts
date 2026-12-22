@@ -31,6 +31,7 @@ interface OrderRow {
   total_cents: number;
   shipping_name: string;
   shipping_days: number;
+  pickup: boolean;
 }
 
 /** The order as its page and its emails show it. */
@@ -60,12 +61,15 @@ async function readOrder(queries: Queries, id: string) {
     shippingCents: row.shipping_cents,
     totalCents: row.total_cents,
     shipping: { name: row.shipping_name, days: row.shipping_days },
-    address: [
-      [row.street, row.street_number, row.complement].filter(Boolean).join(", "),
-      row.district,
-      `${row.city}, ${row.state}`,
-      `CEP ${formatCep(row.cep)}`,
-    ],
+    pickup: row.pickup,
+    address: row.pickup
+      ? []
+      : [
+          [row.street, row.street_number, row.complement].filter(Boolean).join(", "),
+          row.district,
+          `${row.city}, ${row.state}`,
+          `CEP ${formatCep(row.cep)}`,
+        ],
     pix: row.status === "awaiting_payment" ? (pix.rows[0] ?? null) : null,
   };
   return { order, whatsapp: formatWhatsapp(row.whatsapp), key: row.access_key };

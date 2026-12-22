@@ -14,7 +14,7 @@ export function BagPage({ site }: { site: SiteCatalog }) {
         <noscript>
           <p>Para comprar pelo site, ligue o JavaScript do navegador. Se preferir, peça pelo WhatsApp.</p>
         </noscript>
-        {lines && <BagContents lines={lines} />}
+        {lines && <BagContents lines={lines} pickup={site.store?.pickupDays != null} />}
       </div>
     </SitePage>
   );

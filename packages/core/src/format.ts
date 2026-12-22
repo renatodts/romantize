@@ -28,3 +28,8 @@ const counts = ["Nenhuma", "Uma", "Duas", "Três", "Quatro", "Cinco", "Seis", "S
 export function fragranceCount(count: number, ending: string) {
   return `${counts[count] ?? count} ${count > 1 ? "fragrâncias" : "fragrância"} ${ending}`.trim();
 }
+
+export const workingDays = (days: number) => (days === 1 ? "1 dia útil" : `${days} dias úteis`);
+
+/** When a pickup can be collected, counted from the payment. */
+export const readyIn = (days: number) => (days === 0 ? "pronta no mesmo dia" : `pronta em até ${workingDays(days)}`);

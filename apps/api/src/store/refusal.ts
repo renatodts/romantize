@@ -6,6 +6,7 @@ export type StoreProblem =
   | "sold_out"
   | "no_shipping"
   | "price_changed"
+  | "no_pickup"
   | "request_reused"
   | "not_found"
   | "not_awaiting"

@@ -15,6 +15,7 @@ const statuses: Record<StoreProblem, 404 | 409 | 422 | 503> = {
   sold_out: 409,
   no_shipping: 422,
   price_changed: 409,
+  no_pickup: 409,
   request_reused: 409,
   not_found: 404,
   not_awaiting: 409,

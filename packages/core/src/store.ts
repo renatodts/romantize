@@ -50,11 +50,16 @@ export type CustomerField = (typeof customerFields)[number];
 /** What the customer types, as it was typed. */
 export type CustomerForm = Record<CustomerField, string>;
 
+/** `pickup`: the customer comes for it, in Florianópolis. */
+export type Delivery = "carrier" | "pickup";
+
 /** Body of `POST /api/orders`. */
 export interface OrderForm extends CustomerForm {
   /** A new UUID for each different order. The same one, sent again, answers with the same order. */
   requestKey: string;
   items: BagItem[];
+  delivery: Delivery;
+  /** Empty for a pickup, as the address is. */
   shippingId: string;
   /** What the page showed. The order is refused when it is no longer so. */
   expected: { itemsCents: number; shippingCents: number };
@@ -80,8 +85,10 @@ export interface Order {
   itemsCents: number;
   shippingCents: number;
   totalCents: number;
+  /** Collected in Florianópolis, at a place and time agreed on WhatsApp. */
+  pickup: boolean;
   shipping: { name: string; days: number };
-  /** In lines, as on an envelope. */
+  /** In lines, as on an envelope. None for a pickup. */
   address: string[];
   /** Null while there is no Pix to pay. */
   pix: { code: string; url: string | null; secondsLeft: number } | null;

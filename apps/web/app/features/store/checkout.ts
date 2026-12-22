@@ -23,8 +23,6 @@ export const emptyForm: CustomerForm = {
   state: "",
 };
 
-export const workingDays = (days: number) => (days === 1 ? "1 dia útil" : `${days} dias úteis`);
-
 const digits = (text: string) => text.replace(/\D/g, "");
 
 /** The CEP once all of it is typed. */
@@ -70,6 +68,12 @@ export function tidyForm(form: CustomerForm): CustomerForm {
   ) as unknown as CustomerForm;
 }
 
+/** The form of a pickup, which asks for no address. What was typed before that choice is not sent. */
+export function withoutAddress(form: CustomerForm): CustomerForm {
+  const { name, email, whatsapp, cpf } = form;
+  return { ...emptyForm, name, email, whatsapp, cpf };
+}
+
 export type OrderContent = Omit<OrderForm, "requestKey">;
 
 /** Gives the same key to the same order, so that trying again never makes a second one. */
@@ -111,6 +115,7 @@ export function orderProblem(code: string) {
     sold_out: "Não há mais tantas unidades. Confira as novas quantidades antes de pagar. Nada foi cobrado.",
     not_for_sale: "Uma das velas saiu da venda pelo site. Confira o que ficou antes de pagar. Nada foi cobrado.",
     no_shipping: "Nenhuma transportadora atende este CEP pelo site.",
+    no_pickup: "A retirada deixou de ser oferecida agora há pouco. Escolha como receber. Nada foi cobrado.",
     unavailable: "Não conseguimos confirmar o frete agora. Tente de novo em instantes.",
     offline: "Sem resposta. Confira a internet e tente de novo: o mesmo pedido não é feito duas vezes.",
     store_off: "A venda pelo site está fechada agora. Nada foi cobrado.",

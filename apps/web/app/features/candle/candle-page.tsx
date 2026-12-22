@@ -105,7 +105,7 @@ export function CandlePage({ site, candle }: { site: SiteCatalog; candle: Catalo
       </div>
       {site.store?.selling && (
         <SidePanel panel={bag} title="Sua sacola">
-          {lines && <BagContents lines={lines} />}
+          {lines && <BagContents lines={lines} pickup={site.store.pickupDays != null} />}
           <a className="text-link" href="/sacola">
             Abrir a sacola
           </a>
