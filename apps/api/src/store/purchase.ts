@@ -18,7 +18,7 @@ import { pixMinutes } from "./gateways.ts";
 import { payOutside, startPix } from "./payments.ts";
 import { Refusal, unavailable } from "./refusal.ts";
 import { type Item, isSelling, isUuid, readItem } from "./sale.ts";
-import { lockSale, openSale, type Sale, stateOf } from "./sales.ts";
+import { agreementOf, lockSale, openSale, type Sale, stateOf } from "./sales.ts";
 import type { Store } from "./store.ts";
 
 interface BoughtItem extends Item {
@@ -149,7 +149,7 @@ export async function createOrder(
   if (!fields.valid || !wanted) throw new Refusal("invalid", fields.problems);
 
   // Not the way to pay, which can change after the order is made, nor the account, which can be left meanwhile.
-  const content = [customer, wanted, shippingId, ...(sale ? [sale.id, sale.version, sale.received] : [])];
+  const content = [customer, wanted, shippingId, ...(sale ? [sale.id, agreementOf(sale)] : [])];
   const hash = createHash("sha256").update(JSON.stringify(content)).digest("hex");
   const before = await findRequest(store.database, requestKey, hash);
   if (before) return before;
@@ -172,7 +172,7 @@ export async function createOrder(
       // Before the sizes, as everyone who locks both does.
       const latest = await lockSale(store, queries, "id", sale.id);
       if (latest?.order) return { access: { number: latest.order.number, key: latest.order.key }, id: null };
-      if (!latest || latest.lost || latest.version !== sale.version || latest.received !== sale.received) {
+      if (!latest || latest.lost || agreementOf(latest) !== agreementOf(sale)) {
         throw new Refusal("price_changed");
       }
     }

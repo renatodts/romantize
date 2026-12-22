@@ -279,7 +279,7 @@ describe("a sale that was won", () => {
     const access = await confirmed(shop, sale.link);
     shop.gateway.last.payment.state = "paid";
     await shop.show(access);
-    const renamed = shop.won({ version: 4, received: true, receivedCents: 6500, contact: { id: "ct_1", name: "Ana S." } });
+    const renamed = shop.won({ version: 4, contact: { id: "ct_1", name: "Ana S." } });
     expect((await shop.taken(shop.event("sale.won", renamed))).sale).toMatchObject({ state: "ordered", order: access.number, problem: null });
     const changed = await shop.taken(shop.event("sale.won", shop.won({ version: 5, discountCents: 500 })));
     expect(changed).toMatchObject({ applied: false, sale: { version: 5, problem: "changed_after_order", discountCents: 0 } });
