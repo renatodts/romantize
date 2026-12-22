@@ -140,3 +140,9 @@ test("banners start as the site had them, and each photo changes its own place",
   expect((await ana.put(path, { ...next, version: next.version + 1 })).status).toBe(200);
   expect(await lastChange()).toEqual(before);
 });
+
+test("a new collection never takes the address that older filter links use for another", async () => {
+  const natal = (await list()).find(({ slug }) => slug === "natal-2026")!;
+  await ana.put(`/admin/collections/${natal.id}`, { ...formOf(natal), name: "Natal 2026" });
+  expect(await json(ana.post("/admin/collections", { name: "Natal" }))).toMatchObject({ slug: "natal-2" });
+});

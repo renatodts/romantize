@@ -201,6 +201,29 @@ test("description, burn time and several photos of a candle reach its page", asy
   await site.close();
 });
 
+test("saving waits for the photos still on their way", async () => {
+  await menu("Produtos").click();
+  await page.getByRole("link", { name: "Tesouros", exact: true }).click();
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/admin/photos", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.getByLabel("Fragrância").fill("Cedro, mirra");
+  await page.getByLabel("Adicionar fotos").setInputFiles("apps/web/public/assets/calma-170.jpg");
+  await expect(page.getByText("Espere a foto terminar de subir.")).toBeVisible();
+  const button = page.getByRole("button", { name: "Salvar", exact: true });
+  await expect(button).toBeDisabled();
+  release();
+  await expect(button).toBeEnabled();
+  await page.unroute("**/api/admin/photos");
+  await page.getByLabel("Descrição da foto 1").fill("Vela Tesouros.");
+  await save();
+  await expect(page.getByText("Tudo salvo.")).toBeVisible();
+  await expect(page.getByLabel("Descrição da foto 1")).toHaveValue("Vela Tesouros.");
+});
+
 test("a new collection takes a candle, its photos and its place on the home", async () => {
   await menu("Coleções e banners").click();
   await expect(page.getByText("Foto provisória")).toHaveCount(4);

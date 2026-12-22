@@ -9,6 +9,7 @@ import { Page } from "./page";
 import { PhotoField } from "./photo-field";
 import { isConflict, LeaveGuard, SaveError, useSave } from "./save";
 import { TextArea, TextField } from "./text-field";
+import { UploadsOf, useUploads } from "./uploads";
 import { Button } from "./ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "./ui/card";
 import { Field, FieldContent, FieldDescription, FieldError, FieldLabel } from "./ui/field";
@@ -77,6 +78,7 @@ export function ProductPage({ product, collections }: ProductPageProps) {
   const [added, setAdded] = useState(0);
   const { save, saving, error, clear, problem } = useSave();
   const { revalidate } = useRevalidator();
+  const { uploading, track } = useUploads();
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
 
   const change = (part: Partial<Draft>) => setDraft((current) => ({ ...current, ...part }));
@@ -133,94 +135,96 @@ export function ProductPage({ product, collections }: ProductPageProps) {
         </Button>
       }
     >
-      <LeaveGuard when={dirty} />
+      <LeaveGuard when={dirty || uploading} />
       <form onSubmit={submit} className="flex flex-col gap-6" noValidate>
-        <fieldset disabled={saving} className="contents">
-          <Card>
-            <CardContent className="grid gap-5 md:grid-cols-2">
-              <PublishedField checked={draft.published} onChange={(published) => change({ published })} />
-              <TextField
-                label="Nome"
-                value={draft.name}
-                onValue={(name) => change({ name })}
-                problem={problem("name")}
-              />
-              <TextField
-                label="Fragrância"
-                value={draft.scent}
-                onValue={(scent) => change({ scent })}
-                problem={problem("scent")}
-              />
-              <CollectionField
-                value={draft.collection}
-                collections={collections}
-                onValue={(collection) => change({ collection })}
-                problem={problem("collection")}
-              />
-              <TextField
-                label="Momento"
-                hint="Abre o texto da vela, como “Descanso, desacelerar, noite”."
-                value={draft.mood}
-                onValue={(mood) => change({ mood })}
-                problem={problem("mood")}
-              />
-              <TextArea
-                className="md:col-span-2"
-                label="Descrição"
-                hint="O texto da página da vela. Sem ela, o site fala só da cera e de onde a vela é feita."
-                rows={5}
-                value={draft.description}
-                onValue={(description) => change({ description })}
-                problem={problem("description")}
-              />
-            </CardContent>
-          </Card>
+        <UploadsOf track={track}>
+          <fieldset disabled={saving} className="contents">
+            <Card>
+              <CardContent className="grid gap-5 md:grid-cols-2">
+                <PublishedField checked={draft.published} onChange={(published) => change({ published })} />
+                <TextField
+                  label="Nome"
+                  value={draft.name}
+                  onValue={(name) => change({ name })}
+                  problem={problem("name")}
+                />
+                <TextField
+                  label="Fragrância"
+                  value={draft.scent}
+                  onValue={(scent) => change({ scent })}
+                  problem={problem("scent")}
+                />
+                <CollectionField
+                  value={draft.collection}
+                  collections={collections}
+                  onValue={(collection) => change({ collection })}
+                  problem={problem("collection")}
+                />
+                <TextField
+                  label="Momento"
+                  hint="Abre o texto da vela, como “Descanso, desacelerar, noite”."
+                  value={draft.mood}
+                  onValue={(mood) => change({ mood })}
+                  problem={problem("mood")}
+                />
+                <TextArea
+                  className="md:col-span-2"
+                  label="Descrição"
+                  hint="O texto da página da vela. Sem ela, o site fala só da cera e de onde a vela é feita."
+                  rows={5}
+                  value={draft.description}
+                  onValue={(description) => change({ description })}
+                  problem={problem("description")}
+                />
+              </CardContent>
+            </Card>
 
-          <section aria-labelledby="sizes" className="flex flex-col gap-4">
-            <div>
-              <h2 id="sizes" className="font-medium">
-                Tamanhos
-              </h2>
-              <p className="text-sm text-muted-foreground">
-                O site mostra na ordem abaixo e começa pelo último.
-              </p>
-            </div>
-            {problem("sizes") && <FieldError>Adicione pelo menos um tamanho para publicar.</FieldError>}
-            {draft.sizes.map((size, index) => (
-              <SizeCard
-                key={size.key}
-                size={size}
-                first={index === 0}
-                last={index === draft.sizes.length - 1}
-                problem={(field) => problem(`sizes.${index}.${field}`)}
-                onChange={(part) => changeSize(size.key, part)}
-                onMove={(by) => move(index, by)}
-                onRemove={() => {
-                  change({ sizes: draft.sizes.filter((other) => other.key !== size.key) });
-                  clear();
+            <section aria-labelledby="sizes" className="flex flex-col gap-4">
+              <div>
+                <h2 id="sizes" className="font-medium">
+                  Tamanhos
+                </h2>
+                <p className="text-sm text-muted-foreground">
+                  O site mostra na ordem abaixo e começa pelo último.
+                </p>
+              </div>
+              {problem("sizes") && <FieldError>Adicione pelo menos um tamanho para publicar.</FieldError>}
+              {draft.sizes.map((size, index) => (
+                <SizeCard
+                  key={size.key}
+                  size={size}
+                  first={index === 0}
+                  last={index === draft.sizes.length - 1}
+                  problem={(field) => problem(`sizes.${index}.${field}`)}
+                  onChange={(part) => changeSize(size.key, part)}
+                  onMove={(by) => move(index, by)}
+                  onRemove={() => {
+                    change({ sizes: draft.sizes.filter((other) => other.key !== size.key) });
+                    clear();
+                  }}
+                />
+              ))}
+              <Button
+                type="button"
+                variant="outline"
+                className="self-start"
+                disabled={draft.sizes.length >= 10}
+                onClick={() => {
+                  change({ sizes: [...draft.sizes, emptySize(`new-${added}`)] });
+                  setAdded(added + 1);
                 }}
-              />
-            ))}
-            <Button
-              type="button"
-              variant="outline"
-              className="self-start"
-              disabled={draft.sizes.length >= 10}
-              onClick={() => {
-                change({ sizes: [...draft.sizes, emptySize(`new-${added}`)] });
-                setAdded(added + 1);
-              }}
-            >
-              <Plus /> Adicionar tamanho
-            </Button>
-          </section>
-          <MorePhotos
-            photos={draft.photos}
-            problem={problem}
-            onChange={(next) => setDraft((current) => ({ ...current, photos: next(current.photos) }))}
-            clear={clear}
-          />
-        </fieldset>
+              >
+                <Plus /> Adicionar tamanho
+              </Button>
+            </section>
+            <MorePhotos
+              photos={draft.photos}
+              problem={problem}
+              onChange={(next) => setDraft((current) => ({ ...current, photos: next(current.photos) }))}
+              clear={clear}
+            />
+          </fieldset>
+        </UploadsOf>
 
         <SaveError error={error}>
           {isConflict(error) && (
@@ -229,20 +233,20 @@ export function ProductPage({ product, collections }: ProductPageProps) {
             </Button>
           )}
         </SaveError>
-        <SaveBar saving={saving} dirty={dirty} />
+        <SaveBar saving={saving} dirty={dirty} uploading={uploading} />
       </form>
     </Page>
   );
 }
 
-export function SaveBar({ saving, dirty }: { saving: boolean; dirty: boolean }) {
+export function SaveBar({ saving, dirty, uploading = false }: { saving: boolean; dirty: boolean; uploading?: boolean }) {
   return (
     <div className="sticky bottom-0 -mx-4 flex items-center gap-3 border-t bg-background p-4 md:-mx-6 md:px-6">
-      <Button type="submit" disabled={saving || !dirty}>
+      <Button type="submit" disabled={saving || uploading || !dirty}>
         {saving ? "Salvando…" : "Salvar"}
       </Button>
       <p className="text-sm text-muted-foreground" role="status">
-        {dirty ? "Há mudanças não salvas." : "Tudo salvo."}
+        {uploading ? "Espere a foto terminar de subir." : dirty ? "Há mudanças não salvas." : "Tudo salvo."}
       </p>
     </div>
   );

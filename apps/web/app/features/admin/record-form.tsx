@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { api } from "./api";
 import { SaveBar } from "./product-page";
 import { isConflict, LeaveGuard, SaveError, useSave } from "./save";
+import { UploadsOf, useUploads } from "./uploads";
 import { Button } from "./ui/button";
 
 interface RecordFormProps<T extends { version: number }> {
@@ -26,6 +27,7 @@ export function RecordForm<T extends { version: number }>(props: RecordFormProps
   const [saved, setSaved] = useState(record);
   const [draft, setDraft] = useState(record);
   const { save, saving, error, clear, problem } = useSave();
+  const { uploading, track } = useUploads();
   const dirty = JSON.stringify(form(draft)) !== JSON.stringify(form(saved));
 
   function start(next: T) {
@@ -50,9 +52,11 @@ export function RecordForm<T extends { version: number }>(props: RecordFormProps
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-6" noValidate>
-      <LeaveGuard when={dirty} />
+      <LeaveGuard when={dirty || uploading} />
       <fieldset disabled={saving} className="contents">
-        {children({ draft, change: (part) => setDraft((current) => ({ ...current, ...part })), problem })}
+        <UploadsOf track={track}>
+          {children({ draft, change: (part) => setDraft((current) => ({ ...current, ...part })), problem })}
+        </UploadsOf>
       </fieldset>
       <SaveError error={error}>
         {isConflict(error) && (
@@ -61,7 +65,7 @@ export function RecordForm<T extends { version: number }>(props: RecordFormProps
           </Button>
         )}
       </SaveError>
-      <SaveBar saving={saving} dirty={dirty} />
+      <SaveBar saving={saving} dirty={dirty} uploading={uploading} />
     </form>
   );
 }

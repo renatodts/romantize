@@ -3,7 +3,7 @@
 **Approved**: 2026-12-21 - user: "Quero que você assuma esse projeto como a minha software factory. Só me chame quando precisar resolver questões que você não pode ser proativo por motivos importantes." (standing mandate, given before this plan was written; he has not read this plan. It does not cover the live site, the domain, credentials or spending)
 **Settled mid-build:** none
 **Review:** sent at 81b49d6
-**Fix pass:** pending
+**Fix pass:** done - a form cannot be saved while one of its photos is still going up, and leaving it asks first; a new collection never takes the address `natal`, which older filter links use for the first Christmas one
 **Break the plan:** round 1 - critical: 0, high: 7 - an API that stops keeps the last answer for 10 minutes, collections included, now said (3); filters use a collection's fixed address, not its name (2, 5); the number of fragrances is always counted by the site, only the ending is typed (10); photos go up one at a time (20); the order is refused when it is not the one the member saw (6); the mood field shows for every collection (15); the thread that builds the brand and help pages was told of the shared files, whoever merges last merges the other's work in, keeping the link of "Nossa história". Not taken: built-in collections for the moments a new site runs before its new API; it answers 503 there, on the test address only, and publishing fails if it lasts
 
 ## Problem

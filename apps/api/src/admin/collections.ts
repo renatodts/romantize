@@ -56,7 +56,8 @@ export async function createCollection(
     await checkName(queries, fields, name, null);
     if (!fields.valid) return { refused: fields.problems };
     const slugs = await queries.query<{ slug: string }>("SELECT slug FROM collections");
-    const slug = freeSlug(name, new Set(slugs.rows.map((row) => row.slug)), "colecao");
+    // `natal` stands for the first Christmas collection in filter links shared before it had an address.
+    const slug = freeSlug(name, new Set(["natal", ...slugs.rows.map((row) => row.slug)]), "colecao");
     const { rows } = await queries.query<{ id: string }>(
       `INSERT INTO collections (slug, name, position)
        SELECT $1, $2, COALESCE(max(position), 0) + 1 FROM collections RETURNING id`,

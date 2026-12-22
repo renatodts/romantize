@@ -4,6 +4,7 @@ import { type ChangeEvent, useId, useState } from "react";
 import { api, loginPageFor } from "./api";
 import { photoTypes } from "./photo-field";
 import { useSave } from "./save";
+import { useTrackUpload } from "./uploads";
 import { TextField } from "./text-field";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
@@ -28,6 +29,7 @@ interface MorePhotosProps {
 export function MorePhotos({ photos, problem, onChange, clear }: MorePhotosProps) {
   const id = useId();
   const { save, saving, error } = useSave();
+  const track = useTrackUpload();
   const [progress, setProgress] = useState("");
   const [refused, setRefused] = useState<string[]>([]);
 
@@ -39,7 +41,7 @@ export function MorePhotos({ photos, problem, onChange, clear }: MorePhotosProps
     const problems = chosen.length > files.length ? [`Cabem ${most} fotos. As últimas não foram enviadas.`] : [];
     setRefused(problems);
     // One at a time: the server has little memory, and a photo from a phone takes a lot of it.
-    await save(async () => {
+    const upload = async () => {
       for (const [index, file] of files.entries()) {
         setProgress(files.length > 1 ? `Enviando ${index + 1} de ${files.length}…` : "Enviando…");
         try {
@@ -51,7 +53,8 @@ export function MorePhotos({ photos, problem, onChange, clear }: MorePhotosProps
           setRefused([...problems]);
         }
       }
-    });
+    };
+    await save(() => track(upload()));
   }
 
   function move(index: number, by: 1 | -1) {
