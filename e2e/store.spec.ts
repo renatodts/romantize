@@ -146,12 +146,12 @@ test("an order that was not paid is canceled after one question", async ({ page 
   await expect(page.getByRole("button", { name: "Cancelar pedido" })).toHaveCount(0);
 });
 
-test("a paid order says how to give up, and has no button for it", async ({ page }) => {
+test("a paid order is not canceled by its customer, who asks the team for it", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 812 });
   await orderByCard(page);
   await page.getByRole("button", { name: "Pagar", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pagamento confirmado");
-  const way = page.locator("p", { hasText: "Para desistir da compra" });
+  const way = page.locator("p", { hasText: "Mudou de ideia?" });
   await expect(way).toContainText("até 7 dias depois de receber");
   const number = new URL(page.url()).pathname.split("/").pop();
   await expect(way.getByRole("link", { name: /@/ })).toHaveAttribute(
@@ -160,6 +160,16 @@ test("a paid order says how to give up, and has no button for it", async ({ page
   );
   await expect(way.getByRole("link", { name: "WhatsApp" })).toHaveAttribute("href", new RegExp(`^https://wa\\.me/\\d+\\?text=.*${number}`));
   await expect(page.getByRole("button", { name: /cancelar|desistir/i })).toHaveCount(0);
+  await page.getByRole("button", { name: "Pedir o cancelamento" }).click();
+  await expect(page.getByRole("group", { name: /^Pedir o cancelamento do pedido \d+\?/ })).toBeFocused();
+  expect(await fitsScreen(page)).toBe(true);
+  await page.getByRole("button", { name: "Sim, pedir" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Em cancelamento");
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Em cancelamento");
+  await expect(page.getByText("a nossa equipe está cuidando dele")).toBeVisible();
+  await expect(page.getByText("vamos preparar o seu pedido")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Pedir o cancelamento" })).toHaveCount(0);
   expect(await fitsScreen(page)).toBe(true);
 });
 

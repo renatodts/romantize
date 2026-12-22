@@ -108,8 +108,9 @@ const stageTitles: Record<OrderStage, string> = {
   delivered: "Pedido entregue",
 };
 
-function titleOf({ status, stage, pickup }: Order) {
+function titleOf({ status, stage, pickup, withdrawalAskedAt }: Order) {
   if (status !== "paid") return titles[status];
+  if (withdrawalAskedAt) return "Em cancelamento";
   return pickup && stage === "delivered" ? "Pedido retirado" : stageTitles[stage ?? "paid"];
 }
 
@@ -134,9 +135,10 @@ function OrderView({ order, question, store, ...paying }: OrderViewProps) {
           {order.status === "awaiting_payment" && <Payment order={order} cards={store?.cards ?? null} {...paying} />}
           {order.status === "paid" && (
             <>
-              <Progress order={order} />
+              {/* What was not sent yet is not promised to someone who asked to cancel. */}
+              {!(order.withdrawalAskedAt && isAtStore(order)) && <Progress order={order} />}
               <p>Você pagou com {paidWith(order)}.</p>
-              {order.stage === "paid" && <EmailNote order={order} />}
+              {order.stage === "paid" && !order.withdrawalAskedAt && <EmailNote order={order} />}
             </>
           )}
           {order.status === "expired" && (
@@ -273,6 +275,8 @@ function Refund({ order: { refund, payment } }: { order: Order }) {
     </p>
   );
 }
+
+const isAtStore = ({ stage }: Order) => stage === "paid" || stage === "preparing";
 
 const isChecking = (order: Order) => order.status === "awaiting_payment" && order.card?.state === "checking";
 

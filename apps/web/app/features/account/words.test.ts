@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { afterSignIn, dayOf, fieldText, problemText } from "./words";
+import { afterSignIn, dayOf, fieldText, problemText, statusText } from "./words";
 
 test("after signing in, the only ways are the account and the purchase", () => {
   expect(afterSignIn("?volta=checkout")).toBe("/checkout");
@@ -18,4 +18,10 @@ test("every problem has a sentence", () => {
   expect(fieldText("name", "required")).toBe("Preencha este campo.");
   expect(fieldText("name", undefined)).toBeUndefined();
   expect(problemText("wrong_login")).not.toBe(problemText("whatever"));
+});
+
+test("an order that its customer asked to cancel says so, wherever it is", () => {
+  expect(statusText({ status: "paid", stage: "sent", gaveUp: true })).toBe("Em cancelamento");
+  expect(statusText({ status: "paid", stage: "sent", gaveUp: false })).toBe("Enviado");
+  expect(statusText({ status: "canceled", stage: null, gaveUp: false })).toBe("Cancelado");
 });

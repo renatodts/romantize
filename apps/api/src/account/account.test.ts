@@ -162,6 +162,17 @@ describe("the orders of an account", () => {
     expect(opened.status).toBe(200);
   });
 
+  test("say which one waits for the team to cancel it", async () => {
+    const ana = await shop.join("ana@example.com");
+    await shop.buy(ana, { account: true });
+    const first = async () => ((await (await ana.get("/account/orders")).json()) as AccountOrders).orders[0];
+    expect((await first())?.gaveUp).toBe(false);
+    await shop.database.query("UPDATE orders SET status = 'paid', paid_at = now(), withdrawal_asked_at = now()");
+    expect((await first())?.gaveUp).toBe(true);
+    await shop.database.query("UPDATE orders SET status = 'canceled', canceled_at = now()");
+    expect((await first())?.gaveUp).toBe(false);
+  });
+
   test("come 20 at a time, the newest first", async () => {
     const ana = await shop.join("ana@example.com");
     await shop.buy(ana, { account: true });

@@ -14,6 +14,7 @@ export type StoreProblem =
   | "too_many_cards"
   | "not_cancelable"
   | "signed_out"
+  | "not_withdrawable"
   | "not_now"
   | "changed_elsewhere"
   | "refund_over"

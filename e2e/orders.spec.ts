@@ -158,7 +158,7 @@ test("a simulated label is bought only after its price is shown, and can be canc
   await page.keyboard.press("Escape");
 });
 
-test("the team cancels a paid order, and the customer sees the money back", async ({ request }) => {
+test("a customer asks to cancel, and the team keeps the order or returns the money", async ({ request }) => {
   const access = await buy(request, "Elisa Prado");
   const site = await customerSees(access, "Pagamento confirmado");
   await page.goto(`/admin/pedidos/${access.number}`);
@@ -166,7 +166,20 @@ test("the team cancels a paid order, and the customer sees the money back", asyn
   await expect(page.getByText("Pedido em preparo.")).toBeVisible();
   await site.setViewportSize({ width: 390, height: 812 });
   await site.reload();
-  await expect(site.getByText("Para desistir da compra")).toBeVisible();
+  await site.getByRole("button", { name: "Pedir o cancelamento" }).click();
+  await site.getByRole("button", { name: "Sim, pedir" }).click();
+  await expect(site.getByRole("heading", { level: 1 })).toHaveText("Em cancelamento");
+  await page.reload();
+  await expect(page.getByText("O cliente desistiu da compra em")).toBeVisible();
+  await button("O cliente vai ficar com o pedido").click();
+  await button("Sim, vai ficar").click();
+  await expect(page.getByText("O cliente desistiu da compra em")).toHaveCount(0);
+  await site.reload();
+  await expect(site.getByRole("heading", { level: 1 })).toHaveText("Em preparo");
+  await site.getByRole("button", { name: "Pedir o cancelamento" }).click();
+  await site.getByRole("button", { name: "Sim, pedir" }).click();
+  await expect(site.getByRole("heading", { level: 1 })).toHaveText("Em cancelamento");
+  await page.reload();
 
   await button("Cancelar e devolver o dinheiro").click();
   await expect(page.getByRole("alertdialog")).toContainText("Isso não pode ser desfeito");
@@ -176,6 +189,6 @@ test("the team cancels a paid order, and the customer sees the money back", asyn
   await site.reload();
   await expect(site.getByRole("heading", { level: 1 })).toHaveText("Pedido cancelado");
   await expect(site.getByText(/Dinheiro devolvido: R\$/)).toBeVisible({ timeout: 30_000 });
-  await expect(site.getByText("Para desistir da compra")).toHaveCount(0);
+  await expect(site.getByRole("button", { name: "Pedir o cancelamento" })).toHaveCount(0);
   await site.close();
 });

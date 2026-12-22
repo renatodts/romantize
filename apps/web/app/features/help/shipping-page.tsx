@@ -30,9 +30,9 @@ export function ShippingPage({ site }: { site: SiteCatalog }) {
       <h2>Se você desistir da compra</h2>
       {site.store?.selling && (
         <p>
-          Enquanto não pagou, você cancela na página do pedido. Depois de pagar, <GiveUpContact store={site.store} />,
-          até 7 dias depois de receber. Combinamos com você a volta das velas, se elas já saíram daqui, e devolvemos todo
-          o valor, com o frete, pelo mesmo meio do pagamento. {refundTime()}
+          Enquanto não pagou, você cancela na página do pedido. Depois de pagar, peça o cancelamento na mesma página,{" "}
+          <GiveUpContact store={site.store} />, até 7 dias depois de receber. O pedido fica em cancelamento e você recebe um
+          email. Combinamos com você a volta das velas, se elas já saíram daqui, e devolvemos todo o valor, com o frete, pelo mesmo meio do pagamento. {refundTime()}
         </p>
       )}
       <p>

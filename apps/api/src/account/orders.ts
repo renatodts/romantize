@@ -1,6 +1,6 @@
 import type { AccountOrder, AccountOrders } from "@romantize/core";
 import type { Queries } from "../database.ts";
-import { stageOf } from "../store/orders.ts";
+import { gaveUp, stageOf } from "../store/orders.ts";
 import type { Customer } from "./auth.ts";
 
 const pageSize = 20;
@@ -11,7 +11,7 @@ const pageSize = 20;
  */
 export async function listOrders(queries: Queries, { id, email, confirmed }: Customer, before = ""): Promise<AccountOrders> {
   const { rows } = await queries.query<Omit<AccountOrder, "createdAt"> & { createdAt: Date }>(
-    `SELECT number, access_key AS key, status, ${stageOf} AS stage, created_at AS "createdAt", total_cents AS "totalCents",
+    `SELECT number, access_key AS key, status, ${stageOf} AS stage, ${gaveUp} AS "gaveUp", created_at AS "createdAt", total_cents AS "totalCents",
        (SELECT json_agg(json_build_object('name', product_name, 'size', size_label, 'quantity', quantity)
           ORDER BY product_name, size_label) FROM order_items WHERE order_id = orders.id) AS items
      FROM orders

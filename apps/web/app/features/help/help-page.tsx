@@ -32,8 +32,8 @@ const subjectsFor = (store: SiteCatalog["store"], selling: boolean, pickup: bool
               question: "Posso cancelar?",
               answer: (
                 <>
-                  Sim. Antes de pagar, use “Cancelar pedido” na página do pedido, e nada é cobrado. Depois de pagar,{" "}
-                  <GiveUpContact store={store} />. Você pode desistir até 7 dias depois de receber, e devolvemos todo o
+                  Sim. Antes de pagar, use “Cancelar pedido” na página do pedido, e nada é cobrado. Depois de pagar,
+                  peça o cancelamento na mesma página, <GiveUpContact store={store} />. Você pode desistir até 7 dias depois de receber, e devolvemos todo o
                   valor pelo mesmo meio do pagamento.
                 </>
               ),

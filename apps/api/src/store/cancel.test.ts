@@ -165,7 +165,6 @@ describe("a paid order", () => {
     for (const body of [{}, { paid: false }, { paid: true }]) {
       expect(await refusal(await shop.post(`/orders/${access.number}/cancel`, body, key))).toEqual([409, "not_cancelable"]);
     }
-    expect((await shop.post(`/orders/${access.number}/withdraw`, {}, key)).status).toBe(404);
     expect(await shop.show(access)).toMatchObject({ status: "paid", withdrawalAskedAt: null });
     expect(await refunds()).toEqual([]);
     expect(await emails()).toEqual(before);
@@ -320,8 +319,6 @@ describe("giving up", () => {
     await shop.teamOrder(access.number, "delivered", { delivered: true });
     return access;
   };
-  /** As the team records it. */
-  const giveUp = () => shop.database.query("UPDATE orders SET withdrawal_asked_at = now(), withdrawal_closed_at = NULL");
 
   test.each([
     // In UTC the delivery was already on the 11th.
@@ -343,6 +340,7 @@ describe("giving up", () => {
     expect((await shop.show(access)).canWithdraw).toBe(true);
     await shop.database.query("UPDATE orders SET delivered_at = now() - interval '8 days 1 minute'");
     expect((await shop.show(access)).canWithdraw).toBe(false);
+    expect(await refusal(await shop.withdraw(access))).toEqual([409, "not_withdrawable"]);
   });
 
   test("has no end while the delivery is not recorded", async () => {
@@ -350,40 +348,60 @@ describe("giving up", () => {
     await shop.teamOrder(access.number, "sent", { carrier: "", tracking: "BR1" });
     await shop.database.query("UPDATE orders SET paid_at = now() - interval '90 days', sent_at = now() - interval '80 days'");
     expect(await shop.show(access)).toMatchObject({ canWithdraw: true, withdrawUntil: null });
+    expect((await shop.withdraw(access)).status).toBe(200);
   });
 
-  test("waits for the team once it is recorded", async () => {
-    const access = await delivered();
-    await giveUp();
+  test.each([
+    ["just paid", []],
+    ["in preparation", ["preparing"]],
+    ["sent", ["sent"]],
+    ["delivered", ["sent", "delivered"]],
+  ])("of an order %s is recorded once, told to both, and moves no money", async (_, steps) => {
+    const access = await paidOrder();
+    for (const step of steps) await shop.teamOrder(access.number, step, { carrier: "", tracking: "", delivered: true });
+    await Promise.all([shop.withdraw(access), shop.withdraw(access)]);
+    expect((await emails()).filter((key) => /gave|Up/i.test(key))).toEqual(["gaveUp-team", "order-gave-up"]);
+    expect(await refunds()).toEqual([]);
+    expect(shop.gateway.refunded).toEqual([]);
+    expect(await refusal(await shop.cancel(access))).toEqual([409, "not_cancelable"]);
     expect(await shop.show(access)).toMatchObject({
       status: "paid",
       canWithdraw: false,
       withdrawalAskedAt: expect.stringMatching(/^20/),
     });
     expect((await shop.teamList()).orders[0]).toMatchObject({ number: access.number, gaveUp: true });
+    expect((await end(access, (await shop.teamOrder(access.number)).order.stage ?? "")).refund?.state).toBe("done");
+  });
+
+  test("is refused without the key, and for an order that was not paid", async () => {
+    const access = await shop.order();
+    expect(await refusal(await shop.withdraw({ ...access, key: "outra" }))).toEqual([404, "not_found"]);
+    expect(await refusal(await shop.withdraw(access))).toEqual([409, "not_withdrawable"]);
   });
 
   test("set aside tells the customer, and can be asked for again for 7 more days", async () => {
     const access = await delivered();
-    await giveUp();
+    await shop.withdraw(access);
     await shop.database.query("UPDATE orders SET delivered_at = now() - interval '20 days'");
     await shop.teamOrder(access.number, "kept", {});
     expect(await emails()).toContain("order-kept");
     expect(await shop.show(access)).toMatchObject({ withdrawalAskedAt: null, canWithdraw: true });
     expect(await refusal(await shop.team(access.number, "kept", {}))).toEqual([409, "not_now"]);
+    expect((await shop.withdraw(access)).status).toBe(200);
+    expect((await emails()).filter((key) => key === "order-gave-up")).toHaveLength(2);
   });
 
   test("is explained in the emails, by email and WhatsApp", async () => {
-    const { number } = await delivered();
-    await giveUp();
-    await shop.teamOrder(number, "kept", {});
+    const access = await delivered();
+    await shop.withdraw(access);
+    await shop.teamOrder(access.number, "kept", {});
     const texts = await rowsOf(
       "SELECT text FROM outbox_emails WHERE split_part(key, ':', 1) IN ('order-paid', 'order-delivered', 'order-kept')",
     );
     expect(texts).toHaveLength(3);
     for (const { text } of texts) {
       expect(text).toContain("responda a este email ou fale com a gente no WhatsApp");
-      expect(text).not.toContain("na página do pedido");
+      expect(text).toContain("na página do pedido");
     }
   });
 });

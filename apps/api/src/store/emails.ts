@@ -107,7 +107,7 @@ export const paidEmail = (letter: Letter) =>
     { text: summary(letter.order) },
     { text: delivery(letter.order) },
     {
-      text: "Se mudar de ideia, responda a este email ou fale com a gente no WhatsApp. Você pode desistir da compra até 7 dias depois de receber.",
+      text: "Se mudar de ideia, você pode desistir da compra até 7 dias depois de receber: peça o cancelamento na página do pedido, responda a este email ou fale com a gente no WhatsApp.",
     },
     { link: "Acompanhar o pedido", url: letter.link },
     ...contact(letter),
@@ -172,7 +172,7 @@ export const sentEmail = (letter: Letter) => {
 };
 
 export const deliveredEmail = (letter: Letter) => {
-  const { number, pickup, withdrawUntil } = letter.order;
+  const { number, pickup, withdrawUntil, withdrawalAskedAt } = letter.order;
   return write(letter.order, `Pedido ${number} ${pickup ? "retirado" : "entregue"}`, [
     { title: pickup ? "Pedido retirado" : "Pedido entregue" },
     {
@@ -180,23 +180,24 @@ export const deliveredEmail = (letter: Letter) => {
         ? "Registramos que você retirou o seu pedido. Obrigado!"
         : "A entrega foi concluída. Se o pacote não chegou até você, fale com a gente.",
     },
-    ...(withdrawUntil
-      ? [{ text: `Se mudar de ideia, você pode desistir da compra até ${formatDay(withdrawUntil)}: responda a este email ou fale com a gente no WhatsApp.` }]
+    ...(withdrawUntil && !withdrawalAskedAt
+      ? [{ text: `Se mudar de ideia, você pode desistir da compra até ${formatDay(withdrawUntil)}: peça o cancelamento na página do pedido, responda a este email ou fale com a gente no WhatsApp.` }]
       : []),
     { link: "Ver o pedido", url: letter.link },
     ...contact(letter),
   ]);
 };
 
-/** The law asks for this answer at once. */
+/** The law asks for this answer at once. How much goes back is told when the team decides it. */
 export const gaveUpEmail = (letter: Letter) =>
-  write(letter.order, `Recebemos a sua desistência, pedido ${letter.order.number}`, [
-    { title: "Recebemos a sua desistência" },
+  write(letter.order, `Cancelamento em andamento, pedido ${letter.order.number}`, [
+    { title: "Seu cancelamento está em andamento" },
     {
-      text: `Você desistiu da compra do pedido ${letter.order.number}. Vamos falar com você para combinar a volta das velas, se elas já saíram daqui, e devolver o valor pago.`,
+      text: `Recebemos o seu pedido para cancelar a compra ${letter.order.number}. A nossa equipe já está cuidando disso e fala com você para combinar a devolução do dinheiro e, se as velas já saíram daqui, a volta delas.`,
     },
+    { text: "Quando o cancelamento terminar, você recebe outro email." },
     { text: summary(letter.order) },
-    { link: "Ver o pedido", url: letter.link },
+    { link: "Acompanhar o pedido", url: letter.link },
     ...contact(letter),
   ]);
 
@@ -204,7 +205,7 @@ export const keptEmail = (letter: Letter) =>
   write(letter.order, `Seu pedido ${letter.order.number} continua valendo`, [
     { title: "Seu pedido continua valendo" },
     {
-      text: "Registramos que você vai ficar com o pedido, e a desistência foi encerrada. Se não foi isso que combinamos, responda a este email ou fale com a gente no WhatsApp.",
+      text: "Registramos que você vai ficar com o pedido, e o cancelamento não vai acontecer. Se não foi isso que combinamos, peça o cancelamento de novo na página do pedido, responda a este email ou fale com a gente no WhatsApp.",
     },
     { link: "Ver o pedido", url: letter.link },
     ...contact(letter),
@@ -212,8 +213,8 @@ export const keptEmail = (letter: Letter) =>
 
 const teamParts = {
   gaveUp: {
-    subject: "Desistência",
-    title: "O cliente desistiu da compra",
+    subject: "Pedido de cancelamento",
+    title: "O cliente pediu o cancelamento",
     text: "Combine a volta das velas, se elas já saíram. Depois, cancele o pedido no painel para devolver o dinheiro.",
   },
   undelivered: {

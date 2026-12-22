@@ -35,7 +35,7 @@ export function TermsPage({ site }: { site: SiteCatalog }) {
           </p>
           <p>
             Enquanto não pagou, você pode cancelar na página do pedido. Depois de pagar, pode desistir da compra até 7
-            dias depois de receber as velas: para isso, <GiveUpContact store={site.store} />. Devolvemos todo o valor pelo mesmo meio do pagamento.
+            dias depois de receber as velas: peça o cancelamento na mesma página, <GiveUpContact store={site.store} />. Devolvemos todo o valor pelo mesmo meio do pagamento.
           </p>
         </>
       ) : (
