@@ -42,6 +42,27 @@ export function PrivacyPage({ site }: { site: SiteCatalog }) {
         </>
       )}
 
+      {site.store?.accounts && (
+        <>
+          <h2>Quando você cria uma conta</h2>
+          <p>
+            A conta é opcional. Ela guarda nome, email, os endereços que você salvar e, se você quiser, WhatsApp e CPF,
+            para preencher as próximas compras e mostrar os seus pedidos. Da senha guardamos só um código que não permite
+            descobri-la. Para proteger a conta, cada entrada guarda também a data, o endereço de internet e o navegador
+            usado, e o seu navegador recebe um cookie que mantém a conta aberta por até 30 dias sem uso.
+          </p>
+          <p>
+            Os links para confirmar o email e criar uma nova senha também são entregues pelo Resend. As compras feitas
+            sem conta só aparecem nela depois que você confirma que o email é seu.
+          </p>
+          <p>
+            Você pode mudar esses dados ou apagar a conta quando quiser, em <a href="/conta/dados">Seus dados</a>. Os
+            pedidos continuam conosco, com os dados da compra, para a nota fiscal e o atendimento, e também o registro
+            dos emails que enviamos.
+          </p>
+        </>
+      )}
+
       <h2>Nas páginas de Natal</h2>
       <p>
         As páginas abertas pelo QR Code das velas de Natal convidam você a deixar nome, e-mail e WhatsApp. É opcional.
@@ -60,8 +81,8 @@ export function PrivacyPage({ site }: { site: SiteCatalog }) {
       </p>
       <CookieChoice />
       <p>
-        Fora isso, o site guarda no seu navegador apenas esta escolha, {site.store?.selling && "as velas da sua sacola "}e o
-        aviso de que você já viu o convite das páginas de Natal.
+        Fora isso, o site guarda no seu navegador apenas esta escolha, {site.store?.selling && "as velas da sua sacola, "}
+        {site.store?.accounts && "o cookie da conta, se você entrar nela, "}e o aviso de que você já viu o convite das páginas de Natal.
       </p>
 
       <h2>Seus direitos</h2>

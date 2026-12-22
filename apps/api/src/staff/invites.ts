@@ -3,8 +3,6 @@ import type { Database } from "../database.ts";
 
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");
 
-export const passwordLength = { min: 8, max: 128 };
-
 /** Creates the one-time link of an email, valid for 48 hours. An earlier link stops working. */
 export async function inviteStaff(database: Database, siteUrl: string, email: string) {
   const address = email.trim().toLowerCase();

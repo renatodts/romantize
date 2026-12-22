@@ -1,5 +1,6 @@
 import { serve } from "@hono/node-server";
 import { Pool } from "pg";
+import { createAccounts } from "./account/auth.ts";
 import { createApi } from "./app.ts";
 import { createDatabase } from "./database.ts";
 import { migrate } from "./migrate.ts";
@@ -28,7 +29,9 @@ const settings = readPanelSettings(process.env);
 const staff = settings && { auth: createAuth(pool, settings), siteUrl: settings.siteUrl };
 const database = createDatabase(pool);
 const store = readStore(process.env, database);
-const api = createApi(database, { version: process.env.VERSION, staff, store });
+// An account is only of use where one can buy.
+const accounts = settings && store && createAccounts(pool, settings, store);
+const api = createApi(database, { version: process.env.VERSION, staff, store, accounts });
 const stopJobs = store && startJobs(store);
 
 const port = Number(process.env.PORT ?? 3001);

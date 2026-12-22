@@ -1,0 +1,188 @@
+/* The customer's account: the same thin lines and single column as the checkout. */
+
+.account,
+.entrance {
+  margin: 0 auto;
+  padding: 2rem var(--edge) 5rem;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}
+
+.account {
+  max-width: 48rem;
+}
+
+.entrance {
+  display: grid;
+  gap: 2rem;
+  max-width: 28rem;
+}
+
+.account h1,
+.entrance h1 {
+  font-size: clamp(1.375rem, 1.1rem + 1.2vw, 1.875rem);
+  font-weight: 300;
+  line-height: 1.25;
+  text-transform: uppercase;
+}
+
+.account h2,
+.entrance h2 {
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.account header {
+  margin-bottom: 1.5rem;
+}
+
+.account header > p:first-child,
+.account-terms {
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+
+.account section,
+.entrance section {
+  display: grid;
+  gap: 1rem;
+}
+
+.entrance section {
+  border-top: 1px solid var(--line);
+  padding-top: 1.5rem;
+}
+
+.entrance .text-link,
+.account section .text-link {
+  justify-self: start;
+}
+
+.account-form fieldset {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 1.25rem 1rem;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+.account-form .button,
+.account-form fieldset > .text-link,
+.account-failure {
+  grid-column: 1 / -1;
+}
+
+.account-failure {
+  color: #96432b;
+}
+
+.account-terms {
+  font-size: 0.8125rem;
+}
+
+.account-terms a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.account-orders a {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.125rem 1rem;
+  border-top: 1px solid var(--line);
+  padding: 1rem 0;
+}
+
+.account-orders li:last-child a {
+  border-bottom: 1px solid var(--line);
+}
+
+.account-orders strong {
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.account-orders a > :nth-child(even) {
+  text-align: end;
+}
+
+.account-candles {
+  grid-column: 1 / -1;
+  color: var(--soft);
+}
+
+.account-orders a > .account-candles,
+.account-orders a > .account-candles + span {
+  text-align: start;
+}
+
+.account-orders a > :last-child {
+  font-weight: 600;
+  text-align: end;
+}
+
+@media (hover: hover) {
+  .account-orders a:hover strong {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+}
+
+.account-notice {
+  margin-bottom: 2rem;
+  border: 1px solid var(--line);
+  padding: 1.25rem;
+}
+
+.account-note {
+  color: var(--soft);
+  font-size: 0.8125rem;
+}
+
+.account nav,
+.account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1.5rem;
+}
+
+.account nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.account nav a[aria-current] {
+  font-weight: 600;
+}
+
+.account-addresses li {
+  border-top: 1px solid var(--line);
+  padding: 1rem 0 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.account-addresses strong {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.account-form fieldset > [role="status"] {
+  grid-column: 1 / -1;
+}
+
+.account-sections {
+  display: grid;
+  gap: 2.5rem;
+}
+
+.account-sections section + section {
+  border-top: 1px solid var(--line);
+  padding-top: 1.5rem;
+}

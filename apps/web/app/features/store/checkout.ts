@@ -1,4 +1,7 @@
 import {
+  type Account,
+  type Address,
+  addressFields,
   type CepAddress,
   type CustomerField,
   type CustomerForm,
@@ -9,11 +12,7 @@ import {
   type OrderForm,
 } from "@romantize/core";
 
-export const emptyForm: CustomerForm = {
-  name: "",
-  email: "",
-  whatsapp: "",
-  cpf: "",
+export const emptyAddress: Address = {
   cep: "",
   street: "",
   number: "",
@@ -22,6 +21,8 @@ export const emptyForm: CustomerForm = {
   city: "",
   state: "",
 };
+
+export const emptyForm: CustomerForm = { name: "", email: "", whatsapp: "", cpf: "", ...emptyAddress };
 
 const digits = (text: string) => text.replace(/\D/g, "");
 
@@ -44,21 +45,21 @@ export function tidy(field: CustomerField, text: string) {
 }
 
 /** Puts the address of the CEP in the form, except where the customer typed after giving that CEP. */
-export function fillAddress(form: CustomerForm, address: CepAddress, typed: ReadonlySet<string>): CustomerForm {
-  const filled = { ...form };
+export function fillAddress<T extends Address>(form: T, address: CepAddress, typed: ReadonlySet<string>): T {
+  const filled: Address = { ...form };
   for (const field of ["street", "district", "city", "state"] as const) {
     if (!typed.has(field) || !form[field].trim()) filled[field] = address[field];
   }
-  return filled;
+  return { ...form, ...filled };
 }
 
 /** Takes out what the last CEP filled in. What the customer wrote over it stays. */
-export function clearAddress(form: CustomerForm, filled: CepAddress): CustomerForm {
-  const cleared = { ...form };
+export function clearAddress<T extends Address>(form: T, filled: CepAddress): T {
+  const cleared: Address = { ...form };
   for (const field of ["street", "district", "city", "state"] as const) {
     if (form[field].trim() === filled[field]) cleared[field] = "";
   }
-  return cleared;
+  return { ...form, ...cleared };
 }
 
 /** The whole form as it is sent, the same whether or not the last field was left. */
@@ -74,14 +75,36 @@ export function withoutAddress(form: CustomerForm): CustomerForm {
   return { ...emptyForm, name, email, whatsapp, cpf };
 }
 
+/** What the account knows, where the customer typed nothing yet. The order has the email of the account. */
+export function withAccount(form: CustomerForm, account: Account): CustomerForm {
+  const filled = { ...form, email: account.email };
+  for (const field of ["name", "whatsapp", "cpf"] as const) {
+    if (!form[field].trim()) filled[field] = account[field];
+  }
+  return filled;
+}
+
+/** The saved address to start with, unless the customer already typed one. */
+export const startingAddress = (form: CustomerForm, account: Account) =>
+  addressFields.some((field) => form[field].trim()) ? undefined : account.addresses[0];
+
+/** Takes out what came from the account. What the customer wrote over it stays. */
+export function withoutAccount(form: CustomerForm, account: Account): CustomerForm {
+  const cleared = { ...form, email: "" };
+  for (const field of ["name", "whatsapp", "cpf"] as const) {
+    if (form[field] === account[field]) cleared[field] = "";
+  }
+  return cleared;
+}
+
 export type OrderContent = Omit<OrderForm, "requestKey">;
 
 /** Gives the same key to the same order, so that trying again never makes a second one. */
 export function createRequestKeys(newKey: () => string) {
   let last = { content: "", key: "" };
   return {
-    keyFor({ payment, ...order }: OrderContent) {
-      // The way to pay can change after the order is made, so it does not make another one.
+    keyFor({ payment, account, remember, ...order }: OrderContent) {
+      // These can change after the order is made, so they do not make another one.
       const content = JSON.stringify(order);
       if (content !== last.content) last = { content, key: newKey() };
       return last.key;
@@ -119,6 +142,7 @@ export function orderProblem(code: string) {
     no_pickup: "A retirada deixou de ser oferecida agora há pouco. Escolha como receber. Nada foi cobrado.",
     unavailable: "Não conseguimos confirmar o frete agora. Tente de novo em instantes.",
     offline: "Sem resposta. Confira a internet e tente de novo: o mesmo pedido não é feito duas vezes.",
+    signed_out: "A conta que estava aberta mudou. Confira os seus dados e tente de novo.",
     store_off: "A venda pelo site está fechada agora. Nada foi cobrado.",
     too_many: "Foram muitas tentativas. Espere um pouco antes de tentar de novo.",
   };

@@ -10,7 +10,7 @@ Texts on the site that wait for the project owner. Until he answers, each page s
 | `/ajuda`, "Como eu pago?" | Pix and card, with the interest paid by the customer | That he agrees, once his Mercado Pago account exists |
 | `/envio-e-trocas` | The 7 days of the Consumer Protection Code, article 49, and a contact for problems. Marked as provisional | His exchange rule: deadline, who pays the return freight, what he does with a broken candle |
 | `/privacidade` | What the code does with data. Marked as provisional | A reading of the text, by a lawyer if he can. How long the Natal contacts are kept |
-| `/termos` | How orders work today. Marked as provisional | The same reading. Canceling on the site until 7 days after paying is our choice |
+| `/termos` | How orders and accounts work today. Marked as provisional | The same reading. Canceling on the site until 7 days after paying is our choice |
 | Footer, `/privacidade` and `/termos` | Company data only when filled in | Legal name, CNPJ and address, in `/admin`, "Empresa" |
 
 ## To check before romantize.com moves to this site

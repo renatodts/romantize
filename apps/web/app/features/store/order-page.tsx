@@ -67,6 +67,7 @@ export function OrderPage({ site, number }: { site: SiteCatalog; number: string 
         <OrderView
           order={view.order}
           cards={site.store?.cards ?? null}
+          hasAccounts={site.store?.accounts ?? false}
           onOrder={(order) => setView({ state: "ready", order })}
           onReload={read}
           question={question}
@@ -105,12 +106,13 @@ interface OrderViewProps {
   order: Order;
   /** How to ask for a card, or null when none is accepted. */
   cards: Cards | null;
+  hasAccounts: boolean;
   onOrder: (order: Order) => void;
   onReload: () => Promise<void>;
   question: string;
 }
 
-function OrderView({ order, question, ...paying }: OrderViewProps) {
+function OrderView({ order, question, hasAccounts, ...paying }: OrderViewProps) {
   return (
     <div className="order">
       <header>
@@ -151,6 +153,11 @@ function OrderView({ order, question, ...paying }: OrderViewProps) {
             <CancelOrder order={order} onOrder={paying.onOrder} onReload={paying.onReload} />
           ) : (
             order.status === "paid" && <p>Para cancelar este pedido, fale com a gente no WhatsApp.</p>
+          )}
+          {hasAccounts && (
+            <a className="text-link" href="/conta">
+              Todos os seus pedidos
+            </a>
           )}
           <WhatsappButton className="text-link" message={question}>
             Ajuda no WhatsApp
@@ -223,7 +230,7 @@ function Refund({ order: { refund, payment } }: { order: Order }) {
 const isChecking = (order: Order) => order.status === "awaiting_payment" && order.card?.state === "checking";
 
 /** The ways to pay an order that waits. A card that has no answer yet leaves none. */
-function Payment({ order, cards, onOrder, onReload }: Omit<OrderViewProps, "question">) {
+function Payment({ order, cards, onOrder, onReload }: Omit<OrderViewProps, "question" | "hasAccounts">) {
   const [chosen, setChosen] = useState<"pix" | "card">();
   const way = cards ? (chosen ?? (order.pix || order.payment === "pix" ? "pix" : "card")) : "pix";
   if (isChecking(order)) {

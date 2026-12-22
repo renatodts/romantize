@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { accountRoutes, type Accounts } from "./account/routes.ts";
 import { adminRoutes } from "./admin/routes.ts";
 import { readCatalog, readPhoto } from "./catalog.ts";
 import { type Database, insertNatalContact } from "./database.ts";
@@ -12,7 +13,6 @@ import { loginRoutes, onlyAt, type Staff } from "./staff/routes.ts";
 /** Store routes that exist only as an address. They read and write nothing. */
 const placeholders: [method: string, path: string][] = [
   ["ALL", "/auth/*"],
-  ["ALL", "/account/*"],
   ["POST", "/webhooks/melhor-envio"],
 ];
 
@@ -23,16 +23,18 @@ interface Options {
   staff?: Staff | null;
   /** Null keeps the site without online sales. */
   store?: Store | null;
+  /** Null leaves only purchases without an account. */
+  accounts?: Accounts | null;
 }
 
-export function createApi(database: Database, { version = "dev", staff = null, store = null }: Options = {}) {
+export function createApi(database: Database, { version = "dev", staff = null, store = null, accounts = null }: Options = {}) {
   const api = new Hono().basePath("/api");
 
   api.get("/health", (c) => c.json({ status: "ok", version }));
 
   api.get("/catalog", async (c) => {
     c.header("Cache-Control", "no-store");
-    return c.json(await readCatalog(database, store));
+    return c.json(await readCatalog(database, store, accounts !== null));
   });
 
   api.get("/photos/:id{[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}}", async (c) => {
@@ -78,7 +80,8 @@ export function createApi(database: Database, { version = "dev", staff = null, s
     for (const path of panelPaths) api.all(path, (c) => c.json(failure("panel_not_configured"), 503));
   }
 
-  api.route("/", storeRoutes(store));
+  api.route("/", accountRoutes(accounts));
+  api.route("/", storeRoutes(store, accounts));
 
   for (const [method, path] of placeholders) {
     api.on(method, path, (c) => c.json(failure("not_implemented"), 501));

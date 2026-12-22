@@ -23,6 +23,7 @@ Write code, identifiers, comments, and docs in English. Write visitor-facing cop
 | `/sacola` | `features/store` | The bag, which also opens beside any page: `bag.ts` has its rules. The browser keeps sizes and quantities; names, prices and stock come from today's catalog |
 | `/checkout` | `features/store` | The purchase of what is in the bag: `checkout.ts` has its rules. See [Development](development.md#the-store) |
 | `/pedidos/<number>#<key>` | `features/store` | One order: its payment by Pix or card, its cancellation and its refund |
+| `/conta` and below it | `features/account` | The customer's account: orders, addresses, data, and the pages that open it. See [Development](development.md#customer-accounts) |
 | `/nossa-historia` | `features/brand` | The brand |
 | `/como-acender`, `/ajuda`, `/envio-e-trocas`, `/privacidade`, `/termos` | `features/help` | Help and policies |
 | `/natal-2026/belem/` | `features/natal` | `candles/belem.tsx`, colors in `candles/belem.css` |
@@ -52,7 +53,7 @@ The `/natal-2026/` addresses are printed as QR codes on the packaging and on the
 
 `components/google-tag.tsx` is the only code that adds the Google tag. On the site it waits for "Aceitar" in the notice (`features/site/cookie-notice.tsx`); the answer stays in the browser as `localStorage["romantize-cookies"]`, `yes` or `no`. The readings ask nothing and load it, unless the visitor refused. A new measuring tool must follow the same answer.
 
-The purchase pages never load it, whatever the visitor answered. A new page with a customer's data goes into the same rule, in `root.tsx`.
+The purchase pages and the account never load it, whatever the visitor answered. A new page with a customer's data goes into the same rule, in `root.tsx`.
 
 While the notice is open, its height is in the CSS variable `--notice`. Anything fixed to the bottom of the screen must rise by it.
 

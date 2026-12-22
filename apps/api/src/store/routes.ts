@@ -1,6 +1,7 @@
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { parseCep } from "../admin/fields.ts";
+import { type Accounts, customerOf } from "../account/auth.ts";
 import { failure } from "../failure.ts";
 import { jsonBody } from "../staff/routes.ts";
 import { cancelOrder } from "./cancel.ts";
@@ -25,13 +26,14 @@ const statuses: Record<StoreProblem, 404 | 409 | 422 | 503> = {
   card_checking: 409,
   too_many_cards: 409,
   not_cancelable: 409,
+  signed_out: 409,
   unavailable: 503,
 };
 
 const minute = 60_000;
 
 /** The routes of the store, for `/api`. Null leaves only their addresses, which say that it is off. */
-export function storeRoutes(store: Store | null) {
+export function storeRoutes(store: Store | null, accounts: Accounts | null = null) {
   const routes = new Hono();
   const paths = ["/cep/:cep", "/shipping/quotes", "/orders", "/orders/*", "/webhooks/mercado-pago"];
   if (!store) {
@@ -65,7 +67,8 @@ export function storeRoutes(store: Store | null) {
   });
   routes.post("/orders", newOrders, async (c) => {
     const body = await jsonBody(c);
-    return answer(c, () => createOrder(store, body), 201);
+    const customer = body.account === true && accounts ? await customerOf(accounts, c) : null;
+    return answer(c, () => createOrder(store, body, customer), 201);
   });
   routes.get("/orders/:number", readings, (c) =>
     answer(c, () => showOrder(store, c.req.param("number"), c.req.header("x-order-key") ?? "")),

@@ -27,10 +27,12 @@ test.each([undefined, {}, { SITE_ENV: "" }, { SITE_ENV: "production" }])(
   },
 );
 
-describe("the team panel", () => {
+describe("the team panel and the accounts", () => {
   const build = {} as ServerBuild;
   mkdirSync(join(clientDir, "admin"));
   writeFileSync(join(clientDir, "admin", "index.html"), "panel");
+  mkdirSync(join(clientDir, "conta"));
+  writeFileSync(join(clientDir, "conta", "index.html"), "account");
   const open = (path: string, headers: Record<string, string>, env = { SITE_URL: "https://beta.romantize.com" }) =>
     createSite(build, clientDir, env).request(path, { headers });
 
@@ -47,7 +49,7 @@ describe("the team panel", () => {
     expect((await open("/", { host: "other.test" })).status).toBe(200);
   });
 
-  test.each(["/Admin/entrar", "/ADMIN", "/%61dmin/entrar"])("is protected however its address is written: %s", async (path) => {
+  test.each(["/Admin/entrar", "/ADMIN", "/%61dmin/entrar", "/conta", "/Conta/entrar", "/cont%61/criar"])("is protected however its address is written: %s", async (path) => {
     const elsewhere = await open(path, { host: "other.test" });
     expect(elsewhere.status).toBe(307);
     expect(elsewhere.headers.get("location")).toBe(`https://beta.romantize.com${path}`);
@@ -55,9 +57,14 @@ describe("the team panel", () => {
     expect(elsewhere.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
   });
 
-  test.each([{}, { SITE_ENV: "test" }])("is never cached, indexed or framed: %j", async (env) => {
+  test.each([
+    [{}, "/admin/"],
+    [{ SITE_ENV: "test" }, "/admin/"],
+    [{}, "/conta/"],
+    [{ SITE_ENV: "test" }, "/conta/"],
+  ])("is never cached, indexed or framed: %j %s", async (env, path) => {
     const site = createSite(build, clientDir, env);
-    const { headers } = await site.request("/admin/");
+    const { headers } = await site.request(path);
     expect(headers.get("cache-control")).toBe("no-store");
     expect(headers.get("x-robots-tag")).toBe("noindex, nofollow");
     expect(headers.get("content-security-policy")).toContain("frame-ancestors 'none'");

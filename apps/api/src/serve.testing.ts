@@ -1,6 +1,7 @@
 import { createServer, request } from "node:http";
 import { getRequestListener } from "@hono/node-server";
 import { Hono } from "hono";
+import { createAccounts } from "./account/auth.ts";
 import { createApi } from "./app.ts";
 import { createTestDatabase } from "./pglite.testing.ts";
 import { createAuth } from "./staff/auth.ts";
@@ -17,7 +18,8 @@ import { fillStore } from "./store/store.testing.ts";
 const { PORT, SITE, STORE, CARD_KEY } = process.env;
 const { database, pool } = await createTestDatabase();
 const siteUrl = `http://localhost:${PORT}`;
-const auth = createAuth(pool as never, { siteUrl, secret: "k3Jd9".repeat(8) });
+const settings = { siteUrl, secret: "k3Jd9".repeat(8) };
+const auth = createAuth(pool as never, settings);
 const simulation = simulatedGateway(database);
 const store: Store = {
   database,
@@ -33,11 +35,23 @@ const store: Store = {
   webhookSecret: null,
 };
 if (STORE) await fillStore(database, 50);
-const api = createApi(database, { staff: { auth, siteUrl }, store: STORE ? store : null });
+const api = createApi(database, {
+  staff: { auth, siteUrl },
+  store: STORE ? store : null,
+  accounts: STORE ? createAccounts(pool as never, settings, store) : null,
+});
 
 const app = new Hono();
 // What the staff command does, for a test to begin with.
 app.post("/testing/invite/:email", async (c) => c.text(await inviteStaff(database, siteUrl, c.req.param("email"))));
+// The link of the last email to someone, which the mailbox would have.
+app.get("/testing/link/:email", async (c) => {
+  const { rows } = await database.query<{ text: string }>(
+    "SELECT text FROM outbox_emails WHERE recipient = $1 AND key LIKE 'account-%' ORDER BY created_at DESC LIMIT 1",
+    [c.req.param("email")],
+  );
+  return c.text(/https?:\S+#\S+/.exec(rows[0]?.text ?? "")?.[0] ?? "");
+});
 app.post("/testing/stock/:slug/:units", async (c) => {
   await database.query("UPDATE product_sizes SET stock = $2 FROM products WHERE products.id = product_id AND slug = $1", [
     c.req.param("slug"),

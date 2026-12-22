@@ -115,14 +115,14 @@ export async function refusal(response: Response) {
   return [response.status, error.code, ...(error.fields ? [error.fields] : [])];
 }
 
-let shared: Promise<Database> | undefined;
+let shared: ReturnType<typeof createTestDatabase> | undefined;
 
 /** A store that sold nothing yet. The tests of one file share the database, because making one is slow. */
 export async function createTestStore({ stock = 2, test = true } = {}) {
-  shared ??= createTestDatabase().then(({ database }) => database);
-  const database = await shared;
+  shared ??= createTestDatabase();
+  const { database, pool } = await shared;
   await database.query(
-    "TRUNCATE orders, order_items, payments, webhook_events, refunds, outbox_emails, simulated_ends, stock_movements RESTART IDENTITY",
+    "TRUNCATE orders, order_items, payments, webhook_events, refunds, outbox_emails, simulated_ends, stock_movements, customers, customer_sessions, customer_logins, customer_links, customer_addresses RESTART IDENTITY",
   );
   await database.query("UPDATE products SET published = true");
   await database.query("UPDATE product_sizes SET price_cents = CASE label WHEN '100 g' THEN 5000 ELSE 6500 END");
@@ -208,5 +208,5 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
   };
   const count = async (table: string) =>
     Number((await database.query<{ count: string }>(`SELECT count(*) FROM ${table}`)).rows[0]?.count);
-  return { api, store, database, gateway, sent, carriers, size, sizeId, post, form, order, show, pay, cancel, expire, notice, count };
+  return { api, store, database, pool, gateway, sent, carriers, size, sizeId, post, form, order, show, pay, cancel, expire, notice, count };
 }
