@@ -12,14 +12,9 @@ for id in $ids; do
   gh api --method DELETE "repos/$REPOSITORY/actions/runners/$id"
 done
 ssh -t "$SERVER" 'sudo bash -c "
-  incus delete --force romantize-ci romantize-deploy
-  incus profile delete romantize-ci
-  incus profile delete romantize-deploy
-  systemctl disable --now romantize-runners-network
+  cd /opt/romantize-runners && docker compose down --volumes --rmi all
+  systemctl disable --now romantize-runners romantize-runners-network
   nft delete table inet romantize_runners
-  iptables -D DOCKER-USER -i romantizebr0 -j ACCEPT
-  iptables -D DOCKER-USER -o romantizebr0 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
-  rm -f /etc/romantize-runners.nft /usr/local/sbin/romantize-runners-network /etc/systemd/system/romantize-runners-network.service
-  incus network delete romantizebr0
-  incus storage delete romantize
+  rm -rf /opt/romantize-runners /etc/systemd/system/romantize-runners*.service
+  systemctl daemon-reload
 "'

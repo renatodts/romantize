@@ -1,0 +1,62 @@
+# This repository's two runners, each with a Docker of its own. Started by on-server.sh.
+# No container here is privileged, mounts a folder of the server, or reaches the server's Docker.
+name: romantize-runners
+
+x-runner: &runner
+  build: .
+  image: romantize-runner
+  init: true
+  restart: on-failure
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  environment:
+    DOCKER_HOST: tcp://127.0.0.1:2375
+
+x-docker: &docker
+  build: { context: ., dockerfile: docker.Dockerfile }
+  image: romantize-runner-docker
+  restart: on-failure
+  # Only the runner beside it, which shares its network, talks to it: other networks are closed by on-server.sh.
+  environment: { DOCKER_TLS_CERTDIR: "" }
+  command: [--tls=false]
+  # The home's own DNS is behind the closed network.
+  dns: [1.1.1.1, 8.8.8.8]
+  # What Docker needs to run without root.
+  security_opt: [seccomp=unconfined, apparmor=unconfined, systempaths=unconfined]
+  devices: [/dev/net/tun]
+
+services:
+  # The code of any pull request.
+  ci-docker:
+    <<: *docker
+    mem_limit: 2g
+    networks: [ci]
+    volumes: [ci-docker:/home/rootless/.local/share/docker]
+  ci:
+    <<: *runner
+    mem_limit: 6g
+    cpus: 8
+    shm_size: 1g
+    network_mode: service:ci-docker
+    depends_on: [ci-docker]
+    volumes: [ci-home:/home/runner]
+
+  # Only what is on main, with the secrets of the test address.
+  deploy-docker:
+    <<: *docker
+    mem_limit: 3g
+    networks: [deploy]
+    volumes: [deploy-docker:/home/rootless/.local/share/docker]
+  deploy:
+    <<: *runner
+    mem_limit: 1g
+    network_mode: service:deploy-docker
+    depends_on: [deploy-docker]
+    volumes: [deploy-home:/home/runner]
+
+# The names of the bridges are the ones that the server's network rules know.
+networks:
+  ci: { driver_opts: { com.docker.network.bridge.name: romantize-ci } }
+  deploy: { driver_opts: { com.docker.network.bridge.name: romantize-dep } }
+
+volumes: { ci-docker: {}, ci-home: {}, deploy-docker: {}, deploy-home: {} }

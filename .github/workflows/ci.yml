@@ -46,7 +46,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
+      # The libraries it needs are in the runner: scripts/ci-runner/Dockerfile.
+      - run: npx playwright install chromium
       - run: npm run e2e -- --workers=2
 
   containers:

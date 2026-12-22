@@ -15,7 +15,7 @@ fi
 
 folder=$(ssh "$SERVER" 'mktemp -d')
 trap 'ssh "$SERVER" "rm -rf \"$folder\""' EXIT
-scp -q "$HERE/on-server.sh" "$HERE/inside-machine.sh" "$SERVER:$folder/"
+scp -q "$HERE"/{on-server.sh,compose.yaml,Dockerfile,docker.Dockerfile,clean-docker.sh} "$SERVER:$folder/"
 # The registration token goes straight from GitHub to a file that only you can read on the server, erased at
 # the end. It is never printed, and is worth nothing after an hour. The gh login never leaves this computer.
 gh api --method POST "repos/$REPOSITORY/actions/runners/registration-token" --jq .token |
