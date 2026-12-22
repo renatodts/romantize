@@ -1,4 +1,5 @@
 verified_sha: e02218c77fa61c664f9c81149591b0352696ab0e
+fix_pass_sha: 62f72195a6f863943f7e16a524d015e3d43c57d5
 
 # Review: link the new site to the team panel
 
