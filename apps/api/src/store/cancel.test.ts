@@ -46,7 +46,7 @@ describe("an order that waits", () => {
     expect(shop.gateway.canceled).toHaveLength(1);
     expect(await refunds()).toEqual([]);
     expect(await emails()).toEqual(["order-canceled", "order-received"]);
-    expect((await rowsOf("SELECT text FROM outbox_emails WHERE key LIKE 'order-canceled%'"))[0]?.text).toContain("Nada foi cobrado.");
+    expect((await rowsOf("SELECT text FROM outbox_emails WHERE key LIKE 'order-canceled%'"))[0]?.text).toContain("Nada foi cobrado neste pedido.");
     expect((await shop.post("/orders", shop.form())).status).toBe(201);
   });
 

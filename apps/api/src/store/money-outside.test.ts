@@ -1,6 +1,8 @@
 import type { AgreedSale, OrderAccess } from "@romantize/core";
 import { describe, expect, it } from "vitest";
 import { returnMoney } from "./refunds.ts";
+import { ServiceError } from "./outside.ts";
+import { settleSales } from "./sales.ts";
 import { createTestStore, refusal } from "./store.testing.ts";
 import { tendOrders } from "./tending.ts";
 
@@ -23,6 +25,9 @@ const keys = async (shop: Shop) =>
   (await shop.database.query<{ key: string }>("SELECT key FROM outbox_emails ORDER BY created_at, key")).rows.map(
     ({ key }) => key.split(":")[0] ?? "",
   ).sort();
+/** What the customer was told when the order that waited for payment ended. */
+const told = async ({ database }: Shop) =>
+  (await database.query<{ text: string }>("SELECT text FROM outbox_emails WHERE key LIKE 'order-canceled:%'")).rows.map(({ text }) => text);
 const asked = ({ gateway }: Shop) => [gateway.requests.length, gateway.charges.length, gateway.refunded.length, gateway.canceled.length];
 
 describe("a sale whose money came without the site", () => {
@@ -87,6 +92,61 @@ describe("a sale whose money came without the site", () => {
     expect(shop.gateway.last.payment.state).toBe("closed");
     expect((await shop.show(access)).status).toBe("canceled");
     expect(await open(shop, sale.link)).toMatchObject({ state: "waiting", received: true });
+    const [text, ...more] = await told(shop);
+    expect(more).toEqual([]);
+    expect(text).toContain("Recebemos o seu pagamento");
+    expect(text).toContain(`Confirmar a compra: ${sale.link}`);
+    expect(text).not.toContain("Nada foi cobrado neste pedido");
+  });
+
+  it("tells of the money too when a card was in review, and not when the sale was lost", async () => {
+    const shop = await createTestStore();
+    const texts: string[] = [];
+    for (const [id, news] of [["deal_90", paidOutside(shop, { id: "deal_90", version: 4 })], ["deal_91", { id: "deal_91", version: 4 }]] as const) {
+      const { sale } = await shop.taken(shop.event("sale.won", shop.won({ id })));
+      const access = await confirmed(shop, sale.link, { ...withShipping, payment: "card" });
+      shop.gateway.card = { state: "open", problem: "" };
+      await shop.pay(access);
+      await shop.taken(shop.event("items" in news ? "sale.won" : "sale.lost", news));
+      shop.gateway.last.payment.state = "closed";
+      await shop.show(access);
+      await settleSales(shop.store);
+      expect((await shop.show(access)).status).toBe("canceled");
+      texts.push(...(await told(shop)).filter((text) => !texts.includes(text)));
+    }
+    expect(texts[0]).toContain("Recebemos o seu pagamento");
+    expect(texts[1]).toContain("Nada foi cobrado neste pedido.");
+    expect(texts[1]).not.toContain("Recebemos o seu pagamento");
+  });
+
+  it("tells of the money, and not of the time, when a review outlives the hour", async () => {
+    const shop = await createTestStore();
+    const { sale } = await shop.taken(shop.event("sale.won", shop.won()));
+    const access = await confirmed(shop, sale.link, { ...withShipping, payment: "card" });
+    shop.gateway.card = { state: "open", problem: "" };
+    await shop.pay(access);
+    await shop.taken(shop.event("sale.won", paidOutside(shop, { version: 4 })));
+    await shop.expire();
+    shop.gateway.last.payment.state = "closed";
+    await shop.database.query("UPDATE payments SET checked_at = now() - interval '1 hour'");
+    await tendOrders(shop.store);
+    await settleSales(shop.store);
+    expect((await shop.show(access)).status).toBe("canceled");
+    expect(await told(shop)).toEqual([expect.stringContaining(`Confirmar a compra: ${sale.link}`)]);
+    expect(await open(shop, sale.link)).toMatchObject({ state: "waiting", received: true });
+  });
+
+  it("does not tell of money when the team marks a sale that was just lost", async () => {
+    const shop = await createTestStore();
+    const { sale } = await shop.taken(shop.event("sale.won", shop.won()));
+    await confirmed(shop, sale.link, withShipping);
+    shop.gateway.error = new ServiceError("Mercado Pago", 0);
+    await shop.taken(shop.event("sale.lost", { id: "deal_88", version: 4 }));
+    shop.gateway.error = null;
+    const [{ id = "" } = {}] = await shop.teamSales();
+    expect(await refusal(await shop.teamSale(`${id}/received`))).toEqual([409, "not_now"]);
+    expect(await told(shop)).toEqual([expect.stringContaining("Nada foi cobrado neste pedido.")]);
+    expect(await open(shop, sale.link)).toMatchObject({ state: "canceled", received: false });
   });
 
   it("is not marked when the site was paid at that moment, or a card is in review", async () => {
@@ -121,6 +181,7 @@ describe("a sale whose money came without the site", () => {
     const news = await shop.taken(shop.event("sale.won", paidOutside(shop, { version: 4 })));
     expect(news).toMatchObject({ applied: true, sale: { version: 4, state: "waiting", pending: false, received: true } });
     expect((await shop.show(access)).status).toBe("canceled");
+    expect((await told(shop))[0]).toContain(`Confirmar a compra: ${sale.link}`);
   });
 });
 

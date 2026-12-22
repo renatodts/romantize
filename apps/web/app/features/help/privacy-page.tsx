@@ -1,4 +1,4 @@
-import type { SiteCatalog } from "../site/catalog-reader";
+import { hasStore, type SiteCatalog } from "../site/catalog-reader";
 import { CookieChoice } from "../site/cookie-notice";
 import { ContactLink } from "./contact-link";
 import { Company, PolicyPage } from "./policy-page";
@@ -6,7 +6,7 @@ import { Company, PolicyPage } from "./policy-page";
 // Every statement here describes what the code does. When the code changes, so must the text.
 export function PrivacyPage({ site }: { site: SiteCatalog }) {
   // While sales are paused, the data of the orders that were made is still here.
-  const buys = site.store?.selling || site.store?.accounts;
+  const buys = hasStore(site);
   return (
     <PolicyPage site={site} title="Privacidade">
       <p>Esta página explica quais dados o site da Romantize usa, para que servem e como você decide sobre eles.</p>

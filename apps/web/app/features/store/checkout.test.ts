@@ -79,6 +79,7 @@ test("every problem has a sentence", () => {
   expect(problemText("name", "required")).toBe("Preencha este campo.");
   expect(problemText("name", undefined)).toBeUndefined();
   expect(orderProblem("sold_out")).toMatch(/Nada foi cobrado/);
+  expect(orderProblem("too_many_waiting")).toMatch(/esperando o pagamento.*Nada foi cobrado/);
   expect(orderProblem("offline")).toMatch(/não é feito duas vezes/);
 });
 

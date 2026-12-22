@@ -1,4 +1,4 @@
-import type { MiddlewareHandler } from "hono";
+import type { Context, MiddlewareHandler } from "hono";
 import { failure } from "../failure.ts";
 
 interface Limit {
@@ -13,6 +13,9 @@ interface Limit {
   refusal?: object;
 }
 
+/** Who asks. The proxy adds the address it saw at the end. Anything before it was sent by the visitor. */
+export const addressOf = (c: Context) => c.req.header("x-forwarded-for")?.split(",").at(-1)?.trim() ?? "";
+
 /** Refuses with 429 after too many requests. The counts live in memory and start again with the API. */
 export function limited({ windowMs, each, all, forgives = false, refusal = failure("too_many") }: Limit): MiddlewareHandler {
   let counts = new Map<string, number>();
@@ -25,8 +28,7 @@ export function limited({ windowMs, each, all, forgives = false, refusal = failu
       total = 0;
       endsAt = now + windowMs;
     }
-    // The proxy adds the address it saw at the end. Anything before it was sent by the visitor.
-    const address = c.req.header("x-forwarded-for")?.split(",").at(-1)?.trim() ?? "";
+    const address = addressOf(c);
     const count = (counts.get(address) ?? 0) + 1;
     if (count > each || total >= all) {
       c.header("Retry-After", String(Math.ceil((endsAt - now) / 1000)));

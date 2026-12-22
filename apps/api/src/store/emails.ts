@@ -22,8 +22,8 @@ export interface Letter {
   customerWhatsapp: string;
 }
 
-/** `settled`: the payment came late, for a sale that no longer waited for it. `no_units`: it came when the candles had ended. `outside`: the money was returned at the gateway. */
-export type CanceledWhy = "unpaid" | "team" | "settled" | "no_units" | "outside";
+/** `received`: the money came without the site, for the sale of this order. `settled`: the payment came late, for a sale that no longer waited for it. `no_units`: it came when the candles had ended. `outside`: the money was returned at the gateway. */
+export type CanceledWhy = "unpaid" | "received" | "team" | "settled" | "no_units" | "outside";
 
 function write(order: Order, subject: string, blocks: Block[]): Email {
   if (!order.test) return compose(subject, blocks);
@@ -140,14 +140,16 @@ function partOf({ refund, payment }: Order) {
 }
 
 const money = {
-  unpaid: "Nada foi cobrado.",
+  unpaid: "Nada foi cobrado neste pedido.",
+  received: "Recebemos o seu pagamento, combinado pelo WhatsApp. Por isso encerramos este pedido, que ainda esperava o pagamento pelo site. Você não precisa pagar mais nada por aqui.",
   team: `Cancelamos o seu pedido e vamos devolver todo o valor, pelo mesmo meio do pagamento. ${refundTime()}`,
   settled: `O pagamento chegou depois do prazo, e esta compra já tinha sido resolvida de outra forma. Vamos devolver todo o valor, pelo mesmo meio do pagamento. ${refundTime()}`,
   no_units: `O pagamento chegou depois do prazo, quando as velas já tinham acabado. Vamos devolver todo o valor, pelo mesmo meio do pagamento. ${refundTime()}`,
   outside: "O valor pago já foi devolvido, pelo mesmo meio do pagamento.",
 } satisfies Record<CanceledWhy, string>;
 
-export const canceledEmail = (letter: Letter, why: CanceledWhy) => {
+/** `saleLink` opens the sale again, for the customer to finish it once its money was received. */
+export const canceledEmail = (letter: Letter, why: CanceledWhy, saleLink?: string) => {
   const part = partOf(letter.order);
   return write(letter.order, `Pedido ${letter.order.number} cancelado`, [
     { title: `Pedido ${letter.order.number} cancelado` },
@@ -157,8 +159,12 @@ export const canceledEmail = (letter: Letter, why: CanceledWhy) => {
           { text: part.costs },
         ]
       : [{ text: letter.order.payment === "outside" ? `Cancelamos o seu pedido e vamos devolver todo o valor, ${byHand}` : money[why] }]),
-    { text: summary(letter.order) },
-    { link: "Ver o pedido", url: letter.link },
+    ...(saleLink
+      ? [
+          { text: "Falta só confirmar os seus dados e a entrega, para prepararmos as velas:" },
+          { link: "Confirmar a compra", url: saleLink },
+        ]
+      : [{ text: summary(letter.order) }, { link: "Ver o pedido", url: letter.link }]),
     ...contact(letter),
   ]);
 };
@@ -268,6 +274,7 @@ export const teamNoticeEmail = (letter: Letter, notice: TeamNotice, panel: strin
 
 const teamReasons = {
   unpaid: "",
+  received: "",
   team: "",
   settled: "O pagamento chegou depois do prazo, e a venda já tinha outro pedido, foi perdida ou foi paga por fora. A loja já pediu a devolução de todo o valor.",
   no_units: "O pagamento chegou depois do prazo e não havia mais unidades. A loja já pediu a devolução de todo o valor.",

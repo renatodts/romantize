@@ -20,6 +20,7 @@ import { Refusal, unavailable } from "./refusal.ts";
 import { type Item, isSelling, isUuid, readItem } from "./sale.ts";
 import { agreementOf, lockSale, openSale, type Sale, stateOf } from "./sales.ts";
 import type { Store } from "./store.ts";
+import { refuseHoarding, type Visitor } from "./visitors.ts";
 
 interface BoughtItem extends Item {
   quantity: number;
@@ -125,13 +126,15 @@ async function pickupOption(queries: Queries): Promise<ShippingOption> {
 
 /**
  * Makes the order and holds its units. Then asks for the Pix, which can also be asked for later, as a card can.
- * `signedIn` is who asked for the order to be kept in their account.
+ * `signedIn` is who asked for the order to be kept in their account. `visitor` is null where nobody is counted, as
+ * in a sale that the team agreed on.
  */
 export async function createOrder(
   store: Store,
   body: Record<string, unknown>,
   signedIn: Customer | null = null,
   sale: Sale | null = null,
+  visitor: Visitor | null = null,
 ): Promise<OrderAccess> {
   const fields = new Fields();
   const pickup = body.delivery === "pickup";
@@ -183,6 +186,7 @@ export async function createOrder(
     ]);
     const same = await findRequest(queries, requestKey, hash);
     if (same) return { access: same, id: null };
+    if (visitor) await refuseHoarding(queries, visitor, wanted);
     const now = await itemsForSale(store, queries, wanted, sale);
     const itemsCents = totalOf(now);
     if (itemsCents !== expected.itemsCents) throw new Refusal("price_changed");
@@ -224,6 +228,8 @@ export async function createOrder(
       ],
     );
     const { id = "", number = 0, key = "" } = rows[0] ?? {};
+    // Before the sizes are let go, so that whoever waits for them counts this one.
+    visitor?.made(id);
     for (const item of now) {
       await queries.query(
         `INSERT INTO order_items (order_id, size_id, product_name, size_label, price_cents, quantity)

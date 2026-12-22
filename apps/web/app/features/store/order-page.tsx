@@ -263,25 +263,19 @@ function EmailNote({ order }: { order: Order }) {
   );
 }
 
-function Refund({ order: { refund, payment } }: { order: Order }) {
-  if (!refund) return <p>Nada foi cobrado.</p>;
+export function Refund({ order: { refund, payment } }: { order: Order }) {
+  if (!refund) return <p>Nada foi cobrado neste pedido.</p>;
   const amount = <strong>{formatPrice(refund.cents)}</strong>;
-  if (payment === "outside") {
-    return (
-      <p role="status">
-        {refund.state === "waiting" ? (
-          <>Vamos devolver {amount}. Combinamos como com você pelo WhatsApp, e avisamos por email quando terminar.</>
-        ) : (
-          <>Dinheiro devolvido: {amount}, como combinamos.</>
-        )}
-      </p>
-    );
-  }
+  const isOutside = payment === "outside";
   const way = payment === "card" ? "no mesmo cartão" : "na conta que fez o Pix";
   const costs = keptCosts(refund.kept);
   const status = (
     <p role="status">
-      {refund.state === "waiting" ? (
+      {isOutside && refund.state === "waiting" ? (
+        <>Vamos devolver {amount}. Combinamos como com você pelo WhatsApp, e avisamos por email quando terminar.</>
+      ) : isOutside ? (
+        <>Dinheiro devolvido: {amount}, como combinamos.</>
+      ) : refund.state === "waiting" ? (
         <>
           Estamos devolvendo {amount} {way}. Esta página muda sozinha quando terminar, e avisamos por email.
         </>

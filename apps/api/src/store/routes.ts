@@ -8,7 +8,7 @@ import { cancelOrder } from "./cancel.ts";
 import { isFromMelhorEnvio, noticedLabel } from "./carrier-labels.ts";
 import { chargeCard } from "./cards.ts";
 import { isSigned } from "./gateways.ts";
-import { limited } from "./limits.ts";
+import { addressOf, limited } from "./limits.ts";
 import { logged } from "./outside.ts";
 import { receiveLabelNotice } from "./parcels.ts";
 import { restartPix, showOrder } from "./payments.ts";
@@ -18,6 +18,7 @@ import { Refusal, type StoreProblem, unavailable } from "./refusal.ts";
 import { showSale } from "./sales.ts";
 import type { Store } from "./store.ts";
 import { receiveNotice } from "./tending.ts";
+import { rememberVisitors } from "./visitors.ts";
 
 const statuses: Record<StoreProblem, 404 | 409 | 422 | 503> = {
   not_for_sale: 409,
@@ -41,6 +42,7 @@ const statuses: Record<StoreProblem, 404 | 409 | 422 | 503> = {
   other_origin: 409,
   label_refused: 409,
   sale_over: 409,
+  too_many_waiting: 409,
   unavailable: 503,
 };
 
@@ -64,6 +66,7 @@ export function storeRoutes(store: Store | null, accounts: Accounts | null = nul
   }
   const lookups = limited({ windowMs: minute, each: 30, all: 300 });
   const newOrders = limited({ windowMs: 60 * minute, each: 10, all: 100, forgives: true });
+  const visitorAt = rememberVisitors();
   const readings = limited({ windowMs: minute, each: 60, all: 1200 });
 
   routes.get("/cep/:cep", lookups, async (c) => {
@@ -82,7 +85,7 @@ export function storeRoutes(store: Store | null, accounts: Accounts | null = nul
   routes.post("/orders", newOrders, async (c) => {
     const body = await jsonBody(c);
     const customer = body.account === true && accounts ? await customerOf(accounts, c) : null;
-    return answer(c, () => createOrder(store, body, customer), 201);
+    return answer(c, () => createOrder(store, body, customer, null, visitorAt(addressOf(c))), 201);
   });
   routes.get("/orders/:number", readings, (c) =>
     answer(c, () => showOrder(store, c.req.param("number"), c.req.header("x-order-key") ?? "")),

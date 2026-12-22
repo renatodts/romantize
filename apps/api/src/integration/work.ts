@@ -12,7 +12,7 @@ export function startIntegration(store: Store, integration: Integration) {
   let stopped = false;
   let timer: NodeJS.Timeout | undefined;
   const round = async () => {
-    const answered = await work(store, integration, Date.now() + roundTime);
+    const answered = await work(store, integration);
     if (!stopped) timer = setTimeout(round, answered ? everyMs : roundTime);
   };
   void round();
@@ -22,16 +22,16 @@ export function startIntegration(store: Store, integration: Integration) {
   };
 }
 
-/** One round. False when superbaileys was silent. */
-async function work(store: Store, integration: Integration, until: number) {
+/** One round. False when superbaileys was silent. The sending and the reading have a minute each, so that neither takes the other's. */
+export async function work(store: Store, integration: Integration) {
   const attempt = async <T>(name: string, step: () => Promise<T>) =>
     step().catch((error: Error) => {
       console.error(`${name} failed:`, error.name);
       return null;
     });
   await attempt("settleSales", () => settleSales(store));
-  const answered = await attempt("sendOrders", () => sendOrders(store, integration, until));
-  await attempt("readFeed", () => readFeed(store, integration, until));
+  const answered = await attempt("sendOrders", () => sendOrders(store, integration, Date.now() + roundTime));
+  await attempt("readFeed", () => readFeed(store, integration, Date.now() + roundTime));
   await attempt("forgetMessages", () => forgetMessages(store));
   return answered !== false;
 }

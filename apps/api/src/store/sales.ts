@@ -100,6 +100,20 @@ export async function refuseOver(queries: Queries, orderId: string) {
   if (rows[0]) throw new Refusal("not_awaiting");
 }
 
+/**
+ * The link of an order's sale, when its money came without the site, so that the customer is told of that and not
+ * that nothing was paid. The last version from superbaileys decides, and without one, whether the team says so.
+ */
+export async function receivedSaleOf(store: Store, queries: Queries, orderId: string, byTeam = false) {
+  const { rows } = await queries.query<Pick<SaleRow, "id" | "access_key" | "next">>(
+    "SELECT id, access_key, next FROM won_sales WHERE id = (SELECT sale_id FROM orders WHERE id = $1)",
+    [orderId],
+  );
+  const sale = rows[0];
+  if (!sale || sale.next?.lost) return undefined;
+  return byTeam || sale.next?.received ? saleLink(store, sale) : undefined;
+}
+
 /** A sale, and the order that waits for its payment, or that paid it. */
 export interface Sale extends SaleRow {
   order: (OrderAccess & { id: string }) | null;
@@ -440,7 +454,7 @@ export async function markReceived(store: Store, author: Author, id: string) {
   };
   const { order } = await store.database.transaction(async (queries) => payable(await ofTeam(store, queries, id)));
   if (order) {
-    await cancelWaiting(store, order.id).catch((error: unknown) => {
+    await cancelWaiting(store, order.id, { received: true }).catch((error: unknown) => {
       throw error instanceof Refusal && error.problem === "card_checking" ? new Refusal("not_now") : error;
     });
   }

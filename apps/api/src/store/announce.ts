@@ -54,9 +54,9 @@ export async function announce(store: Store, queries: Queries, orderId: string) 
     kept: () => customer(`order-kept:${orderId}:${Date.now()}`, keptEmail(letter)),
     undelivered: (parcel: string) => notice("undelivered", parcel),
     parcelOut: (parcel: string) => notice("parcelOut", parcel),
-    async canceled(why: CanceledWhy) {
-      await customer(`order-canceled:${orderId}`, canceledEmail(letter, why));
-      if (why !== "unpaid" && why !== "team") await team(`order-canceled-team:${orderId}`, teamCanceledEmail(letter, why));
+    async canceled(why: CanceledWhy, saleLink?: string) {
+      await customer(`order-canceled:${orderId}`, canceledEmail(letter, why, saleLink));
+      if (!["unpaid", "received", "team"].includes(why)) await team(`order-canceled-team:${orderId}`, teamCanceledEmail(letter, why));
     },
     returned: (paymentId: string, cents: number, isPart = false) =>
       // A part, and later the rest, are two emails.

@@ -141,7 +141,7 @@ test("an order that was not paid is canceled after one question", async ({ page 
   await page.keyboard.press("Enter");
   await question.getByRole("button", { name: "Sim, cancelar" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pedido cancelado");
-  await expect(page.getByText("Nada foi cobrado.")).toBeVisible();
+  await expect(page.getByText("Nada foi cobrado neste pedido.")).toBeVisible();
   await expect(page.getByRole("img", { name: "QR code do Pix" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Cancelar pedido" })).toHaveCount(0);
 });

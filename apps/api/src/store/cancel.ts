@@ -9,6 +9,7 @@ import { askRefund, checkPayment, endPix, isLost, returnUnits } from "./payments
 import { lockOrder, logOrder, orderNumber, type Standing } from "./progress.ts";
 import { returnMoney } from "./refunds.ts";
 import { Refusal, unavailable } from "./refusal.ts";
+import { receivedSaleOf } from "./sales.ts";
 import type { Store } from "./store.ts";
 import { wasSent } from "./team-orders.ts";
 
@@ -26,8 +27,14 @@ export async function cancelOrder(store: Store, number: string, key: string): Pr
   return order;
 }
 
-/** `author`: who of the team asked, or nobody when it was the customer or superbaileys. */
-export async function cancelWaiting(store: Store, orderId: string, author?: Author) {
+interface Ending {
+  /** Who of the team asked, or nobody when it was the customer or superbaileys. */
+  author?: Author;
+  /** The team says that the money of its sale came without the site. */
+  received?: boolean;
+}
+
+export async function cancelWaiting(store: Store, orderId: string, { author, received }: Ending = {}) {
   const { rows: cards } = await store.database.query<{ id: string }>(
     `SELECT id FROM payments
      WHERE order_id = $1 AND method = 'card' AND (status = 'open' OR (status = 'creating' AND ${isLost}))`,
@@ -50,7 +57,8 @@ export async function cancelWaiting(store: Store, orderId: string, author?: Auth
     // Asked for just now, in another tab.
     if (open[0]) throw new Refusal(open[0].method === "card" ? "card_checking" : "unavailable");
     await queries.query("UPDATE orders SET status = 'canceled', canceled_at = now() WHERE id = $1", [orderId]);
-    await (await announce(store, queries, orderId)).canceled("unpaid");
+    const saleLink = await receivedSaleOf(store, queries, orderId, received);
+    await (await announce(store, queries, orderId)).canceled(saleLink ? "received" : "unpaid", saleLink);
     if (author) {
       const { number } = await lockOrder(queries, "id", orderId);
       await logOrder(queries, author, number, { field: "canceled", from: "awaiting_payment", to: true });
@@ -73,7 +81,7 @@ export async function cancelByTeam(store: Store, author: Author, number: string,
   if (order.status === "paid") return cancelPaid(store, order.id, team);
   if (order.status !== "awaiting_payment") throw new Refusal(isShown(order, team) ? "not_now" : "changed_elsewhere");
   if (!isShown(order, team)) throw new Refusal("changed_elsewhere");
-  await cancelWaiting(store, order.id, author);
+  await cancelWaiting(store, order.id, { author });
   const { rows } = await store.database.query<{ status: OrderStatus }>("SELECT status FROM orders WHERE id = $1", [order.id]);
   // It was paid at that moment, and nobody agreed to return the money.
   if (rows[0]?.status !== "canceled") throw new Refusal("changed_elsewhere");

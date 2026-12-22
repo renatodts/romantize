@@ -92,6 +92,7 @@ export async function readCatalog(
       email: row.email,
       whatsapp: row.whatsapp,
       selling,
+      open: store !== null,
       test: store?.test ?? false,
       pickupDays: selling && row.pickup ? row.preparation_days : null,
       cards: selling ? (store?.cards ?? null) : null,

@@ -5,7 +5,7 @@ import { type FindAddress, viaCep } from "./addresses.ts";
 import { type Labels, melhorEnvioLabels, simulatedLabels } from "./carrier-labels.ts";
 import { melhorEnvio, production, type QuoteShipping, sandbox, simulatedCarriers } from "./carriers.ts";
 import { accountOf, type Gateway, mercadoPago, simulatedGateway } from "./gateways.ts";
-import { home, isHome, isTestToken, liveGaps, type OrderKinds, tokenEnd } from "./opening.ts";
+import { home, isHome, isTestCredential, liveGaps, type OrderKinds, tokenEnd } from "./opening.ts";
 import { type Mailer, resend } from "./outbox.ts";
 import { ServiceError } from "./outside.ts";
 
@@ -100,11 +100,11 @@ function liveStore(env: NodeJS.ProcessEnv, database: Database, kinds: OrderKinds
   if (gaps.length > 0) console.error(`the store sells nothing new, and serves the orders it has. Missing: ${gaps.join(", ")}`);
   else console.log("the store is on, and charges for real");
   // A copy of the store at another address must not act on real orders.
-  const { MERCADO_PAGO_TOKEN = "", MERCADO_PAGO_PUBLIC_KEY, MELHOR_ENVIO_TOKEN, RESEND_KEY, EMAIL_FROM }: NodeJS.ProcessEnv =
+  const { MERCADO_PAGO_TOKEN = "", MERCADO_PAGO_PUBLIC_KEY = "", MELHOR_ENVIO_TOKEN, RESEND_KEY, EMAIL_FROM }: NodeJS.ProcessEnv =
     isHome(env) ? env : {};
   // Whoever paid still opens the order, even when the address in the settings is wrong.
   const siteUrl = env.SITE_URL && URL.canParse(env.SITE_URL) ? new URL(env.SITE_URL).origin : home;
-  const token = isTestToken(MERCADO_PAGO_TOKEN) ? "" : MERCADO_PAGO_TOKEN;
+  const [token, publicKey] = [MERCADO_PAGO_TOKEN, MERCADO_PAGO_PUBLIC_KEY].map((value) => (isTestCredential(value) ? "" : value));
   return {
     ...common(env, database, siteUrl),
     test: false,
@@ -112,7 +112,7 @@ function liveStore(env: NodeJS.ProcessEnv, database: Database, kinds: OrderKinds
     quoteShipping: MELHOR_ENVIO_TOKEN ? melhorEnvio(MELHOR_ENVIO_TOKEN, production) : async () => noCredential("Melhor Envio"),
     labels: MELHOR_ENVIO_TOKEN ? melhorEnvioLabels(MELHOR_ENVIO_TOKEN, contactOf(database), production) : noLabels,
     labelsUntil: tokenEnd(MELHOR_ENVIO_TOKEN ?? ""),
-    cards: token && MERCADO_PAGO_PUBLIC_KEY ? { publicKey: MERCADO_PAGO_PUBLIC_KEY } : null,
+    cards: token && publicKey ? { publicKey } : null,
     gateway: token ? onlyRealAccount(token) : async () => noCredential("Mercado Pago"),
     sendEmail: RESEND_KEY && EMAIL_FROM ? resend(RESEND_KEY, EMAIL_FROM) : null,
   };
