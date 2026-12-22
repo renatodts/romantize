@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import type { IntegrationStatus, TeamContacts } from "@romantize/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { createTestAccounts, password } from "../account/account.testing.ts";
+import { requestOf } from "../store/crm-messages.ts";
 import { createTestStore } from "../store/store.testing.ts";
 import { tendOrders } from "../store/tending.ts";
 import { feedKey, simulatedCrm } from "./crm.testing.ts";
@@ -389,6 +390,17 @@ describe("docs/integration.md", () => {
       await shop.database.query("TRUNCATE won_sales CASCADE");
       await restore();
     }
+  });
+
+  it("describes every field of a message that is asked for, and no other", async () => {
+    const shop = await createTestStore();
+    await shop.taken(shop.event("sale.won", shop.won()));
+    const [card] = (await shop.board()).cards;
+    if (!card) throw new Error("no sale");
+    const asked = requestOf(card, { id: "1", kind: "link", channel: "crm", text: "Olá" }, { id: "1", name: "Bia" });
+    const [{ data }] = examples("asked");
+    expect([Object.keys(data), Object.keys(data.contact)]).toEqual([Object.keys(asked), Object.keys(asked.contact)]);
+    expect(data.purpose).toBe(asked.purpose);
   });
 
   it("describes every field of an order, and no other", async () => {

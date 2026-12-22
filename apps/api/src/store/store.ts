@@ -31,6 +31,23 @@ export interface Services {
   labelSecret: string | null;
 }
 
+/** What the CRM answered. `status` is 0 when it did not, or when its answer was cut. */
+export interface CrmAnswer {
+  status: number;
+  body: Record<string, unknown> | null;
+}
+
+/** Asks the CRM for something. */
+export interface Crm {
+  /**
+   * Never throws. The CRM may read the store before it answers, so never call it inside a transaction. The same `id`
+   * and `at` make it the same request, however many times it is asked.
+   */
+  ask(request: { type: string; id: string; at: Date; data: object }): Promise<CrmAnswer>;
+  /** Where its pages are, such as `crm.example.com`. */
+  host: string;
+}
+
 export interface Store extends Services {
   database: Database;
   siteUrl: string;
@@ -40,6 +57,8 @@ export interface Store extends Services {
   sells: boolean;
   /** When the access to Melhor Envio ends, if its token says. */
   labelsUntil: Date | null;
+  /** Sends the messages of the team by WhatsApp. Null leaves them to the WhatsApp of each person. */
+  crm: Crm | null;
 }
 
 /**
@@ -68,6 +87,8 @@ function common(env: NodeJS.ProcessEnv, database: Database, siteUrl: string) {
     simulatedLabels: simulatedLabels(database),
     webhookSecret: env.MERCADO_PAGO_WEBHOOK_SECRET || null,
     labelSecret: env.MELHOR_ENVIO_WEBHOOK_SECRET || null,
+    // Its settings are read after the store: `main.ts`.
+    crm: null,
   };
 }
 

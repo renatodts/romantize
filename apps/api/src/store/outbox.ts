@@ -44,12 +44,12 @@ interface Waiting extends Email {
 }
 
 /**
- * SQL: whether what a message of the team asks for was done, or ended, before it left. It is looked at in each try,
- * because the payment may have come since it was written.
+ * SQL: whether what the message `chosen` of the team asks for was done, or ended. It is looked at in each try, because
+ * the payment may have come since it was written.
  */
-const isDone = `EXISTS (SELECT 1 FROM purchase_messages AS message LEFT JOIN orders ON orders.id = message.order_id
+export const isDone = (chosen: string) => `EXISTS (SELECT 1 FROM purchase_messages AS message LEFT JOIN orders ON orders.id = message.order_id
   LEFT JOIN won_sales ON won_sales.id = message.sale_id
-  WHERE outbox_emails.key = 'message:' || message.id AND (won_sales.erased_at IS NOT NULL OR CASE message.kind
+  WHERE ${chosen} AND (won_sales.erased_at IS NOT NULL OR CASE message.kind
     WHEN 'link' THEN won_sales.order_id IS NOT NULL OR won_sales.lost_at IS NOT NULL
       OR EXISTS (SELECT 1 FROM orders AS made WHERE made.sale_id = won_sales.id AND made.status = 'awaiting_payment')
     WHEN 'pay' THEN orders.status <> 'awaiting_payment'
@@ -74,7 +74,7 @@ export async function sendEmails({ database, sendEmail, test }: { database: Data
        SELECT id FROM outbox_emails WHERE outcome IS NULL AND next_at <= now()
        ORDER BY key LIKE 'account-%', next_at LIMIT 20 FOR UPDATE SKIP LOCKED)
      RETURNING id, recipient, subject, html, text, (SELECT email FROM store_settings) AS reply_to,
-       first_attempt_at < now() - interval '23 hours' OR COALESCE(send_until <= now(), false) AS late, ${isDone} AS done,
+       first_attempt_at < now() - interval '23 hours' OR COALESCE(send_until <= now(), false) AS late, ${isDone("outbox_emails.key = 'message:' || message.id")} AS done,
        (NOT test OR lower(recipient) IN (
          SELECT lower(email) FROM store_settings UNION SELECT lower(email) FROM "user" WHERE role = 'staff')) AS allowed`,
   );

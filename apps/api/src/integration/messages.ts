@@ -1,7 +1,7 @@
 import { bagLimits } from "@romantize/core";
 import { parseEmail, parseWhatsapp } from "../admin/fields.ts";
 import type { Queries } from "../database.ts";
-import { record } from "../store/outside.ts";
+import { codeOf, record } from "../store/outside.ts";
 import { isUuid } from "../store/sale.ts";
 import { type LostSale, type WonSale, WrongField } from "../store/sales.ts";
 
@@ -18,6 +18,8 @@ export type Message =
 export interface ChangedMessage {
   requestId: string;
   status: "sent" | "failed";
+  /** A code, or empty. `unknown` is that it does not know. */
+  error: string;
 }
 
 /** Reads the body of a message. Throws a `WrongField` at the first thing it cannot understand. */
@@ -28,7 +30,7 @@ export function readMessage(body: unknown): Message {
     const { requestId, status } = data;
     if (!isUuid(requestId)) throw new WrongField("data.requestId");
     if (status !== "sent" && status !== "failed") throw new WrongField("data.status");
-    return { type, data: { requestId, status } };
+    return { type, data: { requestId, status, error: status === "failed" ? codeOf(data.error) : "" } };
   }
   if (type !== "contact.changed" && type !== "contact.deleted" && type !== "sale.won" && type !== "sale.lost") {
     throw new WrongField("type");

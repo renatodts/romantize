@@ -1,4 +1,5 @@
 import type { SaleAnswer } from "@romantize/core";
+import { changeMessage } from "../store/crm-messages.ts";
 import { record } from "../store/outside.ts";
 import { takeSale, WrongField } from "../store/sales.ts";
 import type { Store } from "../store/store.ts";
@@ -21,9 +22,9 @@ export async function takeMessage(store: Store, body: unknown, came: { direction
   try {
     const message = readMessage(body);
     if (message.type === "message.changed") {
-      // The store asked for no message yet, so it knows none of them.
-      await noteMessage(store.database, { ...about, subject: message.data.requestId, result: "ignored" });
-      return { applied: false };
+      const applied = await changeMessage(store, message.data);
+      await noteMessage(store.database, { ...about, subject: message.data.requestId, result: applied ? "applied" : "ignored" });
+      return { applied };
     }
     const taken: Taken = isAboutContact(message)
       ? { applied: await takeContact(store, message.data) }

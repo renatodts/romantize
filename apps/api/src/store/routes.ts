@@ -45,6 +45,8 @@ const statuses: Record<StoreProblem, 404 | 409 | 422 | 503> = {
   label_refused: 409,
   sale_over: 409,
   too_many_waiting: 409,
+  message_unsure: 409,
+  message_sent: 409,
   unavailable: 503,
 };
 

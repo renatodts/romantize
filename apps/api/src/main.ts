@@ -3,6 +3,7 @@ import { Pool } from "pg";
 import { createAccounts } from "./account/auth.ts";
 import { createApi } from "./app.ts";
 import { createDatabase } from "./database.ts";
+import { crmAt } from "./integration/ask.ts";
 import { readIntegration } from "./integration/settings.ts";
 import { startIntegration } from "./integration/work.ts";
 import { migrate } from "./migrate.ts";
@@ -36,6 +37,7 @@ const store = readStore(process.env, database, kinds);
 // An account is only of use where one can buy.
 const accounts = settings && store && createAccounts(pool, settings, store);
 const integration = store && readIntegration(process.env, store);
+if (store && integration?.messages && integration.send) store.crm = crmAt(database, integration.send);
 const api = createApi(database, { version: process.env.VERSION, staff, store, accounts, integration });
 const stopJobs = store && startJobs(store);
 const stopIntegration = store && integration && startIntegration(store, integration);

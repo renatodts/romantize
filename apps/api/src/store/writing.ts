@@ -1,12 +1,13 @@
 import { type BoardCard, longestMessage, type MessageForm, messageChannels, messageKind, messageLink } from "@romantize/core";
 import { Hono } from "hono";
 import { Fields } from "../admin/fields.ts";
-import type { Author } from "../admin/log.ts";
 import { readSettings } from "../admin/settings.ts";
 import type { Queries } from "../database.ts";
 import { failure } from "../failure.ts";
 import type { StaffEnv } from "../staff/routes.ts";
+import { askFirst, goesByCrm, requestOf, type Writer } from "./crm-messages.ts";
 import { type Block, compose } from "./emails.ts";
+import { lastOf } from "./messages.ts";
 import { queueEmail } from "./outbox.ts";
 import { lockOrder, orderNumber } from "./progress.ts";
 import { Refusal } from "./refusal.ts";
@@ -26,6 +27,7 @@ function readForm(body: Record<string, unknown>): MessageForm {
   const id = typeof body.id === "string" && isUuid(body.id) ? body.id.toLowerCase() : "";
   const kind = kinds.find((one) => one === body.kind);
   const channel = messageChannels.find((one) => one === body.channel);
+  const despite = typeof body.despite === "string" ? body.despite.toLowerCase() : undefined;
   const text = typeof body.text === "string" ? body.text.replace(/\r\n?/g, "\n").trim() : "";
   if (!id) fields.refuse("id", "invalid");
   if (!text) fields.refuse("text", "required");
@@ -33,7 +35,7 @@ function readForm(body: Record<string, unknown>): MessageForm {
   if (!kind) fields.refuse("kind", "invalid");
   if (!channel) fields.refuse("channel", "invalid");
   if (!fields.valid || !kind || !channel) throw new Refusal("invalid", fields.problems);
-  return { id, kind, channel, text };
+  return { id, kind, channel, text, ...(despite && { despite }) };
 }
 
 /** The message as an email of the store. */
@@ -53,9 +55,10 @@ async function emailOf(queries: Queries, card: BoardCard, { kind, text }: Messag
 
 /**
  * Records a message about a purchase and, when it goes by email, queues it. Call it with the purchase locked. One
- * that no longer fits is refused before anything is sent, so the page opens WhatsApp only after this.
+ * that no longer fits is refused before anything is sent, so the page opens WhatsApp only after this. Returns the id of
+ * one that the CRM has to be asked for, once this is recorded.
  */
-async function send(queries: Queries, author: Author, card: BoardCard, body: Record<string, unknown>) {
+async function send(queries: Queries, author: Writer, store: Store, card: BoardCard, body: Record<string, unknown>) {
   const form = readForm(body);
   const { id, kind, channel } = form;
   const [orderId, saleId] = card.kind === "order" ? [card.id, null] : [null, card.id];
@@ -65,34 +68,56 @@ async function send(queries: Queries, author: Author, card: BoardCard, body: Rec
   );
   if (rows[0]) {
     if (!rows[0].same) throw new Refusal("invalid", { id: "invalid" });
-    return;
+    return null;
   }
-  const recipient = channel === "whatsapp" ? card.whatsapp : card.email;
-  if (!recipient || (kind !== "talk" && kind !== messageKind(card))) throw new Refusal("not_now");
+  const recipient = channel === "email" ? card.email : card.whatsapp;
+  if (!recipient || (channel === "crm" && !goesByCrm(store, card)) || (kind !== "talk" && kind !== messageKind(card))) throw new Refusal("not_now");
+  await checkLast(queries, store, card, form.despite);
   await queries.query(
-    "INSERT INTO purchase_messages (id, order_id, sale_id, kind, channel, recipient, user_id) VALUES ($1, $2, $3, $4, $5, $6, $7)",
-    [id, orderId, saleId, kind, channel, recipient, author.id],
+    `INSERT INTO purchase_messages (id, order_id, sale_id, kind, channel, recipient, user_id, crm_outcome, request, next_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CASE WHEN $8::text IS NOT NULL THEN now() + interval '30 seconds' END)`,
+    [id, orderId, saleId, kind, channel, recipient, author.id, ...(channel === "crm" ? ["asking", JSON.stringify(requestOf(card, form, author))] : [null, null])],
   );
-  if (channel === "whatsapp") return;
+  // The first try is by whoever clicked. If it stops half way, the job asks from what is recorded here.
+  if (channel === "crm") return id;
+  if (channel === "whatsapp") return null;
   const soon = Date.now() + goodForMs;
   const until = kind === "pay" && card.kind === "order" ? Math.min(soon, Date.parse(card.expiresAt)) : soon;
   await queueEmail(queries, `message:${id}`, recipient, card.test, await emailOf(queries, card, form), new Date(until));
+  return null;
 }
 
-export const writeAboutOrder = (store: Store, author: Author, number: string, body: Record<string, unknown>) =>
-  store.database.transaction(async (queries) => {
+/**
+ * Refuses another message while the last one, by the CRM, may still leave, and after that until the person says that
+ * they looked at the conversation. Where the CRM is off nobody can look, so only the time counts.
+ */
+async function checkLast(queries: Queries, { crm }: Store, card: BoardCard, despite: string | undefined) {
+  const last = await lastOf(queries, card);
+  if (last?.holds) {
+    if (!last.free || (crm && despite !== last.id)) throw new Refusal("message_unsure");
+  } else if (despite && (last?.id !== despite || last.state === "sent")) {
+    throw new Refusal("message_sent");
+  }
+}
+
+export async function writeAboutOrder(store: Store, author: Writer, number: string, body: Record<string, unknown>) {
+  const asked = await store.database.transaction(async (queries) => {
     const { id } = await lockOrder(queries, "number", orderNumber(number));
     const [card] = await readOrderCards(store, queries, "WHERE id = $1", [id]);
-    if (card) await send(queries, author, card, body);
+    return card ? send(queries, author, store, card, body) : null;
   });
+  if (asked) await askFirst(store, asked);
+}
 
-export const writeAboutSale = (store: Store, author: Author, id: string, body: Record<string, unknown>) =>
-  store.database.transaction(async (queries) => {
+export async function writeAboutSale(store: Store, author: Writer, id: string, body: Record<string, unknown>) {
+  const asked = await store.database.transaction(async (queries) => {
     if (isUuid(id)) await queries.query("SELECT 1 FROM won_sales WHERE id = $1 FOR UPDATE", [id]);
     const [card] = isUuid(id) ? await readSaleCards(store, queries, "WHERE version > 0 AND id = $1", [id]) : [];
     if (!card) throw new Refusal("not_found");
-    await send(queries, author, card, body);
+    return send(queries, author, store, card, body);
   });
+  if (asked) await askFirst(store, asked);
+}
 
 /** WhatsApp was opened, and nothing was sent. An email cannot be taken back. */
 async function forgetMessage(store: Store, id: string) {

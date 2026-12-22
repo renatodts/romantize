@@ -37,7 +37,7 @@ export function teamIntegrationRoutes(store: Store | null, integration: Integrat
   return routes;
 }
 
-export async function readStatus({ database, test }: Store, { receiveKey, readKey, send, feed }: Integration): Promise<IntegrationStatus> {
+export async function readStatus({ database, test, crm }: Store, { receiveKey, readKey, send, feed }: Integration): Promise<IntegrationStatus> {
   const { rows } = await database.query<{
     last_in: Date | null;
     last_out: Date | null;
@@ -48,7 +48,7 @@ export async function readStatus({ database, test }: Store, { receiveKey, readKe
     contacts: number;
   }>(
     `SELECT (SELECT max(at) FROM integration_messages WHERE direction = 'in') AS last_in,
-       (SELECT max(at) FROM integration_messages WHERE direction = 'out' AND result IN ('sent', 'simulated')) AS last_out,
+       (SELECT max(at) FROM integration_messages WHERE direction = 'out' AND type = 'order.changed' AND result IN ('sent', 'simulated')) AS last_out,
        (SELECT feed_read_at FROM integration_state) AS last_read,
        COALESCE((SELECT feed_problem FROM integration_state), '') AS problem,
        (SELECT count(*)::integer FROM (SELECT order_id, max(version) AS version FROM order_changes GROUP BY order_id) AS latest
@@ -73,6 +73,7 @@ export async function readStatus({ database, test }: Store, { receiveKey, readKe
     isRead: readKey !== null,
     sends: send ? "on" : test ? "simulated" : "off",
     feeds: feed !== null,
+    writes: crm !== null,
     lastIn: row?.last_in?.toISOString() ?? null,
     lastOut: row?.last_out?.toISOString() ?? null,
     lastRead: row?.last_read?.toISOString() ?? null,

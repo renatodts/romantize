@@ -26,6 +26,8 @@ export type StoreProblem =
   | "label_refused"
   | "sale_over"
   | "too_many_waiting"
+  | "message_unsure"
+  | "message_sent"
   | "unavailable";
 
 /** Why something was not done. Inside a transaction, it also undoes it. */
