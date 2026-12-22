@@ -137,7 +137,7 @@ test("orders, products and staff stay as they were when customers get accounts",
   await migrate(connection);
   const [orders = [], ...others] = await read();
   expect(orders).toEqual(before[0]?.map((row) => expect.objectContaining({ ...row, customer_id: null })));
-  expect(others).toEqual(before.slice(1).map((rows, table) => (table === 2 ? tracked(rows) : rows)));
+  expect(others).toEqual(before.slice(1).map((rows, table) => (table === 2 ? tracked(rows) : table === 6 ? rows.map((row) => ({ ...row, send_until: null })) : rows)));
   // The version still running keeps making orders as it did.
   await run(order("b", "expired"));
 });
@@ -194,4 +194,22 @@ test("a refund of the version before parts goes on being all of the payment", as
   const { rows: after } = await connection.query("SELECT * FROM refunds");
   const part = { cents: null, kept_shipping_cents: 0, kept_return_cents: 0, asked_at: null, by_hand: false };
   expect(after).toEqual([{ ...before[0], ...part, request_key: expect.any(String) }]);
+});
+
+test("a sale that had already changed after it was paid still asks for someone to look at it", async () => {
+  const connection = connect(new PGlite());
+  const dir = await folder({});
+  for (const file of await readdir(migrationsDir)) {
+    if (file < "20261228000000") await cp(new URL(file, migrationsDir), new URL(file, dir));
+  }
+  await migrate(connection, dir);
+  await connection.query(
+    `INSERT INTO won_sales (external_id, version, test, access_key, late_at) VALUES ('changed', 4, true, 'k', now()), ('same', 3, true, 'k', NULL)`,
+  );
+  await migrate(connection);
+  const { rows } = await connection.query("SELECT external_id, late_terms, checked_terms FROM won_sales ORDER BY external_id");
+  expect(rows).toEqual([
+    { external_id: "changed", late_terms: "", checked_terms: null },
+    { external_id: "same", late_terms: null, checked_terms: null },
+  ]);
 });
