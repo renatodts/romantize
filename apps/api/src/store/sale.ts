@@ -4,12 +4,19 @@ import { readSettings } from "../admin/settings.ts";
 import type { Queries } from "../database.ts";
 import type { Store } from "./store.ts";
 
+/** More than any order takes. */
+const unlimited = 1_000_000;
+
 /** SQL: the units of `product_sizes` that waiting orders hold. Test orders and real ones never compete. */
-export const heldUnits = (test: string, except = "NULL") => `(
+const heldUnits = (test: string, except = "NULL") => `(
   SELECT COALESCE(sum(order_items.quantity), 0)::integer FROM order_items
   JOIN orders ON orders.id = order_items.order_id
   WHERE order_items.size_id = product_sizes.id AND orders.status = 'awaiting_payment'
     AND orders.test = ${test} AND orders.id IS DISTINCT FROM ${except}::uuid)`;
+
+/** SQL: the units of `product_sizes` left to sell. A candle of `products` without stock control never runs out. */
+export const freeUnits = (test: string, except?: string) =>
+  `CASE WHEN products.tracks_stock THEN product_sizes.stock - ${heldUnits(test, except)} ELSE ${unlimited} END`;
 
 /** SQL: whether a size of `product_sizes` has all it needs to be sent. */
 export const isPacked = `(product_sizes.weight_g IS NOT NULL AND product_sizes.length_cm IS NOT NULL
@@ -37,7 +44,7 @@ export interface Item {
   widthCm: number;
   heightCm: number;
   sale: Sale;
-  /** Units nobody holds. */
+  /** Units left to sell. */
   free: number;
 }
 
@@ -53,7 +60,7 @@ export async function readItem(queries: Queries, sizeId: unknown, test: boolean)
        product_sizes.price_cents AS "priceCents", product_sizes.weight_g AS "weightG",
        product_sizes.length_cm AS "lengthCm", product_sizes.width_cm AS "widthCm",
        product_sizes.height_cm AS "heightCm", ${isPacked} AS packed,
-       product_sizes.stock - ${heldUnits("$2")} AS free
+       ${freeUnits("$2")} AS free
      FROM product_sizes JOIN products ON products.id = product_sizes.product_id
      WHERE product_sizes.id = $1 AND products.published AND product_sizes.removed_at IS NULL
        AND product_sizes.price_cents IS NOT NULL AND product_sizes.photo_id IS NOT NULL`,

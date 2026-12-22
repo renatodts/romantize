@@ -25,6 +25,7 @@ interface SizeDraft extends SizeForm {
 type Draft = Omit<ProductForm, "sizes" | "photos"> & {
   collection: string;
   description: string;
+  tracksStock: boolean;
   photos: ExtraPhoto[];
   sizes: SizeDraft[];
 };
@@ -49,8 +50,19 @@ function draftSize(size: PanelSize): SizeDraft {
 }
 
 function draftOf(product: PanelProduct): Draft {
-  const { version, name, scent, mood, collection, description, published, photos, sizes } = product;
-  return { version, name, scent, mood, collection, description, published, photos, sizes: sizes.map(draftSize) };
+  const { version, name, scent, mood, collection, description, published, tracksStock, photos, sizes } = product;
+  return {
+    version,
+    name,
+    scent,
+    mood,
+    collection,
+    description,
+    published,
+    tracksStock,
+    photos,
+    sizes: sizes.map(draftSize),
+  };
 }
 
 const emptySize = (key: string): SizeDraft => ({
@@ -142,6 +154,11 @@ export function ProductPage({ product, collections }: ProductPageProps) {
             <Card>
               <CardContent className="grid gap-5 md:grid-cols-2">
                 <PublishedField checked={draft.published} onChange={(published) => change({ published })} />
+                <StockField
+                  checked={draft.tracksStock}
+                  saved={saved.tracksStock}
+                  onChange={(tracksStock) => change({ tracksStock })}
+                />
                 <TextField
                   label="Nome"
                   value={draft.name}
@@ -262,6 +279,39 @@ function PublishedField({ checked, onChange }: { checked: boolean; onChange: (ch
         <FieldDescription id={`${id}-hint`}>
           Para aparecer no site, cada tamanho precisa de preço, foto e descrição da foto.
         </FieldDescription>
+      </FieldContent>
+    </Field>
+  );
+}
+
+interface StockFieldProps {
+  checked: boolean;
+  /** What is stored now. */
+  saved: boolean;
+  onChange: (checked: boolean) => void;
+}
+
+function StockField({ checked, saved, onChange }: StockFieldProps) {
+  const id = useId();
+  return (
+    <Field orientation="horizontal" className="md:col-span-2">
+      <Switch id={id} checked={checked} onCheckedChange={onChange} aria-describedby={`${id}-hint`} />
+      <FieldContent>
+        <FieldLabel htmlFor={id}>Controlar estoque</FieldLabel>
+        <FieldDescription id={`${id}-hint`}>
+          {checked
+            ? "O site vende só até a quantidade contada de cada tamanho."
+            : "O site vende todos os tamanhos sem precisar de quantidade, e a vela nunca aparece como esgotada."}
+        </FieldDescription>
+        {checked && !saved && (
+          <p role="status" className="text-sm">
+            Ao salvar, volta a valer a última contagem. Antes disso, confira a quantidade em{" "}
+            <Link to="/admin/estoque" className="underline underline-offset-4">
+              Estoque
+            </Link>
+            .
+          </p>
+        )}
       </FieldContent>
     </Field>
   );

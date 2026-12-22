@@ -63,6 +63,9 @@ test("what the team typed before the collections became records stays as it was"
   ).rejects.toThrow();
 });
 
+/** Candles of before the stock control could be turned off. Each one goes on being counted. */
+const tracked = (rows: object[]) => rows.map((row) => ({ ...row, tracks_stock: true }));
+
 /** The statements that made an order before there was a pickup. */
 const order = (key: string, status: string) => `
     INSERT INTO orders (access_key, request_key, request_hash, test, status, name, email, whatsapp, cpf, cep, street,
@@ -134,7 +137,7 @@ test("orders, products and staff stay as they were when customers get accounts",
   await migrate(connection);
   const [orders = [], ...others] = await read();
   expect(orders).toEqual(before[0]?.map((row) => expect.objectContaining({ ...row, customer_id: null })));
-  expect(others).toEqual(before.slice(1));
+  expect(others).toEqual(before.slice(1).map((rows, table) => (table === 2 ? tracked(rows) : rows)));
   // The version still running keeps making orders as it did.
   await run(order("b", "expired"));
 });
@@ -169,7 +172,7 @@ test("orders of the last version stay as they were, neither prepared nor sent, a
   };
   expect(after[0]).toEqual(before[0]?.map((row) => ({ ...row, ...untouched })));
   expect(after[1]).toEqual(before[1]?.map((row) => ({ ...row, state_register: "" })));
-  expect(after.slice(2)).toEqual(before.slice(2));
+  expect(after.slice(2)).toEqual(before.slice(2).map((rows, table) => (table === 2 ? tracked(rows) : rows)));
   // The version still running keeps making orders as it did.
   await run(order("c", "expired"));
 });

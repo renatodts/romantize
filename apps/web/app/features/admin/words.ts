@@ -94,6 +94,7 @@ export function describeChange({ field, size, from, to }: LogChange, area: LogAr
   if (field === "photos") return from === to ? "mais fotos: alteradas" : `mais fotos: de ${from} para ${to}`;
   if (field === "collectionOrder") return `ordem: ${to}`;
   const name = fieldNames[field] ?? field;
+  if (field === "tracksStock") return `controle de estoque ${to ? "ligado" : "desligado"}`;
   if (field === "pickup") return `${name} ${to ? "ligada" : "desligada"}`;
   const text = (value: LogChange["from"]) => {
     if (value === null || value === "") return "vazio";

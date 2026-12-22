@@ -10,6 +10,8 @@ test("each change reads as a sentence", () => {
   expect(read("stock", 0, 12, "150 g")).toBe("150 g: estoque de 0 para 12");
   expect(read("published", true, false)).toBe("retirado do site");
   expect(read("sizeRemoved", 5000, null, "100 g")).toBe("tamanho 100 g removido");
+  expect(read("tracksStock", true, false)).toBe("controle de estoque desligado");
+  expect(read("tracksStock", false, true)).toBe("controle de estoque ligado");
   expect(read("pickup", false, true)).toBe("retirada em Florianópolis ligada");
   expect(read("legalName", "", "Romantize Ltda")).toBe("razão social de vazio para Romantize Ltda");
 });

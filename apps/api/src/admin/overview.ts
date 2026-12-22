@@ -34,7 +34,7 @@ export async function readOverview(queries: Queries): Promise<Overview> {
     if (!product.published) continue;
     for (const size of product.sizes) {
       const about = { productId: product.id, product: product.name, size: size.label };
-      const gaps = sizeGaps(size);
+      const gaps = sizeGaps(size, product);
       const ofProduct = gaps.filter((gap) => gap !== "stock");
       if (ofProduct.length > 0) missing.push({ area: "product", ...about, gaps: ofProduct });
       if (gaps.includes("stock")) missing.push({ area: "stock", ...about, gaps: ["stock"] });

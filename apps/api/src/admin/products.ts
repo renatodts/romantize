@@ -13,7 +13,7 @@ const maxPhotos = 10;
 export async function listProducts(queries: Queries, id?: string) {
   const { rows } = await queries.query<PanelProduct>(
     `SELECT products.id, products.collection, products.name, products.scent, products.mood,
-       products.description, products.published, products.version,
+       products.description, products.published, products.tracks_stock AS "tracksStock", products.version,
        COALESCE(json_agg(json_build_object(
          'id', product_sizes.id,
          'label', product_sizes.label,
@@ -99,6 +99,7 @@ function readForm(body: Record<string, unknown>) {
         ? undefined
         : fields.paragraphs("description", body.description, { max: 1500 }),
     published,
+    tracksStock: typeof body.tracksStock === "boolean" ? body.tracksStock : undefined,
   };
   const list: unknown[] = Array.isArray(body.sizes) ? body.sizes : [];
   if (list.length > maxSizes) fields.refuse("sizes", "invalid");
@@ -229,8 +230,16 @@ export async function saveProduct(
     }
     await queries.query(
       `UPDATE products SET name = $2, scent = $3, mood = $4, published = $5, description = COALESCE($6, description),
-         version = version + 1, updated_at = now() WHERE id = $1`,
-      [id, product.name, product.scent, product.mood, product.published, product.description ?? null],
+         tracks_stock = COALESCE($7, tracks_stock), version = version + 1, updated_at = now() WHERE id = $1`,
+      [
+        id,
+        product.name,
+        product.scent,
+        product.mood,
+        product.published,
+        product.description ?? null,
+        product.tracksStock ?? null,
+      ],
     );
 
     const after = (await readProduct(queries, id)) as PanelProduct;
@@ -242,7 +251,7 @@ export async function saveProduct(
 }
 
 function productChanges(before: PanelProduct, after: PanelProduct) {
-  const changes: LogChange[] = compare(before, after, ["name", "scent", "mood", "description", "published"]);
+  const changes: LogChange[] = compare(before, after, ["name", "scent", "mood", "description", "published", "tracksStock"]);
   const old = new Map(before.sizes.map((size) => [size.id, size]));
   const flat = (size: PanelSize) => ({ ...size, photo: size.photo?.id ?? null });
   for (const size of after.sizes) {

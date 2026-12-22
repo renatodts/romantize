@@ -323,6 +323,48 @@ test("a stock count asks for a reason, and shows who made it", async () => {
   await page.keyboard.press("Escape");
 });
 
+test("a candle without stock control needs no number, and can be counted before it is back on", async () => {
+  const control = page.getByLabel("Controlar estoque");
+  const open = async () => {
+    await menu("Produtos").click();
+    await page.getByRole("link", { name: "Tesouros", exact: true }).click();
+  };
+  await open();
+  await expect(control).toBeChecked();
+  await control.click();
+  await expect(page.getByText("a vela nunca aparece como esgotada")).toBeVisible();
+  await save();
+  await expect(page.getByText("Tudo salvo.")).toBeVisible();
+  await page.reload();
+  await expect(control).not.toBeChecked();
+
+  await menu("Estoque").click();
+  const row = page.getByRole("row", { name: "Tesouros" });
+  await expect(row).toContainText("Sem controle");
+  await expect(page.getByRole("row", { name: "Belém" })).toContainText("20");
+  await row.getByRole("button", { name: "Atualizar" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("este número não limita a venda");
+  await dialog.getByLabel("Quantidade agora").fill("6");
+  await dialog.getByLabel("Motivo").selectOption("Correção da contagem");
+  await dialog.getByRole("button", { name: "Salvar quantidade" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(row).toContainText("Sem controle");
+  await row.getByRole("button", { name: "Atualizar" }).click();
+  await dialog.getByRole("link", { name: "abra a vela" }).click();
+
+  await expect(heading("Tesouros")).toBeVisible();
+  await control.click();
+  await expect(page.getByText("volta a valer a última contagem")).toBeVisible();
+  await save();
+  await expect(page.getByText("Tudo salvo.")).toBeVisible();
+  await expect(page.getByText("volta a valer a última contagem")).toHaveCount(0);
+  await menu("Estoque").click();
+  await expect(row).toContainText("6");
+  await menu("Início").click();
+  await expect(page.getByText("controle de estoque desligado")).toBeVisible();
+});
+
 test("company data appears in the footer, and every button uses the new number", async () => {
   await menu("Empresa").click();
   await page.getByLabel("Razão social").fill("Romantize Ltda");

@@ -89,6 +89,8 @@ In test, each service whose variable is missing is simulated: two made-up shippi
 
 "Adicionar" appears on a candle when the panel has the company data, the origin CEP and the preparation time, and that size has its weight, measures, price and stock. "Início" in the panel lists what is missing.
 
+A candle whose "Controlar estoque" is off in the panel (`products.tracks_stock`) sells in every size without a count, up to the limit of one purchase. Its orders write nothing in the stock. The last count stays stored, can still be corrected in "Estoque", and is valid again when the control is turned on. `freeUnits`, in `sale.ts`, is the one rule of how many units are left: the catalog, the purchase and the payment all read it.
+
 The bag holds nothing. An order holds its units for an hour, and an open Pix or a card being checked keeps them. The price and shipping are always worked out again by the API, and an order whose total changed is refused. An order opens only with its key, which is in its address after the `#`, so it never reaches a server log. Keep it out of logs, emails to others and analytics.
 
 Pickup is offered when it is switched on in the panel. Its order has no address and no shipping cost.
