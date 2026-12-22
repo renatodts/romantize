@@ -396,6 +396,42 @@ export function moveOf(card: BoardCard, to: BoardColumn): Move {
   return { to, ...verdict, title: verdict.title ?? title };
 }
 
+/** What a column says while a card is over the board, before it is let go. */
+export interface Drop {
+  verdict: Move["verdict"];
+  title: string;
+  detail: string;
+}
+
+const opening: Partial<Record<Panel, [title: string, detail: string]>> = {
+  send: ["Abre o envio", "Etiqueta ou código de rastreio."],
+  cancel: ["Abre o cancelamento", "Nada é cancelado ao soltar."],
+  received: ["Abre o pagamento", "O dinheiro já entrou?"],
+  collect: ["Pede confirmação", "O cliente já retirou?"],
+  delivered: ["Pede confirmação", "O pedido foi entregue?"],
+  returned: ["Pede confirmação", "O pacote voltou?"],
+  decide: ["Pede confirmação", "O cliente vai ficar com o pedido?"],
+};
+
+function refusedTitle(card: BoardCard, to: BoardColumn) {
+  if (card.kind === "sale" ? card.state === "canceled" : card.askedAt || card.status === "canceled" || card.status === "expired") return "Não dá";
+  if (to === "canceling") return "Não por aqui";
+  return boardColumns.indexOf(to) < boardColumns.indexOf(card.column ?? "customer") ? "Não volta" : "Ainda não";
+}
+
+export function dropOf(card: BoardCard, to: BoardColumn): Drop {
+  const { verdict, act, panel, detail } = moveOf(card, to);
+  if (verdict === "now") {
+    return { verdict, title: "Solte aqui", detail: act === "prepare" ? "Começa o preparo na hora." : "Desfaz o preparo na hora." };
+  }
+  if (verdict === "refused") return { verdict, title: refusedTitle(card, to), detail };
+  if (panel === "undelivered") {
+    return { verdict, title: "Pede confirmação", detail: `Desfazer a ${card.kind === "order" && card.pickup ? "retirada" : "entrega"}?` };
+  }
+  const [title, words] = (panel && opening[panel]) ?? ["Pede confirmação", detail];
+  return { verdict, title, detail: words };
+}
+
 /** The destinations to offer, the ones that fit first. "Cancelamento" is told apart, and nothing goes back to the customer. */
 export function movesOf(card: BoardCard): Move[] {
   const from = card.column ?? (card.kind === "order" && card.stage ? stageColumns[card.stage] : null);

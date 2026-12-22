@@ -1,6 +1,6 @@
 import { formatPhone, formatPrice, keptCosts, paidWith, type TeamOrder } from "@romantize/core";
 import type { ReactNode } from "react";
-import { moveOf, type OrderPanel, type Panel } from "./card-words";
+import { type Act, moveOf, type OrderPanel, type Panel } from "./card-words";
 import { Invoice, orderPanels } from "./order-panels";
 import { orderMoments } from "./purchase-history";
 import { Box, Customer, History, Notice, PurchaseFrame, SideBox, Values } from "./purchase-frame";
@@ -17,7 +17,8 @@ export function OrderDialog({ found }: { found: TeamOrder }) {
   const dialog = useDialog(`/admin/orders/${found.order.number}`, found);
   const { current, panel, now, close, done, update, fail, open, back, reload } = dialog;
   const { card } = current;
-  const { act, busy } = useActs(card.number, reload);
+  const { act: does, busy } = useActs(reload);
+  const act = (name: Act) => does(card, name);
   const tools = { open, act };
   const Panel = orderPanels[panel as OrderPanel];
   const canCancel = card.askedAt === null && moveOf(card, "canceling").verdict !== "refused";

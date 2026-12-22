@@ -1,3 +1,4 @@
+import type { BoardCard } from "@romantize/core";
 import { useState } from "react";
 import { toast } from "sonner";
 import { api } from "./api";
@@ -8,23 +9,23 @@ import { errorMessage } from "./words";
 export const undoMs = 8000;
 
 /** The steps that change an order at once, without opening it. What was done can be taken back from its message. */
-export function useActs(number: number | null, onDone: () => Promise<void>) {
+export function useActs(onDone: () => Promise<void>) {
   const [busy, setBusy] = useState(false);
-  const send = async (name: Act, isUndo = false) => {
+  const send = async (number: number, name: Act, isUndo = false) => {
     const { step, body, done, undo } = doings[name];
     try {
       await api.post(`/admin/orders/${number}/${step}`, body);
-      toast.success(done, isUndo ? {} : { duration: undoMs, action: { label: "Desfazer", onClick: () => void send(undo, true) } });
+      toast.success(done, isUndo ? {} : { duration: undoMs, action: { label: "Desfazer", onClick: () => void send(number, undo, true) } });
     } catch (error) {
       toast.error(errorMessage(error));
     }
     // Refused or not, the page shows how it is now.
     await onDone();
   };
-  const act = async (name: Act) => {
-    if (busy || number === null) return;
+  const act = async (card: BoardCard, name: Act) => {
+    if (busy || card.kind === "sale") return;
     setBusy(true);
-    await send(name);
+    await send(card.number, name);
     setBusy(false);
   };
   return { act, busy };

@@ -1,27 +1,26 @@
 import type { BoardCard } from "@romantize/core";
 import { Ellipsis } from "lucide-react";
-import { useLocation, useNavigate } from "react-router";
-import { pathOf } from "./board-card";
 import { CardMenu } from "./card-menu";
-import { askOf, cardName, mainOf, type Panel } from "./card-words";
+import { type Act, askOf, cardName, mainOf, type Panel } from "./card-words";
 import { menuItems } from "./purchase-menu";
 import { SendButton, TalkButton } from "./send-button";
 import { Button } from "./ui/button";
 import { useActs } from "./use-acts";
+import { useOpen } from "./use-open";
 
 const small = "size-11 shrink-0 has-[>svg]:px-0 lg:size-[34px]";
 
 /** The buttons of a card: the next step, the conversation and everything else. */
 export function CardActions({ card, onDone }: { card: BoardCard; onDone: () => Promise<void> }) {
-  const navigate = useNavigate();
-  const { search } = useLocation();
-  const { act, busy } = useActs(card.kind === "order" ? card.number : null, onDone);
-  const open = (panel: Panel) => void navigate({ pathname: pathOf(card), search }, { state: { fromBoard: true, panel }, preventScrollReset: true });
+  const { act: does, busy } = useActs(onDone);
+  const act = (name: Act) => does(card, name);
+  const opens = useOpen();
+  const open = (panel: Panel) => opens(card, panel);
   const main = mainOf(card);
   const message = askOf(card);
   const asks = main?.does === "ask" && message;
   return (
-    <div className="relative z-10 mt-[3px] flex flex-wrap justify-end gap-1.5">
+    <div data-actions className="relative z-10 mt-[3px] flex flex-wrap justify-end gap-1.5">
       {asks && <SendButton card={card} message={message} label={main.label} />}
       {main && main.does !== "ask" && (
         <Button

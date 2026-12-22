@@ -25,6 +25,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--normal-text": "var(--popover-foreground)",
           "--normal-border": "var(--border)",
           "--border-radius": "var(--radius)",
+          // What it offers can be used while a dialog is open, which turns off the page behind it.
+          pointerEvents: "auto",
         } as React.CSSProperties
       }
       {...props}

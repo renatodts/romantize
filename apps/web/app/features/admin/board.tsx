@@ -1,12 +1,17 @@
 import { type Board, type BoardColumn, boardColumns, mostCards } from "@romantize/core";
-import { type TouchEvent, useEffect, useRef, useState } from "react";
+import { Ban, Check, PanelTopOpen } from "lucide-react";
+import { type PointerEvent, type TouchEvent, useEffect, useRef, useState } from "react";
 import { PurchaseCard } from "./board-card";
 import { CardActions } from "./card-actions";
-import { columnHints, columnNames, emptyColumns, firstColumn } from "./card-words";
+import { columnHints, columnNames, type Drop, dropOf, emptyColumns, firstColumn, moveOf } from "./card-words";
 import { cn } from "./ui/cn";
+import { useActs } from "./use-acts";
+import { useDrag } from "./use-drag";
+import { useOpen } from "./use-open";
 
-/** "Cancelamento" is there only while there is something in it. */
-const columnsOf = ({ counts }: Board) => boardColumns.filter((column) => column !== "canceling" || counts.canceling > 0);
+/** "Cancelamento" is there only while there is something in it, or a card could be taken to it. */
+const columnsOf = ({ counts }: Board, isDragging = false) =>
+  boardColumns.filter((column) => column !== "canceling" || counts.canceling > 0 || isDragging);
 
 interface BoardProps {
   board: Board;
@@ -14,35 +19,131 @@ interface BoardProps {
   onDone: () => Promise<void>;
 }
 
-export function BoardColumns({ board, ...props }: BoardProps) {
+/** The board with a card already in the column it is going to. */
+function withMoved(board: Board, moved: { id: string; to: BoardColumn } | null): Board {
+  const from = moved && board.cards.find(({ id }) => id === moved.id)?.column;
+  if (!moved || !from || from === moved.to) return board;
+  const { id, to } = moved;
+  return {
+    ...board,
+    cards: board.cards.map((card) => (card.id === id ? { ...card, column: to } : card)),
+    counts: { ...board.counts, [from]: board.counts[from] - 1, [to]: board.counts[to] + 1 },
+  };
+}
+
+/** Every column, for a computer. A card can be taken from one to another. */
+export function BoardColumns({ board: found, now, onDone }: BoardProps) {
+  const area = useRef<HTMLDivElement>(null);
+  const [moved, setMoved] = useState<{ id: string; to: BoardColumn } | null>(null);
+  const { act } = useActs(onDone);
+  const open = useOpen();
+  const board = withMoved(found, moved);
+  const cardOf = (id: string) => found.cards.find((card) => card.id === id);
+
+  async function drop(id: string, to: BoardColumn) {
+    const card = cardOf(id);
+    if (!card || card.column === to) return;
+    const move = moveOf(card, to);
+    if (move.panel) return open(card, move.panel);
+    if (!move.act) return;
+    setMoved({ id, to });
+    await act(card, move.act);
+    setMoved(null);
+  }
+
+  const { drag, ghost, start, cancel } = useDrag({ board: area, onDrop: (id, to) => void drop(id, to) });
+  const taken = drag && cardOf(drag.id);
+  const isGone = drag !== null && !taken;
+  // It left the board while it was in the air.
+  useEffect(() => {
+    if (isGone) cancel();
+  }, [isGone, cancel]);
+
   return (
-    <div className="flex min-h-0 flex-1 gap-2.5 overflow-x-auto max-lg:hidden">
-      {columnsOf(board).map((column) => (
-        <section key={column} aria-label={columnNames[column]} className="flex min-w-[186px] flex-1 flex-col rounded-t-xl bg-muted">
+    <div ref={area} className="flex min-h-0 flex-1 gap-2.5 overflow-x-auto max-lg:hidden">
+      {columnsOf(board, Boolean(taken)).map((column) => (
+        <section key={column} data-drop={column} aria-label={columnNames[column]} className="flex min-w-[186px] flex-1 flex-col rounded-t-xl bg-muted">
           <header className="px-3 pt-2.5 pb-2">
             <h2 className="flex justify-between text-[15px] font-semibold">
               {columnNames[column]}
-              <span className="font-medium text-muted-foreground">{board.counts[column]}</span>
+              {(column !== "canceling" || board.counts.canceling > 0) && (
+                <span className="font-medium text-muted-foreground">{board.counts[column]}</span>
+              )}
             </h2>
-            <p className="text-[13px] text-muted-foreground">{columnHints[column]}</p>
+            <p className="text-[13px] text-muted-foreground">
+              {column === "canceling" && board.counts.canceling === 0 ? "Pedir ou decidir" : columnHints[column]}
+            </p>
           </header>
-          <ColumnCards board={board} column={column} {...props} className="min-h-0 flex-1 overflow-y-auto px-2 pb-4" />
+          <div className="relative flex min-h-0 flex-1 flex-col">
+            <ColumnCards
+              board={board}
+              column={column}
+              now={now}
+              onDone={onDone}
+              onTake={start}
+              taken={taken?.id}
+              className="min-h-0 flex-1 overflow-y-auto px-2 pb-4"
+            />
+            {taken && taken.column !== column && <DropPlace {...dropOf(taken, column)} isOver={drag.over === column} />}
+          </div>
         </section>
       ))}
+      {taken && (
+        <div ref={ghost} aria-hidden="true" inert className="pointer-events-none fixed top-0 left-0 z-40" style={{ width: drag.width }}>
+          <PurchaseCard card={taken} now={now} className="-rotate-3 shadow-[0_14px_34px_#2f211a55]">
+            <CardActions card={taken} onDone={onDone} />
+          </PurchaseCard>
+        </div>
+      )}
     </div>
   );
 }
 
-function ColumnCards({ board, column, now, onDone, className }: BoardProps & { column: BoardColumn; className?: string }) {
+const looks = {
+  now: { Icon: Check, className: "border-[#3f6b4a] bg-[#e4eee5] text-[#28492f]" },
+  opens: { Icon: PanelTopOpen, className: "border-ring bg-[#f8e9e0] text-[#74351f]" },
+  refused: { Icon: Ban, className: "border-input bg-muted text-muted-foreground" },
+};
+
+/** What letting go in a column does, over its cards. */
+function DropPlace({ verdict, title, detail, isOver }: Drop & { isOver: boolean }) {
+  const { Icon, className } = looks[verdict];
+  return (
+    <div
+      className={cn(
+        "absolute inset-0 z-20 flex flex-col items-center gap-2 rounded-t-[10px] border-2 border-dashed px-3 pt-[90px] text-center text-sm",
+        className,
+        isOver && verdict !== "refused" && "border-solid",
+      )}
+    >
+      <Icon className="size-[30px] shrink-0" strokeWidth={1.8} aria-hidden="true" />
+      <b className="text-base font-semibold">{title}</b>
+      <span>{detail}</span>
+    </div>
+  );
+}
+
+interface CardsProps extends BoardProps {
+  column: BoardColumn;
+  className?: string;
+  /** Only where a card can be taken to another column. */
+  onTake?: (event: PointerEvent<HTMLElement>, id: string) => void;
+  /** The card that is in the air. */
+  taken?: string;
+}
+
+function ColumnCards({ board, column, now, onDone, className, onTake, taken }: CardsProps) {
   const cards = board.cards.filter((card) => card.column === column);
   const others = board.counts[column] - cards.length;
   return (
     <div className={cn("grid content-start gap-3 lg:gap-2", className)}>
       {cards.length === 0 && <p className="px-1 py-2 text-sm text-muted-foreground">{emptyColumns[column]}</p>}
       {cards.map((card) => (
-        <PurchaseCard key={card.id} card={card} now={now}>
-          <CardActions card={card} onDone={onDone} />
-        </PurchaseCard>
+        <div key={card.id} className={cn("min-w-0", card.id === taken && "opacity-35")} onPointerDown={onTake && ((event) => onTake(event, card.id))}>
+          <PurchaseCard card={card} now={now}>
+            <CardActions card={card} onDone={onDone} />
+          </PurchaseCard>
+        </div>
       ))}
       {others > 0 && (
         <p className="px-1 text-sm text-muted-foreground">

@@ -57,6 +57,7 @@ export function CardLink({ card, className }: { card: BoardCard; className?: str
       to={{ pathname: pathOf(card), search }}
       state={{ fromBoard: true }}
       preventScrollReset
+      draggable={false}
       className={cn("min-w-0 truncate outline-none after:absolute after:inset-0 after:rounded-[inherit] focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50", className)}
     >
       {cardName(card)}
@@ -78,7 +79,7 @@ export function Contact({ card }: { card: BoardCard }) {
 
 const mostItems = 3;
 
-export function PurchaseCard({ card, now, children }: { card: BoardCard; now: Date; children?: ReactNode }) {
+export function PurchaseCard({ card, now, className, children }: { card: BoardCard; now: Date; className?: string; children?: ReactNode }) {
   const items = card.items.slice(0, mostItems);
   const others = card.items.length - items.length;
   return (
@@ -86,6 +87,7 @@ export function PurchaseCard({ card, now, children }: { card: BoardCard; now: Da
       className={cn(
         "relative grid grid-cols-[minmax(0,1fr)] gap-[5px] rounded-[10px] border bg-card p-3.5 text-[15px] shadow-xs lg:p-2.5 lg:text-sm lg:leading-[1.4]",
         isRed(card) && "border-l-4 border-l-destructive",
+        className,
       )}
     >
       <h3 className="flex items-baseline gap-1.5 text-base font-semibold lg:text-[15px]">

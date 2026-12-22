@@ -4,6 +4,7 @@ import {
   askOf,
   contactText,
   doings,
+  dropOf,
   firstColumn,
   isPanelFor,
   mailUrl,
@@ -226,6 +227,34 @@ describe("a move", () => {
   test("is offered with the ones that fit first, and never to the column it is in", () => {
     expect(movesOf(preparing()).map(({ title }) => title)).toEqual(["Voltar para A preparar", "Mover para Enviado", "Concluído"]);
     expect(movesOf(sent()).map(({ title }) => title)).toEqual(["Voltar para Em preparo", "Mover para Concluído", "A preparar"]);
+  });
+});
+
+describe("while a card is in the air", () => {
+  const says = (card: BoardOrder | BoardSale, ...columns: Parameters<typeof dropOf>[1][]) => columns.map((to) => `${dropOf(card, to).title}: ${dropOf(card, to).detail}`);
+  test("each column says what the drop does", () => {
+    expect(says(order(), "customer", "preparing", "sent", "done", "canceling")).toEqual([
+      "Não volta: Este pedido já foi pago.",
+      "Solte aqui: Começa o preparo na hora.",
+      "Abre o envio: Etiqueta ou código de rastreio.",
+      "Ainda não: Só depois de enviado.",
+      "Abre o cancelamento: Nada é cancelado ao soltar.",
+    ]);
+    expect(says(preparing(), "paid")).toEqual(["Solte aqui: Desfaz o preparo na hora."]);
+    expect(says(preparing({ pickup: true }), "done")).toEqual(["Pede confirmação: O cliente já retirou?"]);
+    expect(says(sent(), "preparing", "done")).toEqual(["Pede confirmação: O pacote voltou?", "Pede confirmação: O pedido foi entregue?"]);
+    expect(says(delivered({ pickup: true }), "preparing")).toEqual(["Pede confirmação: Desfazer a retirada?"]);
+    expect(says(sale(), "paid", "canceling")).toEqual([
+      "Abre o pagamento: O dinheiro já entrou?",
+      "Não por aqui: Para desistir da venda, dê ela como perdida no CRM.",
+    ]);
+    expect(says(waiting(), "paid")).toEqual(["Ainda não: O pagamento é confirmado sozinho."]);
+    expect(says(preparing(asked), "sent", "preparing")).toEqual(["Não dá: O cliente pediu para cancelar.", "Pede confirmação: O cliente vai ficar com o pedido?"]);
+  });
+  test("has the same verdicts as the menu", () => {
+    for (const card of [sale(), waiting(), order(), preparing(), sent(), delivered(), order(asked), canceled()]) {
+      for (const move of movesOf(card)) expect(dropOf(card, move.to).verdict).toBe(move.verdict);
+    }
   });
 });
 

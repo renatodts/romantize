@@ -20,8 +20,7 @@ export default function Route() {
   return (
     <>
       <Outlet />
-      {/* What it offers can be used while a dialog is open. */}
-      <Toaster position="top-center" className="pointer-events-auto" />
+      <Toaster position="top-center" />
     </>
   );
 }
