@@ -300,6 +300,8 @@ test("a customer who asked by WhatsApp to cancel is recorded, and the order is t
 
 /** Takes a card by its middle and leaves it over a column, without letting go. */
 async function take(card: ReturnType<typeof cardOf>, to: string) {
+  // The column may have more cards than fit.
+  await card.scrollIntoViewIfNeeded();
   const from = await card.boundingBox();
   if (!from) throw new Error("no card");
   await page.mouse.move(from.x + from.width / 2, from.y + 40);
