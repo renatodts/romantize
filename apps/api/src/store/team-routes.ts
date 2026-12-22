@@ -1,0 +1,53 @@
+import { type Context, Hono } from "hono";
+import type { Author } from "../admin/log.ts";
+import { failure } from "../failure.ts";
+import { jsonBody, type StaffEnv } from "../staff/routes.ts";
+import { cancelByTeam } from "./cancel.ts";
+import { buyLabel, cancelLabel, labelFile, offerLabel } from "./labels.ts";
+import { keepOrder, markDelivered, markInvoice, markBack, markSent, startPreparing } from "./progress.ts";
+import { answer } from "./routes.ts";
+import type { Store } from "./store.ts";
+import { listTeamOrders, readTeamOrder } from "./team-orders.ts";
+
+type Step = (store: Store, author: Author, number: string, body: Record<string, unknown>) => Promise<unknown>;
+
+const steps: Record<string, Step> = {
+  preparing: startPreparing,
+  invoice: markInvoice,
+  sent: markSent,
+  delivered: markDelivered,
+  returned: markBack,
+  kept: keepOrder,
+  cancel: cancelByTeam,
+  label: buyLabel,
+  "label/cancel": cancelLabel,
+};
+
+/** The orders for the team, for `/api/admin/orders`, behind the panel's guard. */
+export function teamOrderRoutes(store: Store | null) {
+  const routes = new Hono<StaffEnv>();
+  if (!store) {
+    routes.all("*", (c) => c.json(failure("store_off"), 503));
+    return routes;
+  }
+  const { database } = store;
+
+  routes.get("/", (c) => answer(c, () => listTeamOrders(database, c.req.query())));
+  routes.get("/:number", (c) => answer(c, () => readTeamOrder(database, c.req.param("number"))));
+
+  routes.get("/:number/label", (c) => answer(c, () => offerLabel(store, c.req.param("number"))));
+  routes.get("/:number/label/file", (c) => answer(c, () => labelFile(store, c.req.param("number"))));
+
+  /** Does something with an order, and answers with how it is now. */
+  const change = async (c: Context<StaffEnv>, number: string, work: Step) => {
+    const body = await jsonBody(c);
+    return answer(c, async () => {
+      await work(store, c.get("staff"), number, body);
+      return readTeamOrder(database, number);
+    });
+  };
+  for (const [name, work] of Object.entries(steps)) {
+    routes.post(`/:number/${name}`, (c) => change(c, c.req.param("number"), work));
+  }
+  return routes;
+}

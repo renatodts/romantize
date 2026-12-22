@@ -6,6 +6,7 @@ import { createApi } from "./app.ts";
 import { createTestDatabase } from "./pglite.testing.ts";
 import { createAuth } from "./staff/auth.ts";
 import { inviteStaff } from "./staff/invites.ts";
+import { simulatedLabels } from "./store/carrier-labels.ts";
 import { simulatedCarriers } from "./store/carriers.ts";
 import { simulatedGateway } from "./store/gateways.ts";
 import type { Store } from "./store/store.ts";
@@ -21,6 +22,7 @@ const siteUrl = `http://localhost:${PORT}`;
 const settings = { siteUrl, secret: "k3Jd9".repeat(8) };
 const auth = createAuth(pool as never, settings);
 const simulation = simulatedGateway(database);
+const freeLabels = simulatedLabels(database);
 const store: Store = {
   database,
   siteUrl,
@@ -28,11 +30,14 @@ const store: Store = {
   findAddress: async (cep) =>
     cep === "01310100" ? { street: "Avenida Paulista", district: "Bela Vista", city: "São Paulo", state: "SP" } : null,
   quoteShipping: simulatedCarriers,
+  labels: freeLabels,
+  simulatedLabels: freeLabels,
   gateway: async () => simulation,
   simulation,
   cards: { publicKey: CARD_KEY ?? null },
   sendEmail: null,
   webhookSecret: null,
+  labelSecret: null,
 };
 if (STORE) await fillStore(database, 50);
 const api = createApi(database, {

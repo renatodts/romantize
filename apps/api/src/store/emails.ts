@@ -1,4 +1,4 @@
-import { formatPrice, type Order, orderQuestion, paidWith, readyIn, refundTime, whatsappUrl, workingDays } from "@romantize/core";
+import { formatDay, formatPrice, type Order, orderQuestion, paidWith, readyIn, refundTime, whatsappUrl, workingDays } from "@romantize/core";
 
 export interface Email {
   subject: string;
@@ -23,7 +23,7 @@ export interface Letter {
 }
 
 /** `no_units`: the payment came when the candles had ended. `outside`: the money was returned at the gateway. */
-export type CanceledWhy = "unpaid" | "asked" | "no_units" | "outside";
+export type CanceledWhy = "unpaid" | "asked" | "team" | "no_units" | "outside";
 
 function write(order: Order, subject: string, blocks: Block[]): Email {
   if (!order.test) return compose(subject, blocks);
@@ -106,6 +106,9 @@ export const paidEmail = (letter: Letter) =>
     { title: "Pagamento confirmado" },
     { text: summary(letter.order) },
     { text: delivery(letter.order) },
+    {
+      text: "Se mudar de ideia, use a página do pedido: você cancela sozinho por 7 dias, enquanto não começamos o preparo, e depois pode desistir da compra até 7 dias depois de receber.",
+    },
     { link: "Acompanhar o pedido", url: letter.link },
     ...contact(letter),
   ]);
@@ -126,6 +129,7 @@ export const teamEmail = (letter: Letter, stockShort: boolean) =>
 const money = {
   unpaid: "Nada foi cobrado.",
   asked: `Vamos devolver todo o valor, pelo mesmo meio do pagamento. ${refundTime()}`,
+  team: `Cancelamos o seu pedido e vamos devolver todo o valor, pelo mesmo meio do pagamento. ${refundTime()}`,
   no_units: `O pagamento chegou depois do prazo, quando as velas já tinham acabado. Vamos devolver todo o valor, pelo mesmo meio do pagamento. ${refundTime()}`,
   outside: "O valor pago já foi devolvido, pelo mesmo meio do pagamento.",
 } satisfies Record<CanceledWhy, string>;
@@ -150,9 +154,98 @@ export const returnedEmail = (letter: Letter, cents: number) =>
     ...contact(letter),
   ]);
 
+/** Again for each code, because one may come later or be corrected. */
+export const sentEmail = (letter: Letter) => {
+  const { number, tracking, address } = letter.order;
+  return write(letter.order, `Seu pedido ${number} foi enviado`, [
+    { title: "Seu pedido foi enviado" },
+    {
+      text: [
+        `Vai por ${tracking?.carrier}.`,
+        tracking?.code ? `Código de rastreio: ${tracking.code}` : "Ainda não temos um código de rastreio.",
+      ].join("\n"),
+    },
+    ...(tracking?.url ? [{ link: "Rastrear a entrega", url: tracking.url }] : []),
+    { text: `Para este endereço:\n${address.join("\n")}` },
+    { link: "Acompanhar o pedido", url: letter.link },
+    ...contact(letter),
+  ]);
+};
+
+export const deliveredEmail = (letter: Letter) => {
+  const { number, pickup, withdrawUntil } = letter.order;
+  return write(letter.order, `Pedido ${number} ${pickup ? "retirado" : "entregue"}`, [
+    { title: pickup ? "Pedido retirado" : "Pedido entregue" },
+    {
+      text: pickup
+        ? "Registramos que você retirou o seu pedido. Obrigado!"
+        : "A entrega foi concluída. Se o pacote não chegou até você, fale com a gente.",
+    },
+    ...(withdrawUntil
+      ? [{ text: `Se mudar de ideia, você pode desistir da compra na página do pedido até ${formatDay(withdrawUntil)}.` }]
+      : []),
+    { link: "Ver o pedido", url: letter.link },
+    ...contact(letter),
+  ]);
+};
+
+/** The law asks for this answer at once. */
+export const gaveUpEmail = (letter: Letter) =>
+  write(letter.order, `Recebemos a sua desistência, pedido ${letter.order.number}`, [
+    { title: "Recebemos a sua desistência" },
+    {
+      text: `Você desistiu da compra do pedido ${letter.order.number}. Vamos falar com você para combinar a volta das velas, se elas já saíram daqui, e devolver o valor pago.`,
+    },
+    { text: summary(letter.order) },
+    { link: "Ver o pedido", url: letter.link },
+    ...contact(letter),
+  ]);
+
+export const keptEmail = (letter: Letter) =>
+  write(letter.order, `Seu pedido ${letter.order.number} continua valendo`, [
+    { title: "Seu pedido continua valendo" },
+    {
+      text: "Registramos que você vai ficar com o pedido, e a desistência foi encerrada. Se não foi isso que combinamos, você pode desistir de novo na página do pedido.",
+    },
+    { link: "Ver o pedido", url: letter.link },
+    ...contact(letter),
+  ]);
+
+const teamParts = {
+  gaveUp: {
+    subject: "Desistência",
+    title: "O cliente desistiu da compra",
+    text: "Combine a volta das velas, se elas já saíram. Depois, cancele o pedido no painel para devolver o dinheiro.",
+  },
+  undelivered: {
+    subject: "Entrega não realizada",
+    title: "A transportadora não conseguiu entregar",
+    text: "Fale com o cliente e com a transportadora. Quando o pacote voltar, marque no painel para enviar de novo.",
+  },
+  parcelOut: {
+    subject: "Pacote de pedido cancelado",
+    title: "O pacote de um pedido cancelado foi postado",
+    text: "O pedido já tinha sido cancelado, mas o pacote está a caminho. Fale com a transportadora e com o cliente. Quando ele voltar, marque no painel.",
+  },
+};
+
+export type TeamNotice = keyof typeof teamParts;
+
+export const teamNoticeEmail = (letter: Letter, notice: TeamNotice, panel: string) => {
+  const { subject, title, text } = teamParts[notice];
+  return write(letter.order, `${subject}: pedido ${letter.order.number}`, [
+    { title },
+    { text },
+    { text: summary(letter.order) },
+    { link: "Abrir no painel", url: panel },
+    ...customerOf(letter),
+  ]);
+};
+
 const teamReasons = {
   unpaid: "",
   asked: "O cliente cancelou pela página do pedido. A loja já pediu a devolução de todo o valor.",
+  team: "",
   no_units: "O pagamento chegou depois do prazo e não havia mais unidades. A loja já pediu a devolução de todo o valor.",
   outside: "O valor foi devolvido direto no Mercado Pago. O estoque ficou como estava: confira a contagem.",
 } satisfies Record<CanceledWhy, string>;

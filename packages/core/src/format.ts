@@ -7,6 +7,9 @@ export function formatPrice(cents: number) {
   return rest ? `R$ ${reais},${String(rest).padStart(2, "0")}` : `R$ ${reais}`;
 }
 
+/** `17/12/2026`, from `2026-12-17`. */
+export const formatDay = (day: string) => day.split("-").reverse().join("/");
+
 /** `5548936182576` as `+55 48 93618-2576`. Any other shape keeps only the plus sign. */
 export function formatWhatsapp(digits: string) {
   return digits.replace(/^(55)(\d{2})(\d{4,5})(\d{4})$/, "$1 $2 $3-$4").replace(/^/, "+");

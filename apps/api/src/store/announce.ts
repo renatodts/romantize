@@ -2,14 +2,20 @@ import { readSettings } from "../admin/settings.ts";
 import type { Queries } from "../database.ts";
 import {
   canceledEmail,
+  deliveredEmail,
+  gaveUpEmail,
+  keptEmail,
   type CanceledWhy,
   type Letter,
   lateRefundEmail,
   paidEmail,
   receivedEmail,
   returnedEmail,
+  sentEmail,
   teamCanceledEmail,
   teamEmail,
+  type TeamNotice,
+  teamNoticeEmail,
 } from "./emails.ts";
 import { orderLink, readOrder } from "./orders.ts";
 import { queueEmail } from "./outbox.ts";
@@ -29,6 +35,8 @@ export async function announce(store: Store, queries: Queries, orderId: string) 
   const team = async (name: string, email: Parameters<typeof queueEmail>[4]) => {
     if (company.email) await queueEmail(queries, name, company.email, order.test, email);
   };
+  const notice = (what: TeamNotice, about: string) =>
+    team(`${what}-team:${about}`, teamNoticeEmail(letter, what, `${store.siteUrl}/admin/pedidos/${order.number}`));
   return {
     /** Once for the order, and once more with the code when it changes from card to Pix. */
     received: () => customer(`order-received${order.pix ? "" : "-card"}:${orderId}`, receivedEmail(letter)),
@@ -36,9 +44,19 @@ export async function announce(store: Store, queries: Queries, orderId: string) 
       await customer(`order-paid:${orderId}`, paidEmail(letter));
       await team(`order-paid-team:${orderId}`, teamEmail(letter, stockShort));
     },
+    /** Called only when what it says changed. A code that comes back after another one is told again. */
+    sent: (parcel: string) => customer(`order-sent:${parcel}:${Date.now()}`, sentEmail(letter)),
+    delivered: (at: Date) => customer(`order-delivered:${orderId}:${at.getTime()}`, deliveredEmail(letter)),
+    async gaveUp(at: Date) {
+      await customer(`order-gave-up:${orderId}:${at.getTime()}`, gaveUpEmail(letter));
+      await notice("gaveUp", `${orderId}:${at.getTime()}`);
+    },
+    kept: (at: Date) => customer(`order-kept:${orderId}:${at.getTime()}`, keptEmail(letter)),
+    undelivered: (parcel: string) => notice("undelivered", parcel),
+    parcelOut: (parcel: string) => notice("parcelOut", parcel),
     async canceled(why: CanceledWhy) {
       await customer(`order-canceled:${orderId}`, canceledEmail(letter, why));
-      if (why !== "unpaid") await team(`order-canceled-team:${orderId}`, teamCanceledEmail(letter, why));
+      if (why !== "unpaid" && why !== "team") await team(`order-canceled-team:${orderId}`, teamCanceledEmail(letter, why));
     },
     returned: (paymentId: string, cents: number) =>
       customer(`payment-returned:${paymentId}`, returnedEmail(letter, cents)),

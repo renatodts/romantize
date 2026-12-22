@@ -30,29 +30,35 @@ export interface CarrierOption {
 
 export type QuoteShipping = (parcel: Parcel) => Promise<CarrierOption[]>;
 
+export const reais = (cents: number) => cents / 100;
+
+/** What Melhor Envio answers for a parcel, by every service or by one. */
+export async function calculate(token: string, base: string, parcel: Parcel, serviceId?: string): Promise<unknown[]> {
+  const answer = await callService("Melhor Envio", `${base}/api/v2/me/shipment/calculate`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}`, "user-agent": `Romantize (${parcel.contact})` },
+    body: {
+      from: { postal_code: parcel.fromCep },
+      to: { postal_code: parcel.toCep },
+      products: parcel.items.map((item) => ({
+        id: item.sizeId,
+        width: item.widthCm,
+        height: item.heightCm,
+        length: item.lengthCm,
+        weight: item.weightG / 1000,
+        insurance_value: reais(item.priceCents),
+        quantity: item.quantity,
+      })),
+      options: { receipt: false, own_hand: false },
+      ...(serviceId ? { services: serviceId } : {}),
+    },
+  });
+  // With a single service it answers the service itself, not a list.
+  return Array.isArray(answer) ? answer : [answer];
+}
+
 export function melhorEnvio(token: string, base = "https://sandbox.melhorenvio.com.br"): QuoteShipping {
-  return async (parcel) => {
-    const answer = await callService("Melhor Envio", `${base}/api/v2/me/shipment/calculate`, {
-      method: "POST",
-      headers: { authorization: `Bearer ${token}`, "user-agent": `Romantize (${parcel.contact})` },
-      body: {
-        from: { postal_code: parcel.fromCep },
-        to: { postal_code: parcel.toCep },
-        products: parcel.items.map((item) => ({
-          id: item.sizeId,
-          width: item.widthCm,
-          height: item.heightCm,
-          length: item.lengthCm,
-          weight: item.weightG / 1000,
-          insurance_value: item.priceCents / 100,
-          quantity: item.quantity,
-        })),
-        options: { receipt: false, own_hand: false },
-      },
-    });
-    // With a single service it answers the service itself, not a list.
-    return (Array.isArray(answer) ? answer : [answer]).flatMap(readService);
-  };
+  return async (parcel) => (await calculate(token, base, parcel)).flatMap(readService);
 }
 
 /** Nothing for a service that cannot take the parcel, or whose price or time cannot be read. */

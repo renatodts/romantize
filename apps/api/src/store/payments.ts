@@ -4,6 +4,7 @@ import { announce } from "./announce.ts";
 import { type GatewayPayment, needsNewKey, pixMinutes } from "./gateways.ts";
 import { openOrder, readOrder } from "./orders.ts";
 import { logged, ServiceError } from "./outside.ts";
+import { dropLabel } from "./parcels.ts";
 import { Refusal, unavailable } from "./refusal.ts";
 import { heldUnits } from "./sale.ts";
 import type { Store } from "./store.ts";
@@ -254,6 +255,7 @@ async function markReturned(store: Store, payment: Charged, chargedCents: number
         payment.order_id,
         payment.id,
       ]);
+      await dropLabel(queries, payment.order_id);
     }
     const emails = await announce(store, queries, payment.order_id);
     if (outside) await emails.canceled("outside");

@@ -14,6 +14,9 @@ export function ShippingPage({ site }: { site: SiteCatalog }) {
           ? "Na sacola e na compra, os dois aparecem assim que você digita o CEP, antes de pagar."
           : "Mande o seu CEP, e informamos os dois antes de você fechar o pedido."}
       </p>
+      {site.store?.selling && (
+        <p>Quando o pedido sai, você recebe um email. O código de rastreio, quando houver, fica também na página do pedido.</p>
+      )}
       {site.store?.selling && site.store.pickupDays !== null && (
         <>
           <h2>Retirada em Florianópolis</h2>
@@ -27,7 +30,9 @@ export function ShippingPage({ site }: { site: SiteCatalog }) {
       {site.store?.selling && (
         <p>
           Você pode cancelar na página do pedido, sem falar com ninguém, enquanto não pagou e por 7 dias depois do
-          pagamento. Se já pagou, devolvemos todo o valor, com o frete, pelo mesmo meio do pagamento. {refundTime()}
+          pagamento, se o preparo ainda não começou. Depois disso, use “Desistir da compra” na mesma página, até 7 dias
+          depois de receber: confirmamos na hora por email e falamos com você para combinar a volta das velas. Nos dois
+          casos, devolvemos todo o valor, com o frete, pelo mesmo meio do pagamento. {refundTime()}
         </p>
       )}
       <p>

@@ -8,6 +8,7 @@ import type { Outcome } from "./outcome.ts";
 const companyColumns = {
   legalName: "legal_name",
   cnpj: "cnpj",
+  stateRegister: "state_register",
   cep: "cep",
   street: "street",
   number: "number",
@@ -37,6 +38,7 @@ export async function readSettings(queries: Queries): Promise<PanelSettings> {
     company: {
       legalName: text("legal_name"),
       cnpj: formatCnpj(text("cnpj")),
+      stateRegister: text("state_register"),
       cep: formatCep(text("cep")),
       street: text("street"),
       number: text("number"),
@@ -71,6 +73,14 @@ export function saveCompany(database: Database, author: Author, body: Record<str
     email: fields.parsed("email", body.email, parseEmail) ?? "",
     whatsapp: fields.parsed("whatsapp", body.whatsapp, parseWhatsapp),
   };
+  // A page opened before this field existed does not send it.
+  if (body.stateRegister !== undefined) {
+    values.state_register =
+      fields.parsed("stateRegister", body.stateRegister, (typed) => {
+        const digits = typed.replace(/[.\-/\s]/g, "");
+        return /^\d{8,14}$/.test(digits) ? digits : null;
+      }) ?? "";
+  }
   if (values.whatsapp === null) fields.refuse("whatsapp", "required");
   return save(database, author, "company", body.version, fields, values);
 }

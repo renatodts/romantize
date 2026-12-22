@@ -1,6 +1,7 @@
 import { type CompanyForm, type Missing, type Overview, type PanelSettings, type ShippingForm, sizeGaps } from "@romantize/core";
 import type { Queries } from "../database.ts";
 import { readLog } from "./log.ts";
+import { countWaiting } from "../store/team-orders.ts";
 import { listProducts } from "./products.ts";
 import { readSettings } from "./settings.ts";
 
@@ -39,5 +40,5 @@ export async function readOverview(queries: Queries): Promise<Overview> {
       if (gaps.includes("stock")) missing.push({ area: "stock", ...about, gaps: ["stock"] });
     }
   }
-  return { missing, changes: await readLog(queries, 20) };
+  return { missing, changes: await readLog(queries, 20), orders: await countWaiting(queries) };
 }

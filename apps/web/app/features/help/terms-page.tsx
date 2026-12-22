@@ -22,8 +22,9 @@ export function TermsPage({ site }: { site: SiteCatalog }) {
             já tiver acabado, cancelamos o pedido e devolvemos todo o valor.
           </p>
           <p>
-            Você pode cancelar na página do pedido enquanto não pagou e por 7 dias depois do pagamento. Devolvemos todo o
-            valor pelo mesmo meio do pagamento.
+            Você pode cancelar na página do pedido enquanto não pagou e por 7 dias depois do pagamento, se o preparo ainda
+            não começou. Depois disso, pode desistir da compra na mesma página até 7 dias depois de receber as velas.
+            Devolvemos todo o valor pelo mesmo meio do pagamento.
           </p>
         </>
       ) : (

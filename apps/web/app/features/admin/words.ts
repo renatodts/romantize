@@ -44,6 +44,7 @@ const fieldNames: Record<string, string> = {
   stock: "estoque",
   legalName: "razão social",
   cnpj: "CNPJ",
+  stateRegister: "inscrição estadual",
   cep: "CEP",
   street: "rua",
   number: "número",
@@ -79,6 +80,7 @@ const units: Record<string, string> = {
 
 /** One sentence for one change, such as `100 g: preço de R$ 50 para R$ 54,90`. */
 export function describeChange({ field, size, from, to }: LogChange, area: LogArea = "product") {
+  if (area === "order") return describeStep({ field, from, to });
   const about = size ? `${size}: ` : "";
   if (field === "created") return area === "collection" ? "coleção criada" : "produto criado";
   if (field === "published") return to ? "publicado no site" : "retirado do site";
@@ -100,6 +102,21 @@ export function describeChange({ field, size, from, to }: LogChange, area: LogAr
   return `${about}${name} de ${text(from)} para ${text(to)}`;
 }
 
+/** What someone of the team did with an order. */
+function describeStep({ field, from, to }: LogChange) {
+  const steps: Record<string, string> = {
+    stage: "começou o preparo",
+    invoiceIssued: to ? "nota marcada como emitida" : "nota marcada como não emitida",
+    sent: from === null ? `enviado: ${to}` : `envio corrigido: ${to}`,
+    delivered: to ? "marcado como entregue" : "entrega desfeita",
+    canceled: "pedido cancelado",
+    label: to === null ? "pediu o cancelamento da etiqueta" : `etiqueta pedida por ${formatPrice(Number(to))}`,
+    returned: "o pacote voltou",
+    gaveUp: "o cliente vai ficar com o pedido",
+  };
+  return steps[field] ?? field;
+}
+
 export function logTitle({ area, subject }: LogEntry) {
   const titles: Record<LogArea, string> = {
     product: subject,
@@ -108,6 +125,7 @@ export function logTitle({ area, subject }: LogEntry) {
     shipping: "Envio",
     collection: subject ? `Coleção ${subject}` : "Coleções",
     banner: `Página inicial: ${subject}`,
+    order: `Pedido ${subject}`,
   };
   return titles[area];
 }
@@ -156,6 +174,9 @@ export function fieldMessage(field: string, problem: FieldProblem | undefined) {
     height: "Use centímetros inteiros, de 1 a 100.",
     burnHours: "Use horas inteiras, de 1 a 500.",
     quantity: "Use um número inteiro, de 0 a 100000.",
+    invoiceKey: "A chave tem 44 números. Confira na nota.",
+    stateRegister: "Use só os números, de 8 a 14.",
+    tracking: "Use só letras, números, pontos e traços, até 40.",
     cnpj: "Este CNPJ não existe. Confira os números.",
     cep: "Use um CEP como 88010-000.",
     originCep: "Use um CEP como 88010-000.",
@@ -176,6 +197,18 @@ export function errorMessage(error: unknown) {
     invalid: "Confira os campos marcados.",
     changed_elsewhere: "Outra pessoa mudou isto depois que você abriu a página. Nada foi salvo.",
     not_found: "Isto não existe mais.",
+    not_now: "O pedido mudou, e isto não se aplica mais. A página já mostra como ele está agora.",
+    no_label:
+      "A transportadora escolhida pelo cliente não faz esta entrega com uma etiqueta daqui. Envie por fora e marque como enviado.",
+    other_origin:
+      "O CEP de origem do envio é diferente do CEP da empresa, e a etiqueta sairia com o endereço errado. Iguale os dois, ou envie por fora e marque como enviado.",
+    refund_over:
+      "Este pedido foi pago há mais de 180 dias, e o Mercado Pago não devolve mais. Combine a devolução com o cliente por fora.",
+    card_checking: "O pagamento com o cartão ainda está sendo conferido. Espere a resposta para cancelar.",
+    price_changed: "O preço da etiqueta mudou, e nada foi pago. Confira o novo valor.",
+    label_refused: "O Melhor Envio recusou a etiqueta.",
+    unavailable: "O serviço não respondeu. Tente de novo em instantes. O que já foi pago não é pago de novo.",
+    store_off: "A loja está desligada neste endereço.",
     not_an_image: "Este arquivo não é uma foto JPEG, PNG ou WebP.",
     too_large: "A foto é grande demais. O limite é 15 MB e 50 megapixels.",
     panel_not_configured: "O painel ainda não foi configurado neste endereço.",

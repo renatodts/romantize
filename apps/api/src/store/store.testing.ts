@@ -1,13 +1,17 @@
 import { createHmac, randomUUID } from "node:crypto";
-import type { Order, OrderAccess } from "@romantize/core";
+import type { Order, OrderAccess, TeamOrder, TeamOrders } from "@romantize/core";
+import { Hono } from "hono";
 import { createApi } from "../app.ts";
 import type { Database } from "../database.ts";
 import { createTestDatabase } from "../pglite.testing.ts";
+import { type Label, type LabelQuote, type LabelRequest, type Labels, simulatedLabels } from "./carrier-labels.ts";
 import type { CarrierOption, Parcel } from "./carriers.ts";
 import { type CardRequest, type Gateway, type GatewayPayment, type PixRequest, simulatedGateway } from "./gateways.ts";
 import type { Message } from "./outbox.ts";
 import { ServiceError } from "./outside.ts";
+import type { StaffEnv } from "../staff/routes.ts";
 import type { Store } from "./store.ts";
+import { teamOrderRoutes } from "./team-routes.ts";
 
 /** Fills in what the store needs to sell, and leaves `stock` units of every size. */
 export async function fillStore(database: Database, stock: number) {
@@ -92,6 +96,82 @@ export class FakeGateway implements Gateway {
   }
 }
 
+/** Labels that move only when a test says so. Like the real ones, it refuses to be paid twice. */
+export class FakeLabels implements Labels {
+  name = "melhor-envio" as const;
+  offer: LabelQuote | null = { priceCents: 1700, volume: { height: 12, width: 20, length: 20, weight: 0.4 } };
+  /** What the cart charges, when it is not the price that was offered. */
+  cartCents: number | null = null;
+  readonly labels = new Map<string, Label>();
+  readonly requests: LabelRequest[] = [];
+  /** How many times each label was paid for. */
+  readonly paid: string[] = [];
+  readonly removed: string[] = [];
+  /** Steps that are done, and whose answer does not arrive. */
+  loses: ("add" | "pay" | "generate" | "cancel")[] = [];
+  /** Steps that are refused, and what is said. */
+  refuses: Partial<Record<"add" | "pay" | "cancel", string>> = {};
+  /** Nothing answers. */
+  silent = false;
+
+  private answer(step?: "add" | "pay" | "generate" | "cancel") {
+    if (this.silent || (step && this.loses.includes(step))) throw new ServiceError("Melhor Envio", 0);
+  }
+  private refuse(step: "add" | "pay" | "cancel") {
+    const message = this.refuses[step];
+    if (message) throw new ServiceError("Melhor Envio", 422, "", { message });
+  }
+  private set(id: string, state: Label["state"]) {
+    this.labels.set(id, { tracking: "", problem: "", ...this.labels.get(id), state });
+  }
+
+  async quote() {
+    this.answer();
+    return this.offer;
+  }
+  async add(request: LabelRequest) {
+    if (this.silent) this.answer();
+    this.refuse("add");
+    this.requests.push(request);
+    const id = `me-${this.requests.length}`;
+    this.set(id, "cart");
+    this.answer("add");
+    return { id, priceCents: this.cartCents ?? this.offer?.priceCents ?? 0 };
+  }
+  async remove(id: string) {
+    this.answer();
+    this.removed.push(id);
+    this.labels.delete(id);
+  }
+  async pay(id: string) {
+    if (this.silent) this.answer();
+    this.refuse("pay");
+    if (this.labels.get(id)?.state !== "cart") throw new ServiceError("Melhor Envio", 422, "", { error: "já foram pagas" });
+    this.paid.push(id);
+    this.set(id, "paid");
+    this.answer("pay");
+  }
+  async generate(id: string) {
+    if (this.silent) this.answer();
+    if (this.loses.includes("generate")) this.answer("generate");
+    this.set(id, "ready");
+  }
+  async read(ids: string[]) {
+    this.answer();
+    return new Map(ids.map((id) => [id, this.labels.get(id) ?? { state: "gone" as const, tracking: "", problem: "" }]));
+  }
+  async file(id: string) {
+    this.answer();
+    return `https://etiquetas.test/${id}.pdf`;
+  }
+  async cancel(id: string) {
+    if (this.silent) this.answer();
+    this.refuse("cancel");
+    this.set(id, "canceled");
+    this.answer("cancel");
+  }
+}
+
 export const pac: CarrierOption = { id: "1", name: "Correios PAC", priceCents: 1890, days: 5 };
 export const sedex: CarrierOption = { id: "2", name: "Correios SEDEX", priceCents: 3250, days: 2 };
 
@@ -115,6 +195,8 @@ export async function refusal(response: Response) {
   return [response.status, error.code, ...(error.fields ? [error.fields] : [])];
 }
 
+const member = { id: "team-1", name: "Bia", email: "bia@romantize.test" };
+
 let shared: ReturnType<typeof createTestDatabase> | undefined;
 
 /** A store that sold nothing yet. The tests of one file share the database, because making one is slow. */
@@ -122,13 +204,18 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
   shared ??= createTestDatabase();
   const { database, pool } = await shared;
   await database.query(
-    "TRUNCATE orders, order_items, payments, webhook_events, refunds, outbox_emails, simulated_ends, stock_movements, customers, customer_sessions, customer_logins, customer_links, customer_addresses RESTART IDENTITY",
+    "TRUNCATE admin_log, orders, shipments, order_items, payments, webhook_events, refunds, outbox_emails, simulated_ends, stock_movements, customers, customer_sessions, customer_logins, customer_links, customer_addresses RESTART IDENTITY",
+  );
+  await database.query(
+    `INSERT INTO "user" ("id", "name", "email", "role", "emailVerified") VALUES ($1, $2, $3, 'staff', true) ON CONFLICT DO NOTHING`,
+    [member.id, member.name, member.email],
   );
   await database.query("UPDATE products SET published = true");
   await database.query("UPDATE product_sizes SET price_cents = CASE label WHEN '100 g' THEN 5000 ELSE 6500 END");
   await fillStore(database, stock);
   const gateway = new FakeGateway();
   const sent: Message[] = [];
+  const labels = new FakeLabels();
   const carriers = { options: [sedex, pac] as CarrierOption[], asked: [] as Parcel[] };
   const store: Store = {
     database,
@@ -140,11 +227,14 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
       carriers.asked.push(parcel);
       return carriers.options;
     },
+    labels,
+    simulatedLabels: simulatedLabels(database),
     gateway: async () => gateway,
     simulation: simulatedGateway(database),
     cards: { publicKey: "TEST-key" },
     sendEmail: async (message) => void sent.push(message),
     webhookSecret: "segredo",
+    labelSecret: "segredo-me",
   };
   const api = createApi(database, { store });
   /** The size on sale in these tests, unless it is told which. */
@@ -195,6 +285,29 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
   /** `paid`: whether the page showed the order as paid. */
   const cancel = ({ number, key }: OrderAccess, paid = true) =>
     post(`/orders/${number}/cancel`, { paid }, { "x-order-key": key });
+  const withdraw = ({ number, key }: OrderAccess) => post(`/orders/${number}/withdraw`, {}, { "x-order-key": key });
+  const panel = new Hono<StaffEnv>();
+  panel.use(async (c, next) => {
+    c.set("staff", member);
+    await next();
+  });
+  panel.route("/orders", teamOrderRoutes(store));
+  /** What someone of the team, already inside the panel, asks about an order. The guard has its own tests. */
+  const team = (number: number | string, step?: string, body?: unknown) =>
+    panel.request(`/orders/${number}${step ? `/${step}` : ""}`, body === undefined ? {} : { method: "POST", body: JSON.stringify(body) });
+  const teamOrder = async (...args: Parameters<typeof team>) => {
+    const response = await team(...args);
+    if (response.status !== 200) throw new Error(await response.text());
+    return (await response.json()) as TeamOrder;
+  };
+  const teamList = async (query = "") => (await (await panel.request(`/orders?${query}`)).json()) as TeamOrders;
+  /** An order whose Pix was paid. */
+  const paidOrder = async (changes?: Record<string, unknown>) => {
+    const access = await order(changes);
+    gateway.last.payment.state = "paid";
+    await show(access);
+    return access;
+  };
   /** Puts the end of every waiting order in the past. */
   const expire = (interval = "1 second") =>
     database.query(`UPDATE orders SET expires_at = now() - interval '${interval}' WHERE status = 'awaiting_payment'`);
@@ -208,5 +321,5 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
   };
   const count = async (table: string) =>
     Number((await database.query<{ count: string }>(`SELECT count(*) FROM ${table}`)).rows[0]?.count);
-  return { api, store, database, pool, gateway, sent, carriers, size, sizeId, post, form, order, show, pay, cancel, expire, notice, count };
+  return { api, store, database, pool, gateway, labels, sent, carriers, size, sizeId, post, form, order, paidOrder, team, teamOrder, teamList, show, pay, cancel, withdraw, expire, notice, count };
 }

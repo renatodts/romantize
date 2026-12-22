@@ -107,6 +107,9 @@ export interface OrderAccess {
 
 export type OrderStatus = "awaiting_payment" | "paid" | "expired" | "canceled";
 
+/** Where a paid order is. `undelivered`: the carrier could not deliver it. */
+export type OrderStage = "paid" | "preparing" | "sent" | "undelivered" | "delivered";
+
 export interface OrderCard {
   state: "checking" | "refused" | "paid";
   installments: number;
@@ -122,6 +125,8 @@ export interface Order {
   /** Made in the test store: nothing is charged or sent. */
   test: boolean;
   status: OrderStatus;
+  /** Null unless the order is paid. */
+  stage: OrderStage | null;
   name: string;
   email: string;
   items: { name: string; size: string; priceCents: number; quantity: number }[];
@@ -133,8 +138,16 @@ export interface Order {
   shipping: { name: string; days: number };
   /** In lines, as on an envelope. None for a pickup. */
   address: string[];
-  /** Whether the customer can call it off on its page. */
+  /** Once it is sent. `code` is empty when there is none, or none yet. */
+  tracking: { carrier: string; code: string; url: string | null } | null;
+  /** Whether the customer can call it off on its page, and at once. */
   canCancel: boolean;
+  /** Whether the customer can give up the purchase, for the team to return the money. */
+  canWithdraw: boolean;
+  /** The last day to give up, as `2026-12-31`. Null while it was not delivered. */
+  withdrawUntil: string | null;
+  /** When the customer gave up, in ISO 8601, while the team did not end it. */
+  withdrawalAskedAt: string | null;
   /** Of a canceled order that had been paid. `waiting` lasts until the gateway says that it was returned. */
   refund: { state: "waiting" | "done"; cents: number } | null;
   /** The way that was tried last, or that paid. Null before any. */

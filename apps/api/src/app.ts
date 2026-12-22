@@ -10,12 +10,6 @@ import { storeRoutes } from "./store/routes.ts";
 import type { Store } from "./store/store.ts";
 import { loginRoutes, onlyAt, type Staff } from "./staff/routes.ts";
 
-/** Store routes that exist only as an address. They read and write nothing. */
-const placeholders: [method: string, path: string][] = [
-  ["ALL", "/auth/*"],
-  ["POST", "/webhooks/melhor-envio"],
-];
-
 interface Options {
   /** The commit that is running. */
   version?: string;
@@ -75,7 +69,7 @@ export function createApi(database: Database, { version = "dev", staff = null, s
     for (const path of panelPaths) api.use(path, onlyAt(staff.siteUrl));
     for (const path of ["/auth/*", "/staff-invite"]) api.use(path, bodyLimit({ maxSize: 10_000 }));
     api.route("/", loginRoutes(staff, database));
-    api.route("/admin", adminRoutes(database, staff));
+    api.route("/admin", adminRoutes(database, staff, store));
   } else {
     for (const path of panelPaths) api.all(path, (c) => c.json(failure("panel_not_configured"), 503));
   }
@@ -83,9 +77,8 @@ export function createApi(database: Database, { version = "dev", staff = null, s
   api.route("/", accountRoutes(accounts));
   api.route("/", storeRoutes(store, accounts));
 
-  for (const [method, path] of placeholders) {
-    api.on(method, path, (c) => c.json(failure("not_implemented"), 501));
-  }
+  // The login paths that the panel does not use.
+  api.all("/auth/*", (c) => c.json(failure("not_implemented"), 501));
 
   api.notFound((c) => c.json(failure("not_found"), 404));
   api.onError((error, c) => {

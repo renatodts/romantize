@@ -80,6 +80,11 @@ test("every route is closed without a session", async () => {
     ["GET", "/admin/settings"],
     ["PUT", "/admin/settings/company"],
     ["PUT", "/admin/settings/shipping"],
+    ["GET", "/admin/orders"],
+    ["GET", "/admin/orders/1001"],
+    ...["preparing", "invoice", "sent", "delivered", "returned", "kept"].map(
+      (step) => ["POST", `/admin/orders/1001/${step}`] as const,
+    ),
     ["GET", "/admin/anything"],
   ] as const) {
     expect(await errorOf(await stranger.send(method, path, method === "GET" ? undefined : {})), path).toBe(
@@ -87,6 +92,8 @@ test("every route is closed without a session", async () => {
     );
   }
   expect(await errorOf(await ana.get("/admin/anything"))).toBe("404 not_found");
+  // The store is off in these tests.
+  expect(await errorOf(await ana.get("/admin/orders"))).toBe("503 store_off");
 });
 
 describe("products", () => {
@@ -314,9 +321,10 @@ describe("settings", () => {
   test("company data reaches the site; wrong fields are named", async () => {
     const { version, company } = await read<PanelSettings>("/admin/settings");
     expect(company.whatsapp).toBe("+55 48 93618-2576");
-    const wrong = { version, ...company, cnpj: "11.222.333/0001-82", cep: "1", state: "XX", email: "a", whatsapp: "" };
+    const wrong = { version, ...company, cnpj: "11.222.333/0001-82", stateRegister: "12", cep: "1", state: "XX", email: "a", whatsapp: "" };
     expect(await fieldsOf(await ana.put("/admin/settings/company", wrong))).toEqual({
       cnpj: "invalid",
+      stateRegister: "invalid",
       cep: "invalid",
       state: "invalid",
       email: "invalid",
@@ -327,12 +335,17 @@ describe("settings", () => {
       ...company,
       legalName: "Romantize Ltda",
       cnpj: "11222333000181",
+      stateRegister: "123.456.789",
       city: "Florianópolis",
       state: "sc",
       whatsapp: "(48) 99999-0000",
     };
     expect((await ana.put("/admin/settings/company", right)).status).toBe(200);
     expect(await errorOf(await ana.put("/admin/settings/company", right))).toBe("409 changed_elsewhere");
+    // A page opened before the field existed does not erase it.
+    const { stateRegister, ...older } = right;
+    const saved = await ana.put("/admin/settings/company", { ...older, version: (await read<PanelSettings>("/admin/settings")).version });
+    expect(((await saved.json()) as PanelSettings).company.stateRegister).toBe(stateRegister.replaceAll(".", ""));
     const { store } = (await (await panel.api.request("/api/catalog")).json()) as Catalog;
     expect(store).toEqual({
       legalName: "Romantize Ltda",

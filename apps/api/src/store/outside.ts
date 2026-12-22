@@ -49,6 +49,8 @@ export async function callService(service: string, url: string, { method = "GET"
   }
   const answer = parse(text);
   if (!response.ok) throw new ServiceError(service, response.status, errorCode(answer), answer);
+  // Nothing to say, as after a removal.
+  if (response.status === 204) return null;
   if (answer === undefined) throw new ServiceError(service, response.status, "not_json");
   return answer;
 }

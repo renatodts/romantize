@@ -1,4 +1,4 @@
-import type { Address, Order, OrderStatus } from "./store.ts";
+import type { Address, Order, OrderStage, OrderStatus } from "./store.ts";
 
 export const passwordLength = { min: 8, max: 128 };
 export const addressLimit = 10;
@@ -29,6 +29,7 @@ export interface AccountOrder {
   /** Opens its page. */
   key: string;
   status: OrderStatus;
+  stage: OrderStage | null;
   /** ISO 8601. */
   createdAt: string;
   totalCents: number;

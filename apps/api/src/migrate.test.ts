@@ -133,8 +133,43 @@ test("orders, products and staff stay as they were when customers get accounts",
   expect(before.every((rows) => rows.length > 0)).toBe(true);
   await migrate(connection);
   const [orders = [], ...others] = await read();
-  expect(orders).toEqual(before[0]?.map((row) => ({ ...row, customer_id: null })));
+  expect(orders).toEqual(before[0]?.map((row) => expect.objectContaining({ ...row, customer_id: null })));
   expect(others).toEqual(before.slice(1));
   // The version still running keeps making orders as it did.
   await run(order("b", "expired"));
+});
+
+test("orders of the last version stay as they were, neither prepared nor sent, and nothing of the panel is lost", async () => {
+  const connection = connect(new PGlite());
+  const dir = await folder({});
+  for (const file of await readdir(migrationsDir)) {
+    if (file < "20261223100000") await cp(new URL(file, migrationsDir), new URL(file, dir));
+  }
+  await migrate(connection, dir);
+  const run = async (text: string) => {
+    for (const statement of text.split(";")) if (statement.trim()) await connection.query(statement);
+  };
+  await run(`UPDATE store_settings SET legal_name = 'Romantize Ltda', cnpj = '11222333000181', preparation_days = 4;
+    UPDATE products SET mood = 'Noite', version = 4; UPDATE product_sizes SET stock = 7, price_cents = 6990;
+    ${order("a", "paid")}${order("b", "awaiting_payment")}`);
+  const tables = ["orders", "store_settings", "order_items", "payments", "products", "product_sizes", "banners", "collections"];
+  const read = () => Promise.all(tables.map(async (name) => (await connection.query(`SELECT * FROM ${name}`)).rows));
+  const before = await read();
+  expect(before.every((rows) => rows.length > 0)).toBe(true);
+  await migrate(connection);
+  const after = await read();
+  const untouched = {
+    preparing_at: null,
+    sent_at: null,
+    delivered_at: null,
+    undelivered_at: null,
+    withdrawal_asked_at: null,
+    withdrawal_closed_at: null,
+    invoice_issued: false,
+  };
+  expect(after[0]).toEqual(before[0]?.map((row) => ({ ...row, ...untouched })));
+  expect(after[1]).toEqual(before[1]?.map((row) => ({ ...row, state_register: "" })));
+  expect(after.slice(2)).toEqual(before.slice(2));
+  // The version still running keeps making orders as it did.
+  await run(order("c", "expired"));
 });

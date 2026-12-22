@@ -56,6 +56,16 @@ export function parseCep(text: string) {
   return /^\d{5}-?\d{3}$/.test(text) ? text.replace("-", "") : null;
 }
 
+/** The 44 digits that name an invoice, in groups or not. The last one is worked out from the others. */
+export function parseInvoiceKey(text: string) {
+  const key = text.replace(/[\s.]/g, "");
+  if (!/^\d{44}$/.test(key)) return null;
+  let sum = 0;
+  for (let i = 0; i < 43; i++) sum += Number(key[42 - i]) * ((i % 8) + 2);
+  const rest = sum % 11;
+  return Number(key[43]) === (rest < 2 ? 0 : 11 - rest) ? key : null;
+}
+
 /** Since July 2026 the first twelve characters of a CNPJ may be letters. */
 export function parseCnpj(text: string) {
   const cnpj = text.replace(/[.\-/\s]/g, "").toUpperCase();

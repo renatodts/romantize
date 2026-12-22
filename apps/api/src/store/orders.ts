@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import { formatCep, formatWhatsapp, type Order, type OrderAccess, type OrderCard, type OrderStatus } from "@romantize/core";
+import { formatCep, formatWhatsapp, type Order, type OrderAccess, type OrderCard, type OrderStage, type OrderStatus } from "@romantize/core";
 import type { Queries } from "../database.ts";
 import { Refusal } from "./refusal.ts";
 import type { Store } from "./store.ts";
@@ -26,9 +26,12 @@ interface OrderRow {
   shipping_name: string;
   shipping_days: number;
   paid_by: string | null;
-  /** Paid few enough days ago to be called off on its page. */
-  recent: boolean;
   pickup: boolean;
+  stage: OrderStage | null;
+  can_cancel: boolean;
+  in_period: boolean;
+  withdraw_until: string | null;
+  gave_up_at: Date | null;
 }
 
 interface CardRow {
@@ -44,12 +47,49 @@ function cardOf({ status, installments, charged_cents: chargedCents, problem }: 
   return { state: "refused", installments, chargedCents: null, problem: problem ?? "not_made" };
 }
 
-/** SQL: whether a paid order can still be canceled by its customer, without anyone of the team. */
-export const isRecent = "COALESCE(orders.paid_at > now() - interval '7 days', false)";
+/** SQL: where a paid order is. Null for any other. */
+export const stageOf = `(CASE WHEN orders.status <> 'paid' THEN NULL
+  WHEN orders.delivered_at IS NOT NULL THEN 'delivered' WHEN orders.undelivered_at IS NOT NULL THEN 'undelivered'
+  WHEN orders.sent_at IS NOT NULL THEN 'sent' WHEN orders.preparing_at IS NOT NULL THEN 'preparing' ELSE 'paid' END)`;
+
+/** SQL: whether the customer gave up a paid order, and the team did not end it. */
+export const gaveUp =
+  "(orders.status = 'paid' AND orders.withdrawal_asked_at IS NOT NULL AND orders.withdrawal_closed_at IS NULL)";
+
+/**
+ * SQL: whether a paid order can still be canceled by its customer, without anyone of the team. Once the
+ * preparation starts, the parcel may leave before anybody says so.
+ */
+export const isLoose = `(orders.status = 'paid' AND COALESCE(orders.paid_at > now() - interval '7 days', false)
+  AND orders.preparing_at IS NULL AND orders.sent_at IS NULL AND orders.delivered_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM shipments WHERE order_id = orders.id AND status <> 'canceled'))`;
+
+const zone = "AT TIME ZONE 'America/Sao_Paulo'";
+/** The law gives 7 days after the day of the delivery. A withdrawal that was set aside gives them again. */
+const lastDay = `((greatest(orders.delivered_at, orders.withdrawal_closed_at) ${zone})::date + 7)`;
+/** SQL: whether the customer can still give up at some time. Without a delivery the period does not end. */
+export const periodLasts = (at: string) => `(orders.delivered_at IS NULL OR ${at} < (${lastDay} + 1)::timestamp ${zone})`;
+export const inPeriod = periodLasts("now()");
+
+const shipmentOf = (row: { service: string; tracking: string; provider: string }, test: boolean) => ({
+  carrier: row.service,
+  code: row.tracking,
+  // Melhor Envio's own page, for its own labels. A test one leads nowhere.
+  url:
+    row.provider === "melhor-envio" && row.tracking && !test
+      ? `https://www.melhorrastreio.com.br/rastreio/${encodeURIComponent(row.tracking)}`
+      : null,
+});
 
 /** The order as its page and its emails show it. */
 export async function readOrder(queries: Queries, id: string) {
-  const { rows } = await queries.query<OrderRow>(`SELECT *, ${isRecent} AS recent FROM orders WHERE id = $1`, [id]);
+  const { rows } = await queries.query<OrderRow>(
+    `SELECT *, ${stageOf} AS stage, ${isLoose} AS can_cancel, ${inPeriod} AS in_period,
+       CASE WHEN delivered_at IS NOT NULL THEN to_char(${lastDay}, 'YYYY-MM-DD') END AS withdraw_until,
+       CASE WHEN ${gaveUp} THEN withdrawal_asked_at END AS gave_up_at
+     FROM orders WHERE id = $1`,
+    [id],
+  );
   const row = rows[0];
   if (!row) throw new Error("the order does not exist");
   const items = await queries.query<Order["items"][number]>(
@@ -75,12 +115,19 @@ export async function readOrder(queries: Queries, id: string) {
      WHERE orders.id = $1 AND payments.id = COALESCE(orders.paid_by, payments.id)`,
     [id],
   );
+  const parcels = await queries.query<{ service: string; tracking: string; provider: string }>(
+    `SELECT service, tracking, provider FROM shipments
+     WHERE order_id = $1 AND status IN ('posted', 'delivered', 'undelivered')`,
+    [id],
+  );
+  const parcel = parcels.rows[0];
   const card = tries.rows.find(({ method }) => method === "card");
   const checking = card?.status === "creating" || card?.status === "open";
   const order: Order = {
     number: row.number,
     test: row.test,
     status: row.status,
+    stage: row.stage,
     name: row.name,
     email: row.email,
     items: items.rows,
@@ -97,7 +144,11 @@ export async function readOrder(queries: Queries, id: string) {
           `${row.city}, ${row.state}`,
           `CEP ${formatCep(row.cep)}`,
         ],
-    canCancel: row.status === "awaiting_payment" ? !checking : row.status === "paid" && row.recent,
+    tracking: row.status === "paid" && parcel ? shipmentOf(parcel, row.test) : null,
+    canCancel: row.status === "awaiting_payment" ? !checking : row.can_cancel,
+    canWithdraw: row.status === "paid" && !row.can_cancel && !row.gave_up_at && row.in_period,
+    withdrawUntil: row.withdraw_until,
+    withdrawalAskedAt: row.gave_up_at?.toISOString() ?? null,
     refund:
       row.status === "canceled" && refunds.rows[0]
         ? {
