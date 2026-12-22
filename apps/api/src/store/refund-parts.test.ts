@@ -37,7 +37,9 @@ describe("how much goes back", () => {
     ["all of a pickup", { ...paid, shippingCents: 0 }, { ...store, shippingBy: "customer" }, 8590, 0, 0],
     ["nothing", paid, { ...store, returnBy: "customer", returnCents: 8390 }, 0, 0, 8390],
   ] as const)("%s", (_, order, choice, cents, shippingCents, returnCents) => {
-    expect(refundOf(order, choice)).toEqual({ cents, isWhole: cents === 8590, kept: { shippingCents, returnCents } });
+    const isWhole = cents === 8590;
+    const kept = { shippingCents, returnCents, interestCents: isWhole ? 0 : 200 };
+    expect(refundOf(order, choice)).toEqual({ cents, isWhole, kept });
   });
 });
 
@@ -45,7 +47,7 @@ describe("the team chooses who pays", () => {
   test("the delivery, and everyone reads the same amount", async () => {
     const access = await shop.paidOrder();
     const after = await shop.teamOrder(access.number, "cancel", delivery);
-    const refund = { state: "done", cents: 6500, kept: { shippingCents: 1890, returnCents: 0 } };
+    const refund = { state: "done", cents: 6500, kept: { shippingCents: 1890, returnCents: 0, interestCents: 0 } };
     expect(after).toMatchObject({ paidCents: 8390, refundByHand: false, order: { status: "canceled", refund } });
     expect((await shop.show(access)).refund).toEqual(refund);
     expect(shop.gateway.refunds).toEqual([{ cents: 6500, key: expect.any(String) }]);
@@ -87,7 +89,11 @@ describe("the team chooses who pays", () => {
     await shop.pay(access);
     expect((await shop.teamOrder(access.number)).paidCents).toBe(8590);
     expect(await refusal(await shop.team(access.number, "cancel", { ...delivery, refundCents: 6700 }))).toEqual([409, "changed_elsewhere"]);
-    expect((await shop.teamOrder(access.number, "cancel", delivery)).order.refund?.cents).toBe(6500);
+    const { refund } = (await shop.teamOrder(access.number, "cancel", delivery)).order;
+    expect(refund).toMatchObject({ cents: 6500, kept: { shippingCents: 1890, interestCents: 200 } });
+    for (const key of ["order-canceled", "payment-returned"]) {
+      expect((await text(key))[0]).toContain("Juros do parcelamento: R$ 2");
+    }
   });
 
   test("and what it cannot return leaves the order as it was", async () => {
@@ -165,6 +171,7 @@ describe("a part asked for at the gateway", () => {
     const after = await shop.teamOrder(number, "cancel", delivery);
     expect(after).toMatchObject({ refundByHand: true, order: { refund: { state: "waiting" } } });
     expect(keys()).toEqual([]);
+    expect((await shop.teamList()).orders[0]).toMatchObject({ number, refundByHand: true });
     expect(await text("refund-by-hand-team")).toHaveLength(1);
     expect(await text("payment-returned")).toEqual([]);
     const answers = await Promise.all([shop.team(number, "refunded", {}), shop.team(number, "refunded", {})]);
@@ -189,7 +196,32 @@ describe("a part asked for at the gateway", () => {
     await shop.teamOrder(access.number, "cancel", delivery);
     shop.gateway.last.payment.state = "refunded";
     await shop.notice(shop.gateway.last.id);
-    expect((await shop.show(access)).refund).toEqual({ state: "done", cents: 8390, kept: { shippingCents: 0, returnCents: 0 } });
-    expect(await text("payment-returned")).toHaveLength(2);
+    expect((await shop.show(access)).refund).toEqual({ state: "done", cents: 8390, kept: { shippingCents: 0, returnCents: 0, interestCents: 0 } });
+    // Each email tells what went back then.
+    const told = (await text("payment-returned")).map((email) => /Devolvemos (R\$ [\d,]+\d)/.exec(email)?.[1]);
+    expect(told.sort()).toEqual(["R$ 18,90", "R$ 65"]);
+  });
+
+  test("is not explained in the email about a repeated payment", async () => {
+    const access = await shop.paidOrder();
+    const [first] = await rowsOf("SELECT id, order_id FROM payments");
+    shop.gateway.payments.set("ORD-TWICE", {
+      ...shop.gateway.last.payment,
+      id: "ORD-TWICE",
+    });
+    const { rows } = await shop.database.query<{ id: string }>(
+      "INSERT INTO payments (order_id, provider, status, gateway_id, checked_at) VALUES ($1, 'mercado-pago', 'open', 'ORD-TWICE', now()) RETURNING id",
+      [first?.order_id],
+    );
+    shop.gateway.refuses = noBalance();
+    await shop.notice("ORD-TWICE");
+    await round();
+    await shop.teamOrder(access.number, "cancel", delivery);
+    shop.gateway.refuses = null;
+    await round();
+    const [repeated] = await text(`payment-returned:${rows[0]?.id}`);
+    expect(repeated).toContain("Devolvemos R$ 83,90 ");
+    expect(repeated).not.toContain("Descontamos");
+    expect((await text(`payment-returned:${first?.id}`))[0]).toContain("Descontamos");
   });
 });

@@ -158,8 +158,8 @@ export const canceledEmail = (letter: Letter, why: CanceledWhy) => {
   ]);
 };
 
-export const returnedEmail = (letter: Letter, cents: number) => {
-  const part = partOf(letter.order);
+export const returnedEmail = (letter: Letter, cents: number, isPart: boolean) => {
+  const part = isPart ? partOf(letter.order) : null;
   return write(letter.order, `Dinheiro devolvido, pedido ${letter.order.number}`, [
     { title: "Dinheiro devolvido" },
     { text: `Devolvemos ${formatPrice(cents)} do pedido ${letter.order.number}, pelo mesmo meio do pagamento. ${refundTime()}` },

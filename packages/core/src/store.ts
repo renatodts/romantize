@@ -123,6 +123,8 @@ export interface OrderCard {
 export interface Kept {
   shippingCents: number;
   returnCents: number;
+  /** Of the installments, which goes back only with everything. */
+  interestCents: number;
 }
 
 /** Answer of `GET /api/orders/:number`. */
@@ -189,19 +191,19 @@ export interface Paid {
  * is counted from the order's own total. It can come out as zero or less, which nobody can return.
  */
 export function refundOf({ totalCents, shippingCents, paidCents, wasSent }: Paid, choice: RefundChoice) {
-  const kept: Kept = {
-    shippingCents: choice.shippingBy === "customer" ? shippingCents : 0,
-    returnCents: wasSent && choice.returnBy === "customer" ? choice.returnCents : 0,
-  };
-  const taken = kept.shippingCents + kept.returnCents;
-  return { cents: taken > 0 ? totalCents - taken : paidCents, isWhole: taken === 0, kept };
+  const shipping = choice.shippingBy === "customer" ? shippingCents : 0;
+  const back = wasSent && choice.returnBy === "customer" ? choice.returnCents : 0;
+  const isWhole = shipping + back === 0;
+  const kept: Kept = { shippingCents: shipping, returnCents: back, interestCents: isWhole ? 0 : paidCents - totalCents };
+  return { cents: isWhole ? paidCents : totalCents - shipping - back, isWhole, kept };
 }
 
 /** Each cost that was taken from a refund, as people read it. */
-export function keptCosts({ shippingCents, returnCents }: Kept) {
+export function keptCosts({ shippingCents, returnCents, interestCents }: Kept) {
   const costs: [name: string, cents: number][] = [
     ["Frete da entrega", shippingCents],
     ["Frete da volta", returnCents],
+    ["Juros do parcelamento", interestCents],
   ];
   return costs.filter(([, cents]) => cents > 0);
 }

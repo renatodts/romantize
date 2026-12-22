@@ -262,7 +262,7 @@ export async function endPart(store: Store, queries: Queries, payment: Pick<Char
      WHERE payment_id = $1 AND status = 'waiting' AND cents IS NOT NULL AND ${which} RETURNING cents`,
     [payment.id],
   );
-  if (rows[0]) await (await announce(store, queries, payment.order_id)).returned(payment.id, rows[0].cents);
+  if (rows[0]) await (await announce(store, queries, payment.order_id)).returned(payment.id, rows[0].cents, true);
   return rows[0]?.cents ?? null;
 }
 
@@ -280,6 +280,11 @@ async function markReturned(store: Store, payment: Charged, chargedCents: number
       chargedCents,
     ]);
     await askRefund(queries, payment.id);
+    // The customer was already told of a part that went back before.
+    const { rows: told } = await queries.query<{ cents: number }>(
+      "SELECT cents FROM refunds WHERE payment_id = $1 AND status = 'done' AND cents IS NOT NULL",
+      [payment.id],
+    );
     const { rows: news } = await queries.query(
       // Everything went back, so nothing was taken, whatever was asked for.
       `UPDATE refunds SET status = 'done', done_at = now(), by_hand = false, cents = NULL, kept_shipping_cents = 0,
@@ -301,7 +306,7 @@ async function markReturned(store: Store, payment: Charged, chargedCents: number
     }
     const emails = await announce(store, queries, payment.order_id);
     if (outside) await emails.canceled("outside");
-    await emails.returned(payment.id, chargedCents);
+    await emails.returned(payment.id, chargedCents - (told[0]?.cents ?? 0));
   });
 }
 

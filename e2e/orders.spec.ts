@@ -224,7 +224,7 @@ test("the team cancels a sent order, and the customer pays for the delivery and 
   await fits();
   await button(`Cancelar e devolver ${returned}`).click();
   const values = part("Velas e valores");
-  await expect(values).toContainText("Frete da volta, pago pelo clienteR$ 20");
+  await expect(values).toContainText("Descontado, frete da voltaR$ 20");
   await expect(values).toContainText(`Devolvido${returned}`);
   await expect(part("Histórico")).toContainText("frete da entrega por conta do cliente");
   await fits();

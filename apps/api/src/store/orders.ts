@@ -115,10 +115,11 @@ export async function readOrder(queries: Queries, id: string) {
     [id, row.paid_by],
   );
   // One that was paid twice had the other payment returned before, which is not part of canceling it.
-  const refunds = await queries.query<{ waiting: boolean; cents: number; shipping: number; back: number }>(
+  const refunds = await queries.query<{ waiting: boolean; cents: number; shipping: number; back: number; interest: number }>(
     `SELECT refunds.status = 'waiting' AS waiting,
        COALESCE(refunds.cents, payments.charged_cents, orders.total_cents) AS cents,
-       kept_shipping_cents AS shipping, kept_return_cents AS back
+       kept_shipping_cents AS shipping, kept_return_cents AS back,
+       CASE WHEN refunds.cents IS NULL THEN 0 ELSE COALESCE(payments.charged_cents - orders.total_cents, 0) END AS interest
      FROM refunds JOIN payments ON payments.id = refunds.payment_id JOIN orders ON orders.id = payments.order_id
      WHERE orders.id = $1 AND payments.id = COALESCE(orders.paid_by, payments.id)`,
     [id],
@@ -162,7 +163,7 @@ export async function readOrder(queries: Queries, id: string) {
         ? {
             state: refunds.rows.some(({ waiting }) => waiting) ? "waiting" : "done",
             cents: refunds.rows.reduce((sum, { cents }) => sum + cents, 0),
-            kept: { shippingCents: refunds.rows[0].shipping, returnCents: refunds.rows[0].back },
+            kept: { shippingCents: refunds.rows[0].shipping, returnCents: refunds.rows[0].back, interestCents: refunds.rows[0].interest },
           }
         : null,
     payment: tries.rows[0]?.method ?? null,

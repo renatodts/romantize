@@ -61,7 +61,7 @@ export function OrderPage({ found }: { found: TeamOrder }) {
               ...(current.paidAt ? [["Pago com", paidWith(order)] as const] : []),
               ...(order.refund
                 ? [
-                    ...keptCosts(order.refund.kept).map(([name, cents]) => [`${name}, pago pelo cliente`, formatPrice(cents)] as const),
+                    ...keptCosts(order.refund.kept).map(([name, cents]) => [`Descontado, ${name.toLowerCase()}`, formatPrice(cents)] as const),
                     [order.refund.state === "done" ? "Devolvido" : "Devolvendo", formatPrice(order.refund.cents)] as const,
                   ]
                 : []),

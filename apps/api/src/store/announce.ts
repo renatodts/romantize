@@ -1,4 +1,3 @@
-import { type Order, keptCosts } from "@romantize/core";
 import { readSettings } from "../admin/settings.ts";
 import type { Queries } from "../database.ts";
 import {
@@ -60,9 +59,9 @@ export async function announce(store: Store, queries: Queries, orderId: string) 
       await customer(`order-canceled:${orderId}`, canceledEmail(letter, why));
       if (why !== "unpaid" && why !== "team") await team(`order-canceled-team:${orderId}`, teamCanceledEmail(letter, why));
     },
-    returned: (paymentId: string, cents: number) =>
+    returned: (paymentId: string, cents: number, isPart = false) =>
       // A part, and later the rest, are two emails.
-      customer(`payment-returned:${paymentId}${isPart(order) ? ":part" : ""}`, returnedEmail(letter, cents)),
+      customer(`payment-returned:${paymentId}${isPart ? ":part" : ""}`, returnedEmail(letter, cents, isPart)),
     refundByHand: (paymentId: string, cents: number) =>
       team(
         `refund-by-hand-team:${paymentId}`,
@@ -72,7 +71,5 @@ export async function announce(store: Store, queries: Queries, orderId: string) 
       team(`refund-late-team:${paymentId}`, lateRefundEmail(letter, cents)),
   };
 }
-
-const isPart = ({ refund }: Order) => refund !== null && keptCosts(refund.kept).length > 0;
 
 const digits = (text: string) => text.replace(/\D/g, "");

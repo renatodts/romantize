@@ -3,6 +3,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { ApiError, api } from "./api";
 import { Lines } from "./order-page";
+import { formatDate } from "./page";
 import { SaveError, useSave } from "./save";
 import { TextField } from "./text-field";
 import { Button } from "./ui/button";
@@ -41,7 +42,7 @@ export function CancelDialog({ current, onChange }: CancelProps) {
 
 function RefundForm({ current, onChange }: CancelProps) {
   const { order, wasSent, paidCents, shipment } = current;
-  const { totalCents, shippingCents, withdrawUntil } = order;
+  const { totalCents, shippingCents, withdrawUntil, withdrawalAskedAt } = order;
   const [shippingBy, setShippingBy] = useState<Payer>("store");
   const [returnBy, setReturnBy] = useState<Payer>("store");
   const [returnPrice, setReturnPrice] = useState("");
@@ -115,7 +116,9 @@ function RefundForm({ current, onChange }: CancelProps) {
       )}
       {byCustomer && (
         <p role="note" className="border-l-2 border-destructive pl-3 text-sm">
-          {withdrawUntil
+          {withdrawalAskedAt
+            ? `O cliente pediu o cancelamento em ${formatDate(withdrawalAskedAt)}, dentro do prazo da lei. Ela manda devolver tudo, com o frete, e a volta é por conta da loja.`
+            : withdrawUntil
             ? `Se o cliente avisou até ${formatDay(withdrawUntil)} que desistia, a lei manda devolver tudo, com o frete, e a volta é por conta da loja.`
             : "O prazo da lei para desistir ainda está aberto. Se foi o cliente que desistiu, a lei manda devolver tudo, com o frete, e a volta é por conta da loja."}
         </p>
@@ -124,7 +127,6 @@ function RefundForm({ current, onChange }: CancelProps) {
         lines={[
           ["O cliente pagou", formatPrice(paidCents)],
           ...keptCosts(refund.kept).map(([name, cents]) => [name, `− ${formatPrice(cents)}`] as const),
-          ...(!refund.isWhole && interest > 0 ? [["Juros do parcelamento", `− ${formatPrice(interest)}`] as const] : []),
           [
             "Volta para o cliente",
             <strong key="amount" role="status">

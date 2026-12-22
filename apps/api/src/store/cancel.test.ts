@@ -22,7 +22,7 @@ const stocks = async () =>
   (await rowsOf(`SELECT stock FROM product_sizes WHERE id = '${shop.sizeId}'`))[0]?.stock;
 const refunds = () => rowsOf("SELECT status, attempts FROM refunds ORDER BY created_at");
 const emails = async () => (await rowsOf("SELECT split_part(key, ':', 1) AS key FROM outbox_emails ORDER BY key")).map(({ key }) => String(key));
-const nothing = { shippingCents: 0, returnCents: 0 };
+const nothing = { shippingCents: 0, returnCents: 0, interestCents: 0 };
 const silence = () => new ServiceError("Mercado Pago", 0);
 /** Lets the next round of refunds happen now. */
 const soon = () => shop.database.query("UPDATE refunds SET next_at = now()");

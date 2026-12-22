@@ -3,7 +3,7 @@
 **Approved**: not given. The owner has not read this plan. It is built under his standing mandate to work on his own (2026-12-21, quoted in Sources), after he asked for the feature itself. The mandate does not cover the live site, credentials or real charges
 **Settled mid-build:** 2026-12-22, asked if he wanted a button that only tells the team: "Sim, e daí um email dizendo que o cancelamento está em progresso, etc. a equipe resolve o cancelamento, mas um botão comunicando a intenção é legal, pro sistema até mudar o status para Em cancelamento, dentro do período legal". The button and its email are built in "Trocar desistência por email e WhatsApp"; here, criteria 15 to 18
 **Review:** sent at 076a045
-**Fix pass:** pending
+**Fix pass:** done - the dialog says when the customer asked, instead of a last day that a kept order had made old; the email about the rest of the money tells only that rest; the email about a repeated payment explains nothing that was taken from the other; the interest that does not go back is named wherever the costs are; and a refund left to a person is in "Para cuidar", from the notes
 **Break the plan:** round 1 - critical: 1, high: 5 - an answer that a refund is already in process was not told apart from a refusal, and a new key would have returned a part twice; now only a clear refusal changes the key (6, 7). A part that someone returned by hand never ended the refund, and could be taken for ours: now a person says so in the panel (8). The team is told when the store stops asking (6, 9). The amount is no longer said to come from the gateway, which does not promise it (5). The note about the law always shows when something is kept, with the last day (11). Each recording of a withdrawal sends its own email (15)
 
 ## Problem
@@ -48,7 +48,7 @@ This reuses the team's cancellation, the table `refunds` and its job, the email 
 4. `returnMoney` in `refunds.ts` (exists) - reads the payment, asks `gateways.ts` (exists) for the part, and reads it again
 5. `payments.ts` (exists), where answers are recorded - a partly returned payment ends a partial refund that was asked for; the customer's email leaves
 6. `readOrder` in `orders.ts` (exists) -> `order-page.tsx` of the store and of the panel - the amount and what was kept
-7. "O cliente desistiu" -> `POST /api/admin/orders/:number/gave-up` -> `progress.ts` (exists) - records the date and confirms to the customer
+7. "O cliente pediu para cancelar" -> `POST /api/admin/orders/:number/gave-up` -> `progress.ts` (exists) - records the date and confirms to the customer
 8. "Já devolvi no Mercado Pago" -> `POST /api/admin/orders/:number/refunded` -> `refunds.ts` - only for a refund handed to a person, and only when the gateway reads partly returned
 
 ```mermaid
@@ -103,7 +103,7 @@ stateDiagram-v2
 | `POST /api/admin/orders/:number/gave-up` | `day`, as `2026-12-22` | the order | 200, 400 `invalid` with `day`, 409 `not_now`, 401 | the team |
 | `POST /api/admin/orders/:number/refunded` | nothing | the order | 200, 409 `not_now`, `not_returned`, 503 `unavailable`, 401 | the team |
 | `GET /api/admin/orders/:number` | none | also `paidCents`, `refundByHand`, and `order.refund.kept` | 200, 404, 401 | the team |
-| `GET /api/orders/:number` | none | `refund.kept: { shippingCents, returnCents }` | 200, 404 | whoever has the key |
+| `GET /api/orders/:number` | none | `refund.kept: { shippingCents, returnCents, interestCents }` | 200, 404 | whoever has the key |
 
 ## Landing
 
@@ -147,7 +147,7 @@ The team cancels a paid order with the delivery on the customer, and the custome
 
 ### S3: An order being canceled is seen and resolved by the team (P1)
 
-15. WHEN someone of the team uses "O cliente desistiu", with the day of the message, on a paid order that was not given up THEN the system SHALL record it, send the customer "Recebemos a sua desistência", show the order in "Para cuidar" and write it in the history; recorded again after "O cliente vai ficar com o pedido", also for the same day, it SHALL send the email again
+15. WHEN someone of the team uses "O cliente pediu para cancelar", with the day of the message, on a paid order that was not given up THEN the system SHALL record it, send the customer the email that confirms it, show the order in "Para cuidar" and write it in the history; recorded again after "O cliente vai ficar com o pedido", also for the same day, it SHALL send the email again
 16. IF the day is in the future, before the payment, or after the last day of the period THEN the system SHALL refuse with 400 on `day`
     - delivered on the 10th: the 17th → accepted; the 18th → refused; not delivered → any day since the payment
 17. WHEN the order was already given up or is not paid THEN the system SHALL answer 409 `not_now`, and two at once SHALL record one

@@ -232,6 +232,8 @@ export interface TeamOrderLine {
   gaveUp: boolean;
   /** Of an order that was canceled: its parcel or its label did not come back. */
   parcelOut: boolean;
+  /** Of an order that was canceled: someone has to return the money at the gateway, or say that they did. */
+  refundByHand: boolean;
   /** Null for an order that was never paid. */
   invoiceIssued: boolean | null;
 }
