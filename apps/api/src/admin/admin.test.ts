@@ -1,4 +1,12 @@
-import type { Catalog, Failure, Overview, PanelProduct, PanelSettings, ProductForm, StockMovement } from "@romantize/core";
+import type {
+  Catalog,
+  Failure,
+  Overview,
+  PanelProduct,
+  PanelSettings,
+  ProductForm,
+  StockMovement,
+} from "@romantize/core";
 import { beforeAll, describe, expect, test } from "vitest";
 import { Browser, createTestPanel, errorOf } from "../staff/staff.testing.ts";
 
@@ -61,6 +69,14 @@ test("every route is closed without a session", async () => {
     ["GET", "/admin/stock"],
     ["POST", `/admin/stock/${id}`],
     ["GET", `/admin/stock/${id}/movements`],
+    ["GET", "/admin/collections"],
+    ["POST", "/admin/collections"],
+    ["PUT", "/admin/collections/order"],
+    ["GET", "/admin/collections/rituais"],
+    ["PUT", "/admin/collections/rituais"],
+    ["GET", "/admin/banners"],
+    ["GET", "/admin/banners/velas"],
+    ["PUT", "/admin/banners/velas"],
     ["GET", "/admin/settings"],
     ["PUT", "/admin/settings/company"],
     ["PUT", "/admin/settings/shipping"],
@@ -167,7 +183,7 @@ describe("products", () => {
     const first = await create("Pão de Mel!");
     await create("Pao de mel");
     expect(first).toMatchObject({ name: "Pão de Mel!", published: false, sizes: [] });
-    expect((await products()).at(-2)?.name).toBe("Pão de Mel!");
+    expect((await products()).filter((item) => item.collection === "rituais").at(-2)?.name).toBe("Pão de Mel!");
     expect(await onSite("pao-de-mel")).toBeUndefined();
     const { rows } = await panel.database.query("SELECT slug FROM products WHERE slug LIKE 'pao%' ORDER BY slug");
     expect(rows).toEqual([{ slug: "pao-de-mel" }, { slug: "pao-de-mel-2" }]);
@@ -175,6 +191,76 @@ describe("products", () => {
       name: "required",
       collection: "required",
     });
+  });
+
+  test("description, burn time and more photos reach the site, and an older page's save keeps them", async () => {
+    const belem = await named("Belém");
+    const old = formOf(belem);
+    const [first, second] = [belem.sizes[0]!.photo!.id, (await named("Tesouros")).sizes[0]!.photo!.id];
+    const response = await ana.put(`/admin/products/${belem.id}`, {
+      ...old,
+      description: "  Um vinho \t quente.\r\n\r\n\r\nPara a noite. ",
+      sizes: [{ ...old.sizes[0]!, burnHours: "40" }],
+      photos: [
+        { photoId: second, alt: "Acesa" },
+        { photoId: first, alt: "De perto" },
+      ],
+    });
+    expect(response.status).toBe(200);
+    const saved = (await response.json()) as PanelProduct;
+    expect(saved.photos.map(({ id, alt }) => [id, alt])).toEqual([
+      [second, "Acesa"],
+      [first, "De perto"],
+    ]);
+    const expected = {
+      description: "Um vinho quente.\nPara a noite.",
+      sizes: [{ burnHours: 40 }],
+      photos: [{ alt: "Acesa", src: "/assets/natal-tesouros.webp", width: 677, height: 720 }, { alt: "De perto" }],
+    };
+    expect(await onSite("belem")).toMatchObject(expected);
+
+    // As the panel sent it before these fields existed.
+    expect((await ana.put(`/admin/products/${belem.id}`, { ...formOf(saved), scent: "Vinho" })).status).toBe(200);
+    expect(await onSite("belem")).toMatchObject({ ...expected, scent: "Vinho", collection: "natal-2026" });
+    const { changes } = await read<Overview>("/admin/overview");
+    expect(changes[1]?.changes.map(({ field }) => field)).toEqual(["description", "burnHours", "photos"]);
+    expect(changes[0]?.changes).toEqual([{ field: "scent", from: "Vinho tinto", to: "Vinho" }]);
+
+    const none = { ...formOf(await named("Belém")), description: "", photos: [] };
+    none.sizes[0] = { ...none.sizes[0]!, burnHours: "" };
+    await ana.put(`/admin/products/${belem.id}`, none);
+    expect(await onSite("belem")).toMatchObject({ description: "", photos: [], sizes: [{ burnHours: null }] });
+  });
+
+  test("wrong details are named, and nothing is saved", async () => {
+    const belem = await named("Belém");
+    const form = formOf(belem);
+    const ghost = "00000000-0000-0000-0000-000000000000";
+    const send = (part: object) => ana.put(`/admin/products/${belem.id}`, { ...form, ...part });
+    for (const burnHours of ["0", "501", "2,5", "muitas"]) {
+      expect(await fieldsOf(await send({ sizes: [{ ...form.sizes[0]!, burnHours }] }))).toEqual({
+        "sizes.0.burnHours": "invalid",
+      });
+    }
+    expect(
+      await fieldsOf(
+        await send({
+          collection: "outra",
+          description: "a".repeat(1501),
+          photos: [{ photoId: ghost, alt: "x" }, { photoId: "x", alt: "" }, { alt: "x" }],
+        }),
+      ),
+    ).toEqual({
+      collection: "required",
+      description: "too_long",
+      "photos.0.photo": "invalid",
+      "photos.1.photo": "invalid",
+      "photos.1.alt": "required",
+      "photos.2.photo": "required",
+    });
+    const many = Array(11).fill({ photoId: belem.sizes[0]!.photo!.id, alt: "x" });
+    expect(await fieldsOf(await send({ photos: many }))).toEqual({ photos: "invalid" });
+    expect(await named("Belém")).toEqual(belem);
   });
 
   test("saving without a change writes nothing in the log", async () => {

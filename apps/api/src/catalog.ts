@@ -1,4 +1,4 @@
-import type { Catalog, CatalogProduct } from "@romantize/core";
+import type { Catalog, CatalogBanner, CatalogCollection, CatalogProduct } from "@romantize/core";
 import { formatCep, formatCnpj } from "@romantize/core";
 import type { Queries } from "./database.ts";
 
@@ -17,28 +17,50 @@ interface SettingsRow {
 }
 
 /** The address a photo is served at. The site already has the files of the seeded ones. */
-export const photoSrc = "COALESCE(photos.path, '/api/photos/' || photos.id)";
+export const photoSrc = (table = "photos") => `COALESCE(${table}.path, '/api/photos/' || ${table}.id)`;
+
+/** The photo a column points at, or null. */
+const image = (column: string) => `(SELECT json_build_object(
+  'src', ${photoSrc()}, 'width', photos.width, 'height', photos.height) FROM photos WHERE photos.id = ${column})`;
 
 export async function readCatalog(database: Queries): Promise<Catalog> {
   const products = await database.query<CatalogProduct>(`
-    SELECT products.slug, products.collection, products.name, products.scent, products.mood,
+    SELECT products.slug, products.collection, collections.slug AS "collectionSlug",
+      collections.name AS "collectionName", products.name, products.scent, products.mood, products.description,
       json_agg(json_build_object(
         'label', product_sizes.label,
         'priceCents', product_sizes.price_cents,
+        'burnHours', product_sizes.burn_hours,
         'photo', json_build_object(
-          'src', ${photoSrc},
+          'src', ${photoSrc()},
           'alt', product_sizes.photo_alt,
           'width', photos.width,
           'height', photos.height
         )
-      ) ORDER BY product_sizes.position) AS sizes
+      ) ORDER BY product_sizes.position) AS sizes,
+      (SELECT COALESCE(json_agg(json_build_object(
+          'src', ${photoSrc("extra")},
+          'alt', product_photos.alt,
+          'width', extra.width,
+          'height', extra.height
+        ) ORDER BY product_photos.position), '[]')
+        FROM product_photos JOIN photos AS extra ON extra.id = product_photos.photo_id
+        WHERE product_photos.product_id = products.id) AS photos
     FROM products
+    JOIN collections ON collections.id = products.collection
     JOIN product_sizes ON product_sizes.product_id = products.id
       AND product_sizes.removed_at IS NULL AND product_sizes.price_cents IS NOT NULL
     JOIN photos ON photos.id = product_sizes.photo_id
     WHERE products.published
-    GROUP BY products.id
-    ORDER BY products.collection, products.position`);
+    GROUP BY products.id, collections.id
+    ORDER BY collections.position, products.position`);
+  const collections = await database.query<CatalogCollection>(`
+    SELECT id, slug, name, text,
+      json_build_object('wide', ${image("home_wide_id")}, 'tall', ${image("home_tall_id")}) AS home,
+      json_build_object('wide', ${image("page_wide_id")}, 'tall', ${image("page_tall_id")}) AS page
+    FROM collections ORDER BY position`);
+  const banners = await database.query<CatalogBanner & { place: string }>(`
+    SELECT place, title, text, ${image("wide_id")} AS wide, ${image("tall_id")} AS tall FROM banners`);
   const settings = await database.query<SettingsRow>("SELECT * FROM store_settings");
   const row = settings.rows[0];
   if (!row) throw new Error("store_settings has no row");
@@ -51,6 +73,8 @@ export async function readCatalog(database: Queries): Promise<Catalog> {
       whatsapp: row.whatsapp,
     },
     products: products.rows,
+    collections: collections.rows,
+    banners: Object.fromEntries(banners.rows.map(({ place, ...banner }) => [place, banner])),
   };
 }
 

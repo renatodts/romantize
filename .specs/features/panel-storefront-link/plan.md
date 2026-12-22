@@ -88,6 +88,7 @@ States: none - a collection shows on the site while it has a candle to show, and
 | 3. Catalog answer | `collections[]: { id, slug, name, text, home: { wide, tall }, page: { wide, tall } }`, `banners: { [place]: { title, text, wide, tall } }`, a missing photo is `null` | a second route - two answers of different ages on one page |
 
 - Nothing else in this change is hard to reverse
+- `banners` also has `position`, the order the panel lists them in
 
 ## Criteria
 

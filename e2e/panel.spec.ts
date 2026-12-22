@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
 import { totp } from "../apps/api/src/totp.testing";
 import { expect, test } from "./test";
@@ -21,6 +22,7 @@ test.beforeAll(async ({ browser }) => {
 });
 test.afterAll(() => page.context().close());
 
+const file = (name: string, buffer: Buffer) => ({ name, mimeType: "image/jpeg", buffer });
 const heading = (name: string) => page.getByRole("heading", { name, exact: true });
 const save = () => page.getByRole("button", { name: "Salvar", exact: true }).click();
 const menu = (name: string) => page.getByRole("navigation", { name: "Painel" }).getByRole("link", { name });
@@ -165,6 +167,107 @@ test("a new product goes to the site when it is complete and published", async (
   expect(html).toContain("Quatro fragrâncias para desacelerar");
 });
 
+test("description, burn time and several photos of a candle reach its page", async () => {
+  await menu("Produtos").click();
+  await page.getByRole("link", { name: "Belém", exact: true }).click();
+  await page.getByLabel("Descrição", { exact: true }).fill("Um vinho quente.\n\nPara a noite.");
+  await page.getByLabel("Tempo de queima (horas)").fill("40");
+  await page.getByLabel("Adicionar fotos").setInputFiles([
+    file("doce.jpg", await readFile("apps/web/public/assets/doce-100.jpg")),
+    file("nota.jpg", Buffer.from("not a photo")),
+    file("calma.jpg", await readFile("apps/web/public/assets/calma-100.jpg")),
+  ]);
+  await expect(page.getByText("nota.jpg: Este arquivo não é uma foto")).toBeVisible();
+  await expect(page.getByLabel(/^Descrição da foto \d$/)).toHaveCount(2);
+  await page.getByLabel("Descrição da foto 1").fill("Vela Belém acesa.");
+  await save();
+  await expect(page.getByText("Preencha este campo.")).toBeVisible();
+  await page.getByLabel("Descrição da foto 2").fill("Vela Belém de perto.");
+  await page.getByRole("button", { name: "Subir foto 2" }).click();
+  await expect(page.getByLabel("Descrição da foto 1")).toHaveValue("Vela Belém de perto.");
+  await save();
+  await expect(page.getByText("Tudo salvo.")).toBeVisible();
+
+  const site = await page.context().newPage();
+  await site.goto("/velas/belem");
+  await expect(site.locator(".candle-text p")).toHaveText(["Um vinho quente.", "Para a noite."]);
+  const photos = site.locator(".candle-photos img");
+  await expect(photos).toHaveCount(3);
+  await expect(photos.nth(1)).toHaveAttribute("alt", "Vela Belém de perto.");
+  await expect(photos.nth(2)).toHaveAttribute("alt", "Vela Belém acesa.");
+  await site.getByRole("button", { name: "Detalhes da vela" }).click();
+  await expect(site.getByRole("dialog").getByText("Cerca de 40 horas")).toBeVisible();
+  await expect(site.locator('meta[name="description"]')).toHaveAttribute("content", "Um vinho quente. Para a noite.");
+  await site.close();
+});
+
+test("a new collection takes a candle, its photos and its place on the home", async () => {
+  await menu("Coleções e banners").click();
+  await expect(page.getByText("Foto provisória")).toHaveCount(4);
+  await page.getByRole("button", { name: "Nova coleção" }).click();
+  await page.getByLabel("Nome").fill("natal");
+  await page.getByRole("button", { name: "Criar coleção" }).click();
+  await expect(page.getByText("Já existe uma coleção com este nome.")).toBeVisible();
+  await page.getByLabel("Nome").fill("Dia das Mães");
+  await page.getByRole("button", { name: "Criar coleção" }).click();
+  await expect(heading("Dia das Mães")).toBeVisible();
+  await expect(page.getByText("Endereço no site: /colecoes/dia-das-maes")).toBeVisible();
+  await page.getByLabel("Frase depois").fill("para agradecer");
+  await expect(page.getByText("“Uma fragrância para agradecer”")).toBeVisible();
+  const place = page.getByRole("group", { name: "No computador", exact: true });
+  await place.getByLabel("Escolher foto").setInputFiles("apps/web/public/assets/placeholders/home-velas-wide.jpg");
+  await expect(place.getByRole("img")).toHaveAttribute("src", /^\/api\/photos\//);
+  await save();
+  await expect(page.getByText("Tudo salvo.")).toBeVisible();
+
+  await menu("Produtos").click();
+  await page.getByRole("link", { name: "Pão de Mel", exact: true }).click();
+  await page.getByLabel("Coleção").selectOption("Dia das Mães");
+  await save();
+  await expect(page.getByText("Tudo salvo.")).toBeVisible();
+  await menu("Coleções e banners").click();
+  await page.getByRole("button", { name: "Subir Dia das Mães" }).click();
+  await expect(page.getByRole("main").getByRole("heading", { level: 3 })).toHaveText([
+    "Pequenos Rituais",
+    "Dia das Mães",
+    "Natal",
+    "Todas as velas",
+    "Nossa história",
+  ]);
+
+  const site = await page.context().newPage();
+  await site.goto("/");
+  const names = site.getByRole("navigation", { name: "Nesta página" }).getByRole("link");
+  await expect(names).toHaveText(["Pequenos Rituais", "Dia das Mães", "Natal", "Todas as velas", "Nossa história"]);
+  const section = site.getByRole("region", { name: "Dia das Mães" });
+  await expect(section).toContainText("Uma fragrância para agradecer");
+  await expect(section.locator("img")).toHaveAttribute("src", /^\/api\/photos\//);
+  await section.getByRole("link", { name: "Ver a coleção" }).click();
+  await expect(site).toHaveURL("/colecoes/dia-das-maes");
+  await expect(site.locator(".banner img")).toHaveAttribute("src", /^\/api\/photos\//);
+  await expect(site.getByRole("heading", { name: "Pão de Mel" })).toBeVisible();
+  await site.close();
+});
+
+test("a fixed section of the home changes its words, and its photo may be removed", async () => {
+  await page.getByRole("link", { name: "Nossa história" }).click();
+  await page.getByLabel("Título").fill("");
+  await save();
+  await expect(page.getByText("Preencha este campo.")).toBeVisible();
+  await page.getByLabel("Título").fill("A nossa casa");
+  for (const shape of ["No computador", "No celular"]) {
+    await page.getByRole("group", { name: shape, exact: true }).getByRole("button", { name: "Remover" }).click();
+  }
+  await save();
+  await expect(heading("A nossa casa")).toBeVisible();
+  const site = await page.context().newPage();
+  await site.goto("/");
+  const section = site.getByRole("region", { name: "A nossa casa" });
+  await expect(section).toContainText("Criamos pausas.");
+  await expect(section.locator("img")).toHaveCount(0);
+  await site.close();
+});
+
 test("a stock count asks for a reason, and shows who made it", async () => {
   await menu("Estoque").click();
   await page.getByRole("button", { name: "Atualizar Belém, 150 g" }).click();
@@ -260,7 +363,7 @@ test("no page of the panel is wider than a phone", async () => {
   await page.setViewportSize({ width: 390, height: 844 });
   const { sizes } = (await (await page.request.get("/api/admin/products")).json())[0];
   expect(sizes.length).toBeGreaterThan(0);
-  for (const path of ["", "/produtos", "/estoque", "/envio", "/empresa"]) {
+  for (const path of ["", "/produtos", "/vitrine", "/vitrine/colecoes/rituais", "/vitrine/banners/velas", "/estoque", "/envio", "/empresa"]) {
     await page.goto(`/admin${path}`);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBe(390);

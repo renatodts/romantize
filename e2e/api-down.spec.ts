@@ -9,6 +9,7 @@ test("the home opens without the API: no price, no WhatsApp number it cannot kno
   await expect(page.getByRole("heading", { name: "Todas as velas" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Nossa história" })).toBeAttached();
   await expect(page.locator('a[href*="wa.me"], a[href^="/colecoes/"]')).toHaveCount(0);
+  await expect(page.locator(".photo-section img")).toHaveCount(2);
   await expect(page.locator("body")).not.toContainText("R$");
 });
 

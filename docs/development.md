@@ -65,7 +65,9 @@ node apps/api/src/staff.main.ts invite <email>
 
 The person chooses a password and connects an authenticator app. Run it again for someone who lost the phone or the password: the old access ends when the new link is used. `remove <email>` ends someone's access at once. Whoever has the link can enter, so the person who will use it should be the one to run the command.
 
-Uploaded photos are stored in the database, already reduced and without metadata, so a copy of the database is a copy of everything the team typed.
+A save sends the `version` it read, and is refused when someone else saved in between. An optional field that a save does not carry keeps what is stored, because a panel page opened before an update does not know the new fields.
+
+Uploaded photos are stored in the database, already reduced (1600 px on the longer side, or 2400 px for a banner) and without metadata, so a copy of the database is a copy of everything the team typed.
 
 To open the panel on your computer, start a Postgres, then run the API with `DATABASE_URL`, `SITE_URL=http://localhost:5173` and `AUTH_SECRET`, and `npm run dev`.
 

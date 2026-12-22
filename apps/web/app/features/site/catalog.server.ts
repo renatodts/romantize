@@ -1,5 +1,4 @@
 import { type SiteCatalog, createCatalogReader } from "./catalog-reader";
-import { byCollection } from "./collections";
 
 // One reader for every page, so that when the API stops, all of them still have its last answer.
 const readCatalog = createCatalogReader({
@@ -15,7 +14,6 @@ export async function readSite(): Promise<SiteData> {
   const catalog = await readCatalog();
   return {
     ...catalog,
-    products: byCollection(catalog.products),
     origin: new URL(process.env.SITE_URL || "https://romantize.com").origin,
   };
 }

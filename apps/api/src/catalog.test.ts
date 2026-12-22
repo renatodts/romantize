@@ -19,14 +19,14 @@ test("a new database holds the candles sold on 2026-12-21", async () => {
   expect(
     products.map(({ name, sizes }) => [name, ...sizes.map((size) => `${size.label} ${size.priceCents}`)]),
   ).toEqual([
-    ["Grande Alegria", "150 g 7000"],
-    ["Tesouros", "150 g 7000"],
-    ["Belém", "150 g 7000"],
     ["Doce Entardecer", "100 g 5000", "170 g 6500"],
     ["Calma", "100 g 5000", "170 g 6500"],
     ["Clara Manhã", "100 g 5000", "170 g 6500"],
+    ["Grande Alegria", "150 g 7000"],
+    ["Tesouros", "150 g 7000"],
+    ["Belém", "150 g 7000"],
   ]);
-  expect(products[4]?.sizes[0]?.photo).toEqual({
+  expect(products[1]?.sizes[0]?.photo).toEqual({
     src: "/assets/calma-100.jpg",
     alt: "Vela Calma de 100 g.",
     width: 1050,

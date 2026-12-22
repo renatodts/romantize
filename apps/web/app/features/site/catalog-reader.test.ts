@@ -1,10 +1,13 @@
 import type { Catalog } from "@romantize/core";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { candle, collection } from "./candle.testing.ts";
 import { createCatalogReader } from "./catalog-reader.ts";
 
 const catalog = (whatsapp: string): Catalog => ({
   store: { legalName: "", cnpj: "", address: "", email: "", whatsapp },
-  products: [{ slug: "calma", collection: "rituais", name: "Calma", scent: "", mood: "", sizes: [] }],
+  products: [candle({})],
+  collections: [collection({})],
+  banners: { velas: { title: "Velas", text: "", wide: null, tall: null } },
 });
 
 beforeEach(() => void vi.spyOn(console, "error").mockImplementation(() => {}));
@@ -24,7 +27,7 @@ test("keeps the last answer for ten minutes, and the number for longer", async (
   expect(await read()).toEqual({ ...catalog("552"), state: "kept" });
 
   minutes = 10.1;
-  expect(await read()).toEqual({ products: [], store: catalog("552").store, state: "none" });
+  expect(await read()).toEqual({ ...catalog("552"), products: [], collections: [], state: "none" });
 
   answer = () => Promise.resolve(Response.json(catalog("553")));
   expect((await read()).state).toBe("fresh");
@@ -32,7 +35,7 @@ test("keeps the last answer for ten minutes, and the number for longer", async (
 
 test("without any answer yet there is no product and no number", async () => {
   const read = createCatalogReader({ url: "x", fetch: () => Promise.reject(new Error("refused")) });
-  expect(await read()).toEqual({ products: [], store: null, state: "none" });
+  expect(await read()).toEqual({ products: [], collections: [], banners: {}, store: null, state: "none" });
 });
 
 test("an API that does not answer in time counts as down", async () => {
@@ -42,5 +45,11 @@ test("an API that does not answer in time counts as down", async () => {
     fetch: (_, init) =>
       new Promise((_, reject) => init?.signal?.addEventListener("abort", () => reject(new Error("timeout")))),
   });
+  expect((await read()).state).toBe("none");
+});
+
+test("an answer from an API older than the site does not count", async () => {
+  const { collections: _, ...older } = catalog("551");
+  const read = createCatalogReader({ url: "x", fetch: () => Promise.resolve(Response.json(older)) });
   expect((await read()).state).toBe("none");
 });

@@ -2,7 +2,7 @@ import type { CatalogProduct } from "@romantize/core";
 import { type FormEvent, useRef, useState } from "react";
 import { Form, Link } from "react-router";
 import { SidePanel, useSidePanel } from "../site/side-panel";
-import { countFilters, type filterGroups, filterCandles, withoutFilters } from "./listing";
+import { chosenIn, countFilters, type filterGroups, filterCandles, withoutFilters } from "./listing";
 
 interface FilterPanelProps {
   candles: CatalogProduct[];
@@ -55,7 +55,7 @@ function FilterForm({ candles, groups, search, close }: FilterPanelProps & { clo
                 type="checkbox"
                 name={name}
                 value={option.value}
-                defaultChecked={search.getAll(name).includes(option.value)}
+                defaultChecked={chosenIn(search, name).includes(option.value)}
               />
               <span>{option.label}</span>
             </label>

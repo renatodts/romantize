@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { ApiError, loginPageFor } from "./api.ts";
-import { describeChange, groupMissing, errorMessage, fieldMessage } from "./words.ts";
+import { describeChange, groupMissing, errorMessage, fieldMessage, logTitle } from "./words.ts";
 
 test("each change reads as a sentence", () => {
   const read = (field: string, from: string | number | boolean | null, to: typeof from, size?: string) =>
@@ -33,9 +33,24 @@ test("what is missing is grouped by the page that fills it in, and names each si
   ]);
 });
 
+test("collections, banners and long texts have sentences of their own", () => {
+  const change = (field: string, from: string | number | boolean | null, to: typeof from) => ({ field, from, to });
+  expect(describeChange(change("created", null, true), "collection")).toBe("coleção criada");
+  expect(describeChange(change("homeWide", "a", "b"), "collection")).toBe("foto da página inicial no computador trocada");
+  expect(describeChange(change("tall", "a", null), "banner")).toBe("foto no celular removida");
+  expect(describeChange(change("description", "", "Um texto longo"))).toBe("descrição alterada");
+  expect(describeChange(change("photos", 1, 3))).toBe("mais fotos: de 1 para 3");
+  expect(describeChange(change("photos", 3, 3))).toBe("mais fotos: alteradas");
+  expect(describeChange(change("collection", "Natal", "Mães"))).toBe("coleção de Natal para Mães");
+  const entry = { at: "", by: "", changes: [] };
+  expect(logTitle({ ...entry, area: "collection", subject: "" })).toBe("Coleções");
+  expect(logTitle({ ...entry, area: "banner", subject: "Nossa história" })).toBe("Página inicial: Nossa história");
+});
+
 test("a refused field says how to fix it", () => {
   expect(fieldMessage("sizes.0.price", "invalid")).toBe("Use um preço como 69,90.");
   expect(fieldMessage("sizes.1.photo", "required")).toBe("Escolha uma foto.");
+  expect(fieldMessage("name", "duplicate")).toBe("Já existe uma coleção com este nome.");
   expect(fieldMessage("name", undefined)).toBeUndefined();
 });
 

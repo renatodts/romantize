@@ -1,4 +1,4 @@
-import type { CatalogProduct } from "@romantize/core";
+import type { CatalogCollection, CatalogProduct } from "@romantize/core";
 
 interface Options extends Partial<Omit<CatalogProduct, "sizes">> {
   prices?: number[];
@@ -12,14 +12,24 @@ export function candle({ prices = [5000], labels = ["100 g", "170 g"], ...rest }
   return {
     slug,
     collection: "rituais",
+    collectionSlug: "pequenos-rituais",
+    collectionName: "Pequenos Rituais",
     name,
     scent: "",
     mood: "",
+    description: "",
+    photos: [],
     ...rest,
     sizes: prices.map((priceCents, index) => ({
       label: labels[index] ?? `${index}`,
       priceCents,
+      burnHours: null,
       photo: { src: `/${slug}-${index}.jpg`, alt: "", width: 3, height: 4 },
     })),
   };
+}
+
+export function collection(part: Partial<CatalogCollection>): CatalogCollection {
+  const none = { wide: null, tall: null };
+  return { id: "rituais", slug: "pequenos-rituais", name: "Pequenos Rituais", text: "", home: none, page: none, ...part };
 }
