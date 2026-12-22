@@ -1,4 +1,4 @@
-import { type CompanyForm, type Missing, type Overview, sizeGaps } from "@romantize/core";
+import { type CompanyForm, type Missing, type Overview, type PanelSettings, type ShippingForm, sizeGaps } from "@romantize/core";
 import type { Queries } from "../database.ts";
 import { readLog } from "./log.ts";
 import { listProducts } from "./products.ts";
@@ -17,13 +17,17 @@ const companyFields: (keyof CompanyForm)[] = [
   "email",
 ];
 
+const shippingFields: (keyof ShippingForm)[] = ["originCep", "preparationDays"];
+
+export const companyGaps = ({ company }: PanelSettings) => companyFields.filter((field) => !company[field]);
+export const shippingGaps = ({ shipping }: PanelSettings) => shippingFields.filter((field) => !shipping[field]);
+
 export async function readOverview(queries: Queries): Promise<Overview> {
-  const { company, shipping } = await readSettings(queries);
-  const missing: Missing[] = companyFields
-    .filter((field) => !company[field])
-    .map((field) => ({ area: "company", field }));
-  if (!shipping.originCep) missing.push({ area: "shipping", field: "originCep" });
-  if (!shipping.preparationDays) missing.push({ area: "shipping", field: "preparationDays" });
+  const settings = await readSettings(queries);
+  const missing: Missing[] = [
+    ...companyGaps(settings).map((field) => ({ area: "company" as const, field })),
+    ...shippingGaps(settings).map((field) => ({ area: "shipping" as const, field })),
+  ];
 
   for (const product of await listProducts(queries)) {
     if (!product.published) continue;

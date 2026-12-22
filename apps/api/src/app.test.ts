@@ -98,13 +98,7 @@ test("health answers without the database", async () => {
 });
 
 test.each([
-  ["GET", "/api/cep/88010000"],
-  ["POST", "/api/shipping/quotes"],
-  ["POST", "/api/orders"],
-  ["GET", "/api/orders/1"],
-  ["POST", "/api/orders/1/payment"],
   ["GET", "/api/account/orders"],
-  ["POST", "/api/webhooks/mercado-pago"],
   ["POST", "/api/webhooks/melhor-envio"],
 ])("%s %s is only a placeholder", async (method, path) => {
   const response = await api.request(path, { method });

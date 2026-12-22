@@ -15,7 +15,7 @@ export function OverviewPage({ missing, changes }: Overview) {
               <h2>Falta para vender</h2>
             </CardTitle>
             <CardDescription>
-              A venda pelo site chega em uma próxima etapa. O WhatsApp continua funcionando.
+              A venda pelo site só abre com tudo isto preenchido. Enquanto isso, o WhatsApp continua funcionando.
             </CardDescription>
           </CardHeader>
           <CardContent>

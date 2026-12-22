@@ -1,5 +1,5 @@
 import { type CatalogProduct, formatPrice } from "@romantize/core";
-import { type UIEvent, useEffect, useRef, useState } from "react";
+import { type UIEvent, useEffect, useState } from "react";
 import { candleQuestion } from "../../components/whatsapp";
 import { WhatsappButton } from "../../components/whatsapp-button";
 import { CandleCard } from "../site/candle-card";
@@ -17,6 +17,8 @@ export function CandlePage({ site, candle }: { site: SiteCatalog; candle: Catalo
 
   const question = candleQuestion(candle.name, size.label);
   const price = formatPrice(size.priceCents);
+  // Undefined while an older API runs beside this page, during an update.
+  const buying = size.sale === "open" ? `/checkout?item=${size.id}` : null;
   const related = relatedCandles(candle, site.products);
 
   return (
@@ -36,16 +38,28 @@ export function CandlePage({ site, candle }: { site: SiteCatalog; candle: Catalo
               </button>
             ))}
           </div>
-          <WhatsappButton ref={order} className="button" message={question}>
-            Pedir no WhatsApp
-          </WhatsappButton>
+          {size.sale === "sold_out" && <p className="sold-out">Esgotada neste tamanho</p>}
+          {buying ? (
+            <div className="candle-buy">
+              <a ref={order} className="button" href={buying}>
+                Comprar
+              </a>
+              <WhatsappButton className="button button-line" message={question}>
+                Tirar dúvidas no WhatsApp
+              </WhatsappButton>
+            </div>
+          ) : (
+            <WhatsappButton ref={order} className="button" message={question}>
+              {size.sale === "sold_out" ? "Falar no WhatsApp" : "Pedir no WhatsApp"}
+            </WhatsappButton>
+          )}
           <div className="candle-text">
             {candleText(candle).map((paragraph, index) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: the paragraphs never move
               <p key={index}>{paragraph}</p>
             ))}
           </div>
-          <CandleDetails candle={candle} />
+          <CandleDetails candle={candle} selling={buying !== null} />
           {related.length > 0 && (
             <section className="related" aria-labelledby="related">
               <h2 id="related">Combina com</h2>
@@ -60,11 +74,17 @@ export function CandlePage({ site, candle }: { site: SiteCatalog; candle: Catalo
       </article>
       <div className="order-bar" hidden={orderInView}>
         <p>
-          <strong>{candle.name}</strong> {size.label} · {price}
+          <strong>{candle.name}</strong> {size.label} · {size.sale === "sold_out" ? "Esgotada" : price}
         </p>
-        <WhatsappButton className="button" message={question}>
-          Pedir
-        </WhatsappButton>
+        {buying ? (
+          <a className="button" href={buying}>
+            Comprar
+          </a>
+        ) : (
+          <WhatsappButton className="button" message={question}>
+            {size.sale === "sold_out" ? "WhatsApp" : "Pedir"}
+          </WhatsappButton>
+        )}
       </div>
     </SitePage>
   );
@@ -98,10 +118,10 @@ function CandlePhotos({ candle, size }: { candle: CatalogProduct; size: string }
 
 /** Whether the element is on the screen. True until it is known, so nothing flashes. */
 function useInView() {
-  const ref = useRef<HTMLAnchorElement>(null);
+  const [element, ref] = useState<HTMLAnchorElement | null>(null);
   const [inView, setInView] = useState(true);
   useEffect(() => {
-    if (!ref.current) return;
+    if (!element) return;
     const observer = new IntersectionObserver(
       (entries) => {
         const last = entries[entries.length - 1];
@@ -110,8 +130,8 @@ function useInView() {
       // What is under the header cannot be used.
       { rootMargin: "-64px 0px 0px 0px" },
     );
-    observer.observe(ref.current);
+    observer.observe(element);
     return () => observer.disconnect();
-  }, []);
+  }, [element]);
   return [ref, inView] as const;
 }

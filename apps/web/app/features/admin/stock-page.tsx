@@ -187,7 +187,7 @@ function Movements({ sizeId }: { sizeId: string }) {
                 De {movement.from} para {movement.to} · {reasonNames[movement.reason]}
               </span>
               <span className="text-muted-foreground">
-                {movement.by}, {formatDate(movement.at)}
+                {movement.by ?? "Loja"}, {formatDate(movement.at)}
               </span>
             </li>
           ))}

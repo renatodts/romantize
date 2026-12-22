@@ -340,6 +340,7 @@ describe("settings", () => {
       address: "Florianópolis/SC",
       email: "",
       whatsapp: "5548999990000",
+      selling: false,
     });
   });
 

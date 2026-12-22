@@ -13,7 +13,7 @@ const care = [
   "Mantenha longe de crianças e animais, e nunca deixe a chama acesa sem ninguém por perto.",
 ];
 
-export function CandleDetails({ candle }: { candle: CatalogProduct }) {
+export function CandleDetails({ candle, selling }: { candle: CatalogProduct; selling: boolean }) {
   const details = useSidePanel();
   const shipping = useSidePanel();
   const lighting = useSidePanel();
@@ -53,7 +53,11 @@ export function CandleDetails({ candle }: { candle: CatalogProduct }) {
       </SidePanel>
       <SidePanel panel={shipping} title="Envio">
         <p>Enviamos para todo o Brasil.</p>
-        <p>Para saber o frete e o prazo até o seu endereço, fale com a gente.</p>
+        <p>
+          {selling
+            ? "O frete e o prazo aparecem na compra, assim que você digita o seu CEP."
+            : "Para saber o frete e o prazo até o seu endereço, fale com a gente."}
+        </p>
         <WhatsappButton className="text-link" message={generalQuestion}>
           Falar no WhatsApp
         </WhatsappButton>

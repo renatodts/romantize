@@ -1,0 +1,89 @@
+import { type Context, Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { parseCep } from "../admin/fields.ts";
+import { failure } from "../failure.ts";
+import { jsonBody } from "../staff/routes.ts";
+import { isSigned } from "./gateways.ts";
+import { limited } from "./limits.ts";
+import { createOrder, quote, receiveNotice, Refusal, restartPix, type StoreProblem, showOrder, unavailable } from "./orders.ts";
+import type { Store } from "./store.ts";
+
+const statuses: Record<StoreProblem, 404 | 409 | 422 | 503> = {
+  not_for_sale: 409,
+  sold_out: 409,
+  no_shipping: 422,
+  price_changed: 409,
+  request_reused: 409,
+  not_found: 404,
+  not_awaiting: 409,
+  unavailable: 503,
+};
+
+const minute = 60_000;
+
+/** The routes of the store, for `/api`. Null leaves only their addresses, which say that it is off. */
+export function storeRoutes(store: Store | null) {
+  const routes = new Hono();
+  const paths = ["/cep/:cep", "/shipping/quotes", "/orders", "/orders/*", "/webhooks/mercado-pago"];
+  if (!store) {
+    for (const path of paths) routes.all(path, (c) => c.json(failure("store_off"), 503));
+    return routes;
+  }
+
+  for (const path of paths) {
+    routes.use(path, bodyLimit({ maxSize: 10_000, onError: (c) => c.json(failure("too_large"), 413) }));
+    routes.use(path, async (c, next) => {
+      await next();
+      c.header("Cache-Control", "no-store");
+    });
+  }
+  const lookups = limited({ windowMs: minute, each: 30, all: 300 });
+  const newOrders = limited({ windowMs: 60 * minute, each: 10, all: 100 });
+  const readings = limited({ windowMs: minute, each: 60, all: 1200 });
+
+  routes.get("/cep/:cep", lookups, async (c) => {
+    const cep = parseCep(c.req.param("cep"));
+    if (!cep) return c.json(failure("invalid", { fields: { cep: "invalid" } }), 400);
+    return answer(c, async () => {
+      const address = await store.findAddress(cep).catch(unavailable);
+      if (!address) throw new Refusal("not_found");
+      return address;
+    });
+  });
+  routes.post("/shipping/quotes", lookups, async (c) => {
+    const body = await jsonBody(c);
+    return answer(c, () => quote(store, body));
+  });
+  routes.post("/orders", newOrders, async (c) => {
+    const body = await jsonBody(c);
+    return answer(c, () => createOrder(store, body), 201);
+  });
+  routes.get("/orders/:number", readings, (c) =>
+    answer(c, () => showOrder(store, c.req.param("number"), c.req.header("x-order-key") ?? "")),
+  );
+  routes.post("/orders/:number/payment", lookups, (c) =>
+    answer(c, () => restartPix(store, c.req.param("number"), c.req.header("x-order-key") ?? "")),
+  );
+
+  routes.post("/webhooks/mercado-pago", async (c) => {
+    const id = c.req.query("data.id") ?? "";
+    const requestId = c.req.header("x-request-id") ?? "";
+    const signature = c.req.header("x-signature") ?? "";
+    if (!id || id.length > 100 || !store.webhookSecret || !isSigned(store.webhookSecret, signature, requestId, id)) {
+      return c.json(failure("not_signed"), 401);
+    }
+    await receiveNotice(store, id, requestId);
+    return c.body(null, 200);
+  });
+  return routes;
+}
+
+async function answer(c: Context, work: () => Promise<object>, status: 200 | 201 = 200) {
+  try {
+    return c.json(await work(), status);
+  } catch (error) {
+    if (!(error instanceof Refusal)) throw error;
+    if (error.problem === "invalid") return c.json(failure("invalid", { fields: error.fields }), 400);
+    return c.json(failure(error.problem), statuses[error.problem]);
+  }
+}

@@ -14,6 +14,10 @@ export function formatCnpj(cnpj: string) {
   return cnpj.replace(/^(.{2})(.{3})(.{3})(.{4})(.{2})$/, "$1.$2.$3/$4-$5");
 }
 
+export function formatCpf(cpf: string) {
+  return cpf.replace(/^(.{3})(.{3})(.{3})(.{2})$/, "$1.$2.$3-$4");
+}
+
 export function formatCep(cep: string) {
   return cep.replace(/^(\d{5})(\d{3})$/, "$1-$2");
 }

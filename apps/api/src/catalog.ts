@@ -1,6 +1,7 @@
-import type { Catalog, CatalogBanner, CatalogCollection, CatalogProduct } from "@romantize/core";
+import type { Catalog, CatalogBanner, CatalogCollection, CatalogProduct, CatalogSize } from "@romantize/core";
 import { formatCep, formatCnpj } from "@romantize/core";
 import type { Queries } from "./database.ts";
+import { heldUnits, isPacked, saleOf, storeIsReady } from "./store/sale.ts";
 
 interface SettingsRow {
   legal_name: string;
@@ -23,12 +24,22 @@ export const photoSrc = (table = "photos") => `COALESCE(${table}.path, '/api/pho
 const image = (column: string) => `(SELECT json_build_object(
   'src', ${photoSrc()}, 'width', photos.width, 'height', photos.height) FROM photos WHERE photos.id = ${column})`;
 
-export async function readCatalog(database: Queries): Promise<Catalog> {
-  const products = await database.query<CatalogProduct>(`
+type ProductRow = Omit<CatalogProduct, "sizes"> & {
+  sizes: (Omit<CatalogSize, "sale"> & { packed: boolean; free: number })[];
+};
+
+/** What is published. `store` is null while the site does not sell online. */
+export async function readCatalog(database: Queries, store: { test: boolean } | null = null): Promise<Catalog> {
+  const selling = store !== null && (await storeIsReady(database));
+  const products = await database.query<ProductRow>(
+    `
     SELECT products.slug, products.collection, collections.slug AS "collectionSlug",
       collections.name AS "collectionName", products.name, products.scent, products.mood, products.description,
       json_agg(json_build_object(
+        'id', product_sizes.id,
         'label', product_sizes.label,
+        'packed', ${isPacked},
+        'free', product_sizes.stock - ${heldUnits("$1")},
         'priceCents', product_sizes.price_cents,
         'burnHours', product_sizes.burn_hours,
         'photo', json_build_object(
@@ -53,7 +64,9 @@ export async function readCatalog(database: Queries): Promise<Catalog> {
     JOIN photos ON photos.id = product_sizes.photo_id
     WHERE products.published
     GROUP BY products.id, collections.id
-    ORDER BY collections.position, products.position`);
+    ORDER BY collections.position, products.position`,
+    [store?.test ?? false],
+  );
   const collections = await database.query<CatalogCollection>(`
     SELECT id, slug, name, text,
       json_build_object('wide', ${image("home_wide_id")}, 'tall', ${image("home_tall_id")}) AS home,
@@ -71,8 +84,15 @@ export async function readCatalog(database: Queries): Promise<Catalog> {
       address: address(row),
       email: row.email,
       whatsapp: row.whatsapp,
+      selling,
     },
-    products: products.rows,
+    products: products.rows.map((product) => ({
+      ...product,
+      sizes: product.sizes.map(({ packed, free, ...size }) => ({
+        ...size,
+        sale: selling ? saleOf({ packed, free }) : "off",
+      })),
+    })),
     collections: collections.rows,
     banners: Object.fromEntries(banners.rows.map(({ place, ...banner }) => [place, banner])),
   };

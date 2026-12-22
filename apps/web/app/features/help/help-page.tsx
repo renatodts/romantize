@@ -9,16 +9,22 @@ interface Question {
   answer: ReactNode;
 }
 
-const subjects: { title: string; questions: Question[] }[] = [
+const subjectsFor = (selling: boolean): { title: string; questions: Question[] }[] => [
   {
     title: "Pedidos",
     questions: [
       {
         question: "Como faço um pedido?",
-        answer:
-          "Escolha a vela e o tamanho e use o botão “Pedir no WhatsApp”. A mensagem já vai escrita, e combinamos o resto na conversa.",
+        answer: selling
+          ? "Escolha a vela e o tamanho e use o botão “Comprar”. Se preferir, peça pelo WhatsApp."
+          : "Escolha a vela e o tamanho e use o botão “Pedir no WhatsApp”. A mensagem já vai escrita, e combinamos o resto na conversa.",
       },
-      { question: "Como eu pago?", answer: "Combinamos a forma de pagamento com você na conversa pelo WhatsApp." },
+      {
+        question: "Como eu pago?",
+        answer: selling
+          ? "No site, por Pix: o código aparece ao fechar o pedido, e a página avisa quando o pagamento chega. Pelo WhatsApp, combinamos com você na conversa."
+          : "Combinamos a forma de pagamento com você na conversa pelo WhatsApp.",
+      },
     ],
   },
   {
@@ -27,7 +33,9 @@ const subjects: { title: string; questions: Question[] }[] = [
       { question: "Vocês entregam na minha cidade?", answer: "Sim. Enviamos para todo o Brasil." },
       {
         question: "Quanto custa o frete e quanto tempo demora?",
-        answer: "Depende do seu endereço. Mande o seu CEP pelo WhatsApp, e informamos o valor e o prazo.",
+        answer: selling
+          ? "Depende do seu endereço. Na compra, digite o CEP para ver o valor e o prazo antes de pagar."
+          : "Depende do seu endereço. Mande o seu CEP pelo WhatsApp, e informamos o valor e o prazo.",
       },
       {
         question: "Posso trocar ou devolver?",
@@ -84,7 +92,7 @@ export function HelpPage({ site }: { site: SiteCatalog }) {
             </a>
           ))}
         </nav>
-        {subjects.map(({ title, questions }) => (
+        {subjectsFor(site.store?.selling ?? false).map(({ title, questions }) => (
           <section key={title}>
             <h2>{title}</h2>
             {questions.map(({ question, answer }) => (

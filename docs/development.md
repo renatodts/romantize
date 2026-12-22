@@ -71,6 +71,24 @@ Uploaded photos are stored in the database, already reduced (1600 px on the long
 
 To open the panel on your computer, start a Postgres, then run the API with `DATABASE_URL`, `SITE_URL=http://localhost:5173` and `AUTH_SECRET`, and `npm run dev`.
 
+## The store
+
+The store sells one candle at a time, and only in test: nothing is charged, the stock does not go down, and emails go only to the store and the team. Its rules live in `apps/api/src/store`. The purchase pages are in `apps/web/app/features/store`.
+
+| Variable (API) | What it is |
+| --- | --- |
+| `STORE_MODE` | `test` turns the store on. Without it nothing is for sale. No value charges for real yet |
+| `MERCADO_PAGO_TOKEN` | The access token of a Mercado Pago **test** account. The token of a real account is not used and the Pix stays simulated. When the account cannot be read, no Pix is made until it can. The log says which |
+| `MERCADO_PAGO_WEBHOOK_SECRET` | Checks the notices sent to `/api/webhooks/mercado-pago`. Without it they are refused, and the payment is found out by asking |
+| `MELHOR_ENVIO_TOKEN` | The token of a Melhor Envio **sandbox** account |
+| `RESEND_KEY`, `EMAIL_FROM` | Sends the emails. Without a domain verified at Resend, it delivers only to the owner of the account, from `onboarding@resend.dev` |
+
+Each service whose variable is missing is simulated: two made-up shipping options, a Pix that pays itself after 12 seconds, and emails that are recorded in `outbox_emails` and not sent. The log names what is simulated when the API starts. The address of a CEP always comes from ViaCEP.
+
+"Comprar" appears on a candle when the panel has the company data, the origin CEP and the preparation time, and that size has its weight, measures, price and stock. "Início" in the panel lists what is missing.
+
+An order holds its unit while its Pix is valid, for an hour. The price and shipping are always worked out again by the API, and an order whose total changed is refused. An order opens only with its key, which is in its address after the `#`, so it never reaches a server log. Keep it out of logs, emails to others and analytics.
+
 ## Publishing
 
 A push to `main` that passes the checks is published to the **test address**, https://beta.romantize.com, by the `publish` job in `.github/workflows/ci.yml`:

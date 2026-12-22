@@ -1,0 +1,81 @@
+/** Whether a size can be bought on the site. `off`: something is missing, or the store is closed. */
+export type Sale = "open" | "sold_out" | "off";
+
+/** Answer of `GET /api/cep/:cep`. A town with one CEP has no street or district. */
+export interface CepAddress {
+  street: string;
+  district: string;
+  city: string;
+  state: string;
+}
+
+export interface ShippingOption {
+  id: string;
+  name: string;
+  priceCents: number;
+  /** Working days until it arrives, the preparation included. */
+  days: number;
+}
+
+/** Answer of `POST /api/shipping/quotes`, the cheapest option first. */
+export interface ShippingQuote {
+  priceCents: number;
+  options: ShippingOption[];
+}
+
+export const customerFields = [
+  "name",
+  "email",
+  "whatsapp",
+  "cpf",
+  "cep",
+  "street",
+  "number",
+  "complement",
+  "district",
+  "city",
+  "state",
+] as const;
+
+export type CustomerField = (typeof customerFields)[number];
+
+/** What the customer types, as it was typed. */
+export type CustomerForm = Record<CustomerField, string>;
+
+/** Body of `POST /api/orders`. */
+export interface OrderForm extends CustomerForm {
+  /** A new UUID for each different order. The same one, sent again, answers with the same order. */
+  requestKey: string;
+  sizeId: string;
+  shippingId: string;
+  /** What the page showed. The order is refused when it is no longer so. */
+  expected: { priceCents: number; shippingCents: number };
+}
+
+/** The way to an order: `/pedidos/<number>#<key>`. */
+export interface OrderAccess {
+  number: number;
+  key: string;
+}
+
+export type OrderStatus = "awaiting_payment" | "paid" | "expired";
+
+/** Answer of `GET /api/orders/:number`. */
+export interface Order {
+  number: number;
+  /** Made in the test store: nothing is charged or sent. */
+  test: boolean;
+  status: OrderStatus;
+  name: string;
+  email: string;
+  items: { name: string; size: string; priceCents: number; quantity: number }[];
+  itemsCents: number;
+  shippingCents: number;
+  totalCents: number;
+  shipping: { name: string; days: number };
+  /** In lines, as on an envelope. */
+  address: string[];
+  /** Null while there is no Pix to pay. */
+  pix: { code: string; url: string | null; secondsLeft: number } | null;
+}
+

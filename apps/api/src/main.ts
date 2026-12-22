@@ -3,6 +3,8 @@ import { Pool } from "pg";
 import { createApi } from "./app.ts";
 import { createDatabase } from "./database.ts";
 import { migrate } from "./migrate.ts";
+import { startJobs } from "./store/jobs.ts";
+import { readStore } from "./store/store.ts";
 import { createAuth, readPanelSettings } from "./staff/auth.ts";
 
 const pool = new Pool({
@@ -24,7 +26,10 @@ if (process.env.DATABASE_URL) {
 
 const settings = readPanelSettings(process.env);
 const staff = settings && { auth: createAuth(pool, settings), siteUrl: settings.siteUrl };
-const api = createApi(createDatabase(pool), { version: process.env.VERSION, staff });
+const database = createDatabase(pool);
+const store = readStore(process.env, database);
+const api = createApi(database, { version: process.env.VERSION, staff, store });
+const stopJobs = store && startJobs(store);
 
 const port = Number(process.env.PORT ?? 3001);
 const server = serve({ fetch: api.fetch, port }, () => {
@@ -32,4 +37,7 @@ const server = serve({ fetch: api.fetch, port }, () => {
 });
 
 // Finish the requests in progress when the container is stopped.
-process.once("SIGTERM", () => server.close(() => void pool.end()));
+process.once("SIGTERM", () => {
+  stopJobs?.();
+  server.close(() => void pool.end());
+});

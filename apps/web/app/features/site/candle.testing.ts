@@ -21,6 +21,8 @@ export function candle({ prices = [5000], labels = ["100 g", "170 g"], ...rest }
     photos: [],
     ...rest,
     sizes: prices.map((priceCents, index) => ({
+      id: `${slug}-${index}`,
+      sale: "off",
       label: labels[index] ?? `${index}`,
       priceCents,
       burnHours: null,
