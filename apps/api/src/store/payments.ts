@@ -7,7 +7,7 @@ import { logged, ServiceError } from "./outside.ts";
 import { dropLabel } from "./parcels.ts";
 import { Refusal, unavailable } from "./refusal.ts";
 import { freeUnits } from "./sale.ts";
-import { tieOrder } from "./sales.ts";
+import { refuseOver, tieOrder } from "./sales.ts";
 import type { Store } from "./store.ts";
 
 /** SQL: a payment by card whose charge had no answer, or that the gateway says it never saw. */
@@ -40,6 +40,7 @@ export async function startPix(store: Store, orderId: string) {
     );
     const order = rows[0];
     if (order?.status !== "awaiting_payment" || order.over) throw new Refusal("not_awaiting");
+    await refuseOver(queries, orderId);
     // Its money would go to, or come from, the wrong place.
     if (order.test !== store.test) throw new Refusal("unavailable");
     const payer = { name: order.name, email: order.email, cpf: order.cpf };

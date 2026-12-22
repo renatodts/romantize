@@ -63,7 +63,7 @@ export function integrationRoutes(store: Store | null, integration: Integration 
     if (!/^\d{1,15}$/.test(after)) throw new WrongField("after");
     return listChanged(on, Number(after));
   });
-  reading("/sales/:id", (on, c) => tellSale(on, c.req.param("id") ?? ""));
+  reading("/sales/:id", (on, c) => tellSale(on, (c.req.param("id") ?? "").replaceAll("\0", "")));
   return routes;
 }
 

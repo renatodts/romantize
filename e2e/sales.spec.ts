@@ -13,7 +13,7 @@ async function sizeOf(request: APIRequestContext, slug: string) {
   const { products } = await (await request.get("/api/catalog")).json();
   const product = products.find((one: { slug: string }) => one.slug === slug);
   const size = product.sizes.at(-1);
-  return { sizeId: size.id as string };
+  return { sizeId: size.id as string, priceCents: size.priceCents as number };
 }
 
 /** What superbaileys sends. Answers the link of the sale, to open here. */
@@ -77,6 +77,27 @@ for (const width of [390, 1280]) {
     await page.goto(link);
     await page.getByRole("link", { name: /^Abrir o pedido/ }).click();
     await expect(page).toHaveURL(url);
+  });
+}
+
+for (const [name, first, change] of [
+  ["another shipping", { shippingCents: 1500 }, () => ({ shippingCents: 1000 })],
+  ["that the money came", {}, (itemsCents: number) => ({ received: true, receivedCents: itemsCents })],
+] as const) {
+  test(`a sale that says ${name} while it is open can still be confirmed`, async ({ page, request }) => {
+    const { sizeId, priceCents } = await sizeOf(request, "calma");
+    const sale = { id: randomUUID(), items: [{ variantId: sizeId, quantity: 1 }], ...first };
+    await page.goto(await win(request, sale));
+    await complete(page);
+    await page.getByRole("group", { name: "Entrega", exact: true }).getByRole("radio").first().check();
+    await win(request, { ...sale, version: 2, ...change(priceCents) });
+    const total = page.locator("dd.total");
+    const before = await total.innerText();
+    await page.getByRole("button", { name: "Pagar com Pix" }).click();
+    await expect(page.locator(".checkout-failure")).toBeVisible();
+    await expect(total).not.toHaveText(before);
+    await page.getByRole("button", { name: /Pagar com Pix|Confirmar o pedido/ }).click();
+    await expect(page).toHaveURL(/\/pedidos\/\d+#/);
   });
 }
 

@@ -152,6 +152,6 @@ async function post({ url, key }: NonNullable<Integration["send"]>, id: string, 
 export async function retryOrders({ database }: Store) {
   await database.query(
     `UPDATE order_sends SET attempts = 0, next_at = now(), failing_since = NULL, stopped_at = NULL
-     WHERE accepted IS NULL OR accepted < version`,
+     WHERE accepted IS NULL OR accepted < version OR simulated`,
   );
 }

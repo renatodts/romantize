@@ -216,6 +216,8 @@ function SaleForm({ site, id, sale, onReload }: Parameters<typeof SaleView>[0]) 
       focusOn('[aria-invalid="true"]');
       // The terms may be others now, or it may no longer be for sale.
       if (["price_changed", "sold_out", "not_for_sale", "sale_over"].includes(code)) await onReload();
+      // The shipping is part of what was agreed, and the same CEP does not ask for it again.
+      if (code === "price_changed") await askAgain();
     }
     setSending(false);
   }

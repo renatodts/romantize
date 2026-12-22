@@ -36,7 +36,7 @@ export function readMessage(body: unknown): Message {
 }
 
 function readId(value: unknown, field: string) {
-  if (typeof value !== "string" || !value.trim() || value.length > 200) throw new WrongField(field);
+  if (typeof value !== "string" || !value.trim() || value.length > 200 || value.includes("\0")) throw new WrongField(field);
   return value;
 }
 
@@ -50,7 +50,7 @@ function readCents(value: unknown, field: string) {
 /** What is not a phone number or an email is left empty, because the customer can still correct it. */
 function readContact(value: unknown, field: string) {
   const { id, name, whatsapp, email } = record(value);
-  const text = (given: unknown) => (typeof given === "string" ? given.trim().replace(/\s+/g, " ") : "");
+  const text = (given: unknown) => (typeof given === "string" ? given.replaceAll("\0", "").trim().replace(/\s+/g, " ") : "");
   return {
     id: readId(id, `${field}.id`),
     name: text(name).slice(0, 120),
@@ -84,7 +84,7 @@ interface Noted {
   problem?: string;
 }
 
-const short = (text: unknown) => (typeof text === "string" ? text.slice(0, 200) : "");
+const short = (text: unknown) => (typeof text === "string" ? text.replaceAll("\0", "").slice(0, 200) : "");
 
 /** Keeps what happened with a message, for the team to follow. Never what it said. */
 export async function noteMessage(queries: Queries, { direction, id, type, subject, version, result, problem }: Noted) {

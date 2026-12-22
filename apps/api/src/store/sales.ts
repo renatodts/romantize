@@ -88,6 +88,18 @@ export const saleColumns = `id, external_id, version::float8 AS version, access_
   erased_at IS NOT NULL AS erased, late_at IS NOT NULL AS late, agreed_at < now() - interval '${saleDays} days' AS over,
   next, latest, order_id`;
 
+/** SQL: whether the version that waits for a payment says that nobody should pay: it was lost, or its money came. */
+const isOver = "(won_sales.next->>'lost' = 'true' OR won_sales.next->>'received' = 'true')";
+
+/** Refuses a new payment of an order whose sale was lost, or whose money came another way, while a card was in review. */
+export async function refuseOver(queries: Queries, orderId: string) {
+  const { rows } = await queries.query(
+    `SELECT 1 FROM won_sales JOIN orders ON orders.sale_id = won_sales.id WHERE orders.id = $1 AND ${isOver}`,
+    [orderId],
+  );
+  if (rows[0]) throw new Refusal("not_awaiting");
+}
+
 /** A sale, and the order that waits for its payment, or that paid it. */
 export interface Sale extends SaleRow {
   order: (OrderAccess & { id: string }) | null;
@@ -304,11 +316,11 @@ export async function takeSale(store: Store, message: WonSale | LostSale) {
       [message.id, store.test, randomBytes(32).toString("base64url")],
     );
     const sale = await lockSale(store, queries, "external_id", message.id);
-    if (!sale || sale.erased || message.version <= Math.max(sale.version, sale.next?.version ?? 0)) return false;
+    if (!sale || (sale.erased && !sale.order_id) || message.version <= Math.max(sale.version, sale.next?.version ?? 0)) return false;
     let version: Version = { version: message.version, lost: true };
     if (!("lost" in message)) {
       const terms = await newTerms(queries, sale, message);
-      await keepContact(queries, sale, message);
+      if (!sale.erased) await keepContact(queries, sale, message);
       if (!terms && sale.next) {
         version = { ...sale.next, version: message.version };
       } else if (!terms) {
@@ -459,8 +471,15 @@ export async function markSaleReturned(store: Store, author: Author, id: string)
   });
 }
 
-/** Applies the versions that waited for a payment which ended. */
+/** Ends the orders that nobody should pay any more, and applies the versions that waited for a payment which ended. */
 export async function settleSales(store: Store) {
+  // While a card is in review its order waits. It may have been refused since.
+  const { rows: over } = await store.database.query<{ id: string }>(
+    `SELECT orders.id FROM orders JOIN won_sales ON won_sales.id = orders.sale_id
+     WHERE orders.status = 'awaiting_payment' AND ${isOver} AND NOT EXISTS (
+       SELECT 1 FROM payments WHERE order_id = orders.id AND method = 'card' AND status IN ('creating', 'open')) LIMIT 50`,
+  );
+  for (const { id } of over) await cancelWaiting(store, id).catch(logged);
   const { rows } = await store.database.query<{ id: string }>(
     `SELECT id FROM won_sales WHERE next IS NOT NULL AND (order_id IS NOT NULL OR NOT EXISTS (
        SELECT 1 FROM orders WHERE sale_id = won_sales.id AND status = 'awaiting_payment')) LIMIT 50`,

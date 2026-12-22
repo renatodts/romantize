@@ -35,26 +35,28 @@ export async function takeContact(store: Store, contact: ChangedContact | Delete
 
 /**
  * Erases what came from superbaileys about whoever owns an email: contacts with it, contacts named by the sales with it, and
- * the sales that nobody paid. What was bought stays, as the orders do.
+ * the sales that nobody paid. What was bought, or whose money came, stays, as the orders do.
  */
 export async function forgetPerson(queries: Queries, email: string, test: boolean) {
-  await queries.query(
+  const { rows } = await queries.query<{ id: string }>(
     `INSERT INTO contacts (external_id, version, test, erased_at)
      SELECT external_id, version, test, now() FROM contacts WHERE email = $1
      UNION SELECT contact_id, 0, $2, now() FROM won_sales
        WHERE email = $1 AND contact_id IS NOT NULL AND contact_id NOT IN (SELECT external_id FROM contacts WHERE email = $1)
-     ON CONFLICT (external_id) DO UPDATE SET name = '', whatsapp = '', email = '', erased_at = now(), updated_at = now()`,
+     ON CONFLICT (external_id) DO UPDATE SET name = '', whatsapp = '', email = '', erased_at = now(), updated_at = now()
+     RETURNING external_id AS id`,
     [email, test],
   );
-  const theirs = `(email = $1 OR contact_id IN (SELECT external_id FROM contacts WHERE erased_at IS NOT NULL))`;
+  const theirs = [email, rows.map(({ id }) => id)];
   // Whoever is making an order of one of them ends first, and the next statement sees that order.
-  await queries.query(`SELECT 1 FROM won_sales WHERE ${theirs} ORDER BY id FOR UPDATE`, [email]);
+  await queries.query("SELECT 1 FROM won_sales WHERE email = $1 OR contact_id = ANY($2::text[]) ORDER BY id FOR UPDATE", theirs);
+  // One that is being paid ends as lost only if that payment does not come.
   await queries.query(
-    `UPDATE won_sales SET name = '', whatsapp = '', email = '', next = NULL, lost_at = COALESCE(lost_at, now()), erased_at = now(),
-       updated_at = now()
-     WHERE ${theirs} AND order_id IS NULL AND NOT received AND received_by_team_at IS NULL
-       AND NOT EXISTS (SELECT 1 FROM orders WHERE sale_id = won_sales.id AND status = 'awaiting_payment')`,
-    [email],
+    `UPDATE won_sales SET name = '', whatsapp = '', email = '', next = NULL, latest = NULL, lost_at = COALESCE(lost_at, now()),
+       erased_at = now(), updated_at = now()
+     WHERE (email = $1 OR contact_id = ANY($2::text[])) AND order_id IS NULL AND NOT received AND received_by_team_at IS NULL
+       AND COALESCE(next->>'received', latest->>'received', 'false') <> 'true'`,
+    theirs,
   );
 }
 

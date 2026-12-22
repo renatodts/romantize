@@ -217,6 +217,23 @@ describe("telling superbaileys of the orders", () => {
     expect(crm.received).toHaveLength(1);
   });
 
+  it("starts again, when asked, an order that was simulated before it stopped", async () => {
+    const { shop, crm, round, wait } = await connected();
+    await shop.order();
+    await sendOrders(shop.store, { send: null }, Date.now() + 60_000);
+    crm.answer = 400;
+    await round();
+    await wait("73 hours");
+    await round();
+    crm.answer = 200;
+    const before = crm.received.length;
+    await round();
+    expect(crm.received).toHaveLength(before);
+    await retryOrders(shop.store);
+    await round();
+    expect(crm.received).toHaveLength(before + 1);
+  });
+
   it("keeps a real order waiting while there is no address", async () => {
     const { shop, crm, round } = await connected({ test: false });
     await shop.order();

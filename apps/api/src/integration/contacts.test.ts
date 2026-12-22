@@ -3,6 +3,7 @@ import type { IntegrationStatus, TeamContacts } from "@romantize/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { createTestAccounts, password } from "../account/account.testing.ts";
 import { createTestStore } from "../store/store.testing.ts";
+import { tendOrders } from "../store/tending.ts";
 import { feedKey, simulatedCrm } from "./crm.testing.ts";
 import { readFeed } from "./feed.ts";
 import { describeStore } from "./info.ts";
@@ -99,6 +100,37 @@ describe("whoever erases the account", () => {
     expect(await sales()).toEqual(after);
   });
 
+  it("leaves alone the sales of whoever erased before", async () => {
+    const shop = await createTestAccounts();
+    const first = await shop.join("ana@example.com");
+    await confirm(shop);
+    await shop.event("contact.changed", ana());
+    await first.post("/account/delete", { current: password });
+    await shop.event("sale.won", shop.won({ contact: ana() }));
+    const second = await shop.join("bia@example.com");
+    await confirm(shop);
+    expect((await second.post("/account/delete", { current: password })).status).toBe(200);
+    expect(await shop.teamSales()).toMatchObject([{ externalId: "deal_88", state: "waiting" }]);
+  });
+
+  it("leaves a sale that is being paid too, which ends if that payment does not come", async () => {
+    const shop = await createTestAccounts();
+    const browser = await shop.join("ana@example.com");
+    await confirm(shop);
+    const { sale } = await shop.taken(shop.event("sale.won", shop.won({ contact: ana() })));
+    const { items, ...form } = shop.form({ expected: { itemsCents: 6500, discountCents: 0, shippingCents: 1890 } });
+    expect((await shop.saleCall(sale.link, "/order", form)).status).toBe(201);
+    await browser.post("/account/delete", { current: password });
+    const { rows } = await shop.database.query("SELECT name, whatsapp, email FROM won_sales");
+    expect(rows).toEqual([{ name: "", whatsapp: "", email: "" }]);
+    const again = (version: number) => shop.taken(shop.event("sale.won", shop.won({ version, contact: ana() })));
+    expect(await again(4)).toMatchObject({ applied: false, sale: { state: "paying" } });
+    await shop.expire();
+    await tendOrders(shop.store);
+    expect(await again(5)).toMatchObject({ applied: false, sale: { state: "canceled", problem: null } });
+    expect((await shop.database.query("SELECT name, whatsapp, email FROM won_sales")).rows).toEqual(rows);
+  });
+
   it("changes nothing of an email that was never confirmed", async () => {
     const shop = await createTestAccounts();
     const browser = await shop.join("ana@example.com");
@@ -182,6 +214,18 @@ describe("reading again what superbaileys changed", () => {
       { result: "refused", problem: "data.items" },
       { result: "applied", problem: "" },
     ]);
+  });
+
+  it("goes on past a character that the database cannot keep", async () => {
+    const { shop, crm, read, state } = await connected();
+    crm.pages = {
+      "": { changes: [change("contact.changed", ana({ name: "Ana\0" })), change("x\0", { id: "y\0" }), change("contact.changed", ana({ id: "ct_2\0" })), change("contact.changed", ana({ id: "ct_3" }))], next: "a" },
+      a: { changes: [], next: "a" },
+    };
+    await read();
+    expect(await state()).toEqual({ next: "a", problem: "" });
+    expect(await stored(shop)).toMatchObject([{ id: "ct_1", name: "Ana" }, { id: "ct_3" }]);
+    expect((await shop.event("contact.changed", ana({ id: "ct_2\0" }))).status).toBe(400);
   });
 
   it("keeps its point when the answer fails, or does not move", async () => {

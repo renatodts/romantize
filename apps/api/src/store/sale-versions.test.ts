@@ -1,5 +1,6 @@
 import type { AgreedSale, OrderAccess } from "@romantize/core";
 import { describe, expect, it } from "vitest";
+import { settleSales } from "./sales.ts";
 import { createTestStore, refusal } from "./store.testing.ts";
 import { tendOrders } from "./tending.ts";
 
@@ -304,5 +305,25 @@ describe("a sale that was lost and won again", () => {
     expect(await open(shop, sale.link)).toMatchObject({ state: "canceled", received: true });
     await priceIs(shop, 9000);
     expect((await win(shop, 6, { received: true, receivedCents: 6500 })).sale).toMatchObject({ state: "waiting", itemsCents: 6500 });
+  });
+
+  it.each([
+    ["received", (shop: Shop) => win(shop, 4, { received: true, receivedCents: 6500 }), { state: "waiting", received: true }],
+    ["lost", (shop: Shop) => lose(shop, 4), { state: "canceled", received: false }],
+  ])("takes no other payment once it was %s while a card was in review", async (_, tell, after) => {
+    const shop = await createTestStore();
+    const { sale } = await win(shop, 3);
+    const access = await confirmed(shop, sale.link, { payment: "card" });
+    shop.gateway.card = { state: "open", problem: "" };
+    await shop.pay(access);
+    expect((await tell(shop)).sale).toMatchObject({ state: "paying", pending: true });
+    shop.gateway.last.payment.state = "closed";
+    expect((await shop.show(access)).status).toBe("awaiting_payment");
+    const headers = { "x-order-key": access.key };
+    expect(await refusal(await shop.post(`/orders/${access.number}/payment`, {}, headers))).toEqual([409, "not_awaiting"]);
+    expect(await refusal(await shop.pay(access))).toEqual([409, "not_awaiting"]);
+    await settleSales(shop.store);
+    expect((await shop.show(access)).status).toBe("canceled");
+    expect(await open(shop, sale.link)).toMatchObject(after);
   });
 });
