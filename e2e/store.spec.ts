@@ -173,6 +173,14 @@ test("a paid order is not canceled by its customer, who asks the team for it", a
   await expect(page.getByText("vamos preparar o seu pedido")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Pedir o cancelamento" })).toHaveCount(0);
   expect(await fitsScreen(page)).toBe(true);
+  // A parcel that nobody could deliver is not promised again.
+  await page.route(/\/api\/orders\/\d+$/, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), stage: "undelivered" } });
+  });
+  await page.reload();
+  await expect(page.getByText("a nossa equipe está cuidando dele")).toBeVisible();
+  await expect(page.getByText("combinar a nova entrega")).toHaveCount(0);
 });
 
 test("the Pix code can be copied", async ({ page, context }) => {

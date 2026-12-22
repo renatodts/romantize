@@ -3,7 +3,7 @@
 **Approved**: 2026-12-22 - user: "Quero que você assuma esse projeto como a minha software factory. Só me chame quando precisar resolver questões que você não pode ser proativo por motivos importantes." (standing mandate of 2026-12-21, given before this plan was written; he has not read this plan. He asked for the change itself on 2026-12-22, quoted in Sources)
 **Settled mid-build:** a button that only tells the team - Renato, 2026-12-22, asked "Quer um botão no site que só avise vocês da desistência, sem cancelar nada?": "Sim, e daí um email dizendo que o cancelamento está em progresso, etc. a equipe resolve o cancelamento, mas um botão comunicando a intenção é legal, pro sistema até mudar o status para Em cancelamento, dentro do período legal" - S3. The state is agreed with the panel's thread
 **Review:** sent at 8fa6aff. An earlier one, at a435b34, was of S1 and S2 before the owner asked for S3, and found nothing
-**Fix pass:** pending
+**Fix pass:** done - an order "Em cancelamento" whose delivery failed no longer promises a new delivery
 **Break the plan:** not owed - no write to a third party is added and no door is one-way; a write that existed, the refund a customer could start, goes away
 
 ## Problem

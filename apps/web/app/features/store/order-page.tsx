@@ -135,8 +135,8 @@ function OrderView({ order, question, store, ...paying }: OrderViewProps) {
           {order.status === "awaiting_payment" && <Payment order={order} cards={store?.cards ?? null} {...paying} />}
           {order.status === "paid" && (
             <>
-              {/* What was not sent yet is not promised to someone who asked to cancel. */}
-              {!(order.withdrawalAskedAt && isAtStore(order)) && <Progress order={order} />}
+              {/* No preparation, sending or new delivery is promised to someone who asked to cancel. */}
+              {!(order.withdrawalAskedAt && !isOnItsWay(order)) && <Progress order={order} />}
               <p>Você pagou com {paidWith(order)}.</p>
               {order.stage === "paid" && !order.withdrawalAskedAt && <EmailNote order={order} />}
             </>
@@ -276,7 +276,7 @@ function Refund({ order: { refund, payment } }: { order: Order }) {
   );
 }
 
-const isAtStore = ({ stage }: Order) => stage === "paid" || stage === "preparing";
+const isOnItsWay = ({ stage }: Order) => stage === "sent" || stage === "delivered";
 
 const isChecking = (order: Order) => order.status === "awaiting_payment" && order.card?.state === "checking";
 
