@@ -124,6 +124,12 @@ A parcel is a row of `shipments`, sent by hand or with a label (`labels.ts`, `pa
 - To stop selling for a while, empty the preparation time in "Envio" in the panel. Do not change `STORE_MODE`.
 - An order of the other kind gets no payment and no label. `orders.test` never changes.
 
+## Safety headers and limits
+
+`apps/web/server/app.ts` writes them. No page can be shown inside another site. Browsers remember for a year that the address is encrypted, without its subdomains, which have other uses. `/checkout` and `/pedidos` run only this site's scripts, plus Mercado Pago's on the page of an order, so a new outside script does not work there unless it is allowed on purpose.
+
+The API limits requests by the address that the proxy in front of it adds to `X-Forwarded-For` (`store/limits.ts`). A second proxy in front, such as Cloudflare's, would make all visitors look like a few.
+
 ## Customer accounts
 
 An account is optional: buying never needs one. Its rules live in `apps/api/src/account`, and its pages in `apps/web/app/features/account`. It is on when the panel's variables and `STORE_MODE` are set; otherwise its routes answer 503.

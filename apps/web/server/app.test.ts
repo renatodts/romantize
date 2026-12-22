@@ -14,18 +14,40 @@ const headers = async (env?: Parameters<typeof createSite>[2]) =>
 test("the test address is not indexed and allows no outside script", async () => {
   const test = await headers({ SITE_ENV: "test", VERSION: "abc123" });
   expect(test.get("x-robots-tag")).toBe("noindex, nofollow");
-  expect(test.get("content-security-policy")).toBe("script-src 'self' 'unsafe-inline'");
+  expect(test.get("content-security-policy")).toBe("script-src 'self' 'unsafe-inline'; frame-ancestors 'none'");
   expect(test.get("x-version")).toBe("abc123");
 });
 
 test.each([undefined, {}, { SITE_ENV: "" }, { SITE_ENV: "production" }])(
-  "the real site has no such limits: %j",
+  "the real site can be found and measured, and not shown inside another: %j",
   async (env) => {
     const real = await headers(env);
     expect(real.get("x-robots-tag")).toBeNull();
-    expect(real.get("content-security-policy")).toBeNull();
+    expect(real.get("content-security-policy")).toBe("frame-ancestors 'none'");
   },
 );
+
+test.each([
+  ["/checkout", false],
+  ["/Checkout/", false],
+  ["/pedidos/12", true],
+  ["/Pedidos/12", true],
+])("the real site runs only its own scripts at %s, and Mercado Pago's on an order: %s", async (path, cards) => {
+  const { headers } = await createSite({} as ServerBuild, clientDir).request(path);
+  const policy = headers.get("content-security-policy") ?? "";
+  expect(policy).toContain("script-src 'self' 'unsafe-inline'");
+  expect(policy.includes("https://*.mercadopago.com")).toBe(cards);
+  expect(policy).not.toContain("google");
+  expect(policy).toContain("frame-ancestors 'none'");
+});
+
+test("browsers remember the encryption, only for this address and when it was used", async () => {
+  const open = async (headers: Record<string, string>) =>
+    (await createSite({} as ServerBuild, clientDir).request("/", { headers })).headers.get("strict-transport-security");
+  expect(await open({ "x-forwarded-proto": "https" })).toBe("max-age=31536000");
+  expect(await open({ "x-forwarded-proto": "http" })).toBeNull();
+  expect(await open({})).toBeNull();
+});
 
 describe("the team panel and the accounts", () => {
   const build = {} as ServerBuild;

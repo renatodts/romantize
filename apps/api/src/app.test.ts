@@ -28,6 +28,19 @@ async function rows() {
 }
 
 describe("POST /api/natal-contact", () => {
+  test("refuses what is too big and what comes too often, and stores nothing of it", async () => {
+    const target = createApi(database);
+    const from = (address: string, body: string) =>
+      target.request("/api/natal-contact", { method: "POST", headers: { "x-forwarded-for": `9.9.9.9, ${address}` }, body });
+    const big = await from("1.1.1.1", JSON.stringify({ name: "Ana", candle: "x".repeat(10_000) }));
+    expect([big.status, await big.json()]).toEqual([413, { ok: false }]);
+    for (let sent = 0; sent < 120; sent++) await from("2.2.2.2", "{}");
+    const often = await from("2.2.2.2", JSON.stringify({ name: "Ana" }));
+    expect([often.status, await often.json()]).toEqual([429, { ok: false }]);
+    expect(await rows()).toEqual([]);
+    expect((await from("3.3.3.3", JSON.stringify({ name: "Bia" }))).status).toBe(200);
+  });
+
   test("cleans and stores a contact", async () => {
     const response = await send(
       JSON.stringify({

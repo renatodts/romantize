@@ -140,7 +140,7 @@ With today's settings the beta is the same; with all of the real ones, at the re
 **Acceptance Criteria**
 
 15. The latest backup of the beta database SHALL be restored into a separate temporary database, compared with the original table by table, read by the application, and the temporary one deleted
-16. The site SHALL refuse on every page to be shown inside another site; over https it SHALL ask browsers to remember https; `/checkout`, `/sacola` and `/pedidos` SHALL run only the site's own scripts, plus Mercado Pago's on the order's page, on the real site too; the three Christmas addresses SHALL answer as before
+16. The site SHALL refuse on every page to be shown inside another site; over https it SHALL ask browsers to remember https; `/checkout` and `/pedidos` SHALL run only the site's own scripts, plus Mercado Pago's on the order's page, on the real site too (`/sacola` shows no personal data and is measured with consent, as before); the three Christmas addresses SHALL answer as before
 17. IF a request to `/api/natal-contact` is over 10 kB THEN 413; IF one address sends more than 120 in 10 minutes, or all of them more than 2000, THEN 429; both with `{ "ok": false }`, and nothing SHALL be stored
 
 ## Out of scope

@@ -9,10 +9,12 @@ interface Limit {
   all: number;
   /** Does not count a request answered with 400, so that correcting a form uses up nothing. */
   forgives?: boolean;
+  /** The answer of a refusal, where it is not the usual one. */
+  refusal?: object;
 }
 
 /** Refuses with 429 after too many requests. The counts live in memory and start again with the API. */
-export function limited({ windowMs, each, all, forgives = false }: Limit): MiddlewareHandler {
+export function limited({ windowMs, each, all, forgives = false, refusal = failure("too_many") }: Limit): MiddlewareHandler {
   let counts = new Map<string, number>();
   let total = 0;
   let endsAt = 0;
@@ -28,7 +30,7 @@ export function limited({ windowMs, each, all, forgives = false }: Limit): Middl
     const count = (counts.get(address) ?? 0) + 1;
     if (count > each || total >= all) {
       c.header("Retry-After", String(Math.ceil((endsAt - now) / 1000)));
-      return c.json(failure("too_many"), 429);
+      return c.json(refusal, 429);
     }
     counts.set(address, count);
     total++;
