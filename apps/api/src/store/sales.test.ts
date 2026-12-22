@@ -61,7 +61,7 @@ describe("the door of superbaileys", () => {
 
   it("names the field that is wrong, and keeps nothing of the message", async () => {
     const shop = await createTestStore();
-    const item = { sizeId: shop.sizeId, quantity: 1 };
+    const item = { variantId: shop.sizeId, quantity: 1 };
     const unknown = "00000000-0000-4000-8000-000000000000";
     const wrong: [Record<string, unknown>, string][] = [
       [{ id: "" }, "data.id"],
@@ -71,8 +71,8 @@ describe("the door of superbaileys", () => {
       [{ items: [] }, "data.items"],
       [{ items: [{ ...item, quantity: 11 }] }, "data.items.0.quantity"],
       [{ items: [{ ...item, quantity: 0 }] }, "data.items.0.quantity"],
-      [{ items: [item, item] }, "data.items.1.sizeId"],
-      [{ items: [{ sizeId: unknown, quantity: 1 }] }, "data.items.0.sizeId"],
+      [{ items: [item, item] }, "data.items.1.variantId"],
+      [{ items: [{ variantId: unknown, quantity: 1 }] }, "data.items.0.variantId"],
       [{ discountCents: 3251 }, "data.discountCents"],
       [{ discountCents: 10.5 }, "data.discountCents"],
       [{ shippingCents: -1 }, "data.shippingCents"],
@@ -233,7 +233,7 @@ describe("a sale that was won", () => {
 
   it("is kept when a candle ended or left the site, and says why it cannot be bought", async () => {
     const shop = await createTestStore({ stock: 1 });
-    const two = shop.won({ items: [{ sizeId: shop.sizeId, quantity: 2 }] });
+    const two = shop.won({ items: [{ variantId: shop.sizeId, quantity: 2 }] });
     const { sale } = await shop.taken(shop.event("sale.won", two));
     expect(sale).toMatchObject({ state: "waiting", problem: "sold_out" });
     expect(await refusal(await confirm(shop, sale.link, { expected: { itemsCents: 13000, discountCents: 0, shippingCents: 1890 } }))).toEqual([

@@ -88,12 +88,12 @@ export async function readStatus({ database, test }: Store, { receiveKey, readKe
 /** A sale as superbaileys would send, to try the rest without it. */
 async function simulateSale(store: Store) {
   const { products } = await listForSale(store);
-  const candle = products.find(({ sale }) => sale === "open");
+  const candle = products.find(({ status }) => status === "open");
   if (!candle) throw new Refusal("not_for_sale");
   const id = randomUUID().slice(0, 8);
   const contact = { id: `simulado-${id}`, name: "Cliente de exemplo", whatsapp: "5548999990000", email: null };
   const came = { direction: "in" as const, id: `simulado-${id}` };
   await takeMessage(store, { type: "contact.changed", data: { ...contact, version: 1 } }, came);
-  const data = { id: `simulada-${id}`, version: 1, contact, items: [{ sizeId: candle.sizeId, quantity: 1 }], discountCents: 0 };
+  const data = { id: `simulada-${id}`, version: 1, contact, items: [{ variantId: candle.variantId, quantity: 1 }], discountCents: 0 };
   await takeMessage(store, { type: "sale.won", data }, came);
 }

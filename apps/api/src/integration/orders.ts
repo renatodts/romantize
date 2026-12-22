@@ -28,7 +28,7 @@ export async function describeOrder(store: Store, queries: Queries, orderId: str
     [orderId],
   );
   const { rows: items } = await queries.query(
-    `SELECT size_id AS "sizeId", product_name AS name, size_label AS size, quantity, price_cents AS "priceCents"
+    `SELECT size_id AS "variantId", product_name AS name, size_label AS variant, quantity, price_cents AS "priceCents"
      FROM order_items WHERE order_id = $1 ORDER BY product_name, size_label`,
     [orderId],
   );

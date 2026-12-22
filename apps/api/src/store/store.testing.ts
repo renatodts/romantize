@@ -355,7 +355,7 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
     id: "deal_88",
     version: 3,
     contact: { id: "ct_1", name: "Ana Souza", whatsapp: "5548936182576", email: null },
-    items: [{ sizeId, quantity: 1 }],
+    items: [{ variantId: sizeId, quantity: 1 }],
     ...changes,
   });
   const taken = async (response: Response | Promise<Response>) => {

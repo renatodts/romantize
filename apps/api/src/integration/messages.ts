@@ -63,8 +63,9 @@ function readItems(value: unknown) {
   if (!Array.isArray(value) || value.length === 0 || value.length > bagLimits.sizes) throw new WrongField("data.items");
   const items: WonSale["items"] = [];
   for (const [index, entry] of value.entries()) {
-    const { sizeId, quantity } = record(entry);
-    if (!isUuid(sizeId) || items.some((item) => item.sizeId === sizeId)) throw new WrongField(`data.items.${index}.sizeId`);
+    // The contract speaks of variants, so that it fits any store. Here they are sizes.
+    const { variantId: sizeId, quantity } = record(entry);
+    if (!isUuid(sizeId) || items.some((item) => item.sizeId === sizeId)) throw new WrongField(`data.items.${index}.variantId`);
     if (typeof quantity !== "number" || !Number.isInteger(quantity) || quantity < 1 || quantity > bagLimits.units) {
       throw new WrongField(`data.items.${index}.quantity`);
     }

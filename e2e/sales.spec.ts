@@ -50,7 +50,7 @@ for (const width of [390, 1280]) {
   test(`the link of a won sale takes the customer to its order at ${width} px`, async ({ page, request }) => {
     await page.setViewportSize({ width, height: 844 });
     const { sizeId } = await sizeOf(request, "calma");
-    const link = await win(request, { items: [{ sizeId, quantity: 2 }], discountCents: 1000 });
+    const link = await win(request, { items: [{ variantId: sizeId, quantity: 2 }], discountCents: 1000 });
     await page.goto(link);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sua compra");
     await expect(field(page, "Nome completo")).toHaveValue("Ana Souza");
@@ -82,7 +82,7 @@ for (const width of [390, 1280]) {
 
 test("a sale without its key, or whose candles ended, says what to do", async ({ page, request }) => {
   const { sizeId } = await sizeOf(request, "tesouros");
-  const link = await win(request, { items: [{ sizeId, quantity: 10 }] });
+  const link = await win(request, { items: [{ variantId: sizeId, quantity: 10 }] });
   await page.goto(link.replace(/#.*/, ""));
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Compra não encontrada");
   await request.post("/testing/stock/tesouros/3");

@@ -46,7 +46,7 @@ describe("telling superbaileys of the orders", () => {
         stage: null,
         paidAt: null,
         customer: { name: "Ana Souza", whatsapp: "5548936182576", email: "ana@example.com" },
-        items: [{ sizeId: shop.sizeId, name: "Calma", size: "170 g", quantity: 1, priceCents: 6500 }],
+        items: [{ variantId: shop.sizeId, name: "Calma", variant: "170 g", quantity: 1, priceCents: 6500 }],
         itemsCents: 6500,
         discountCents: 0,
         shippingCents: 1890,
@@ -281,19 +281,19 @@ describe("reading the store", () => {
     const { shop, read } = await connected({ stock: 1 });
     await shop.database.query("UPDATE products SET tracks_stock = false WHERE slug <> 'calma'");
     await shop.order();
-    const { products } = (await (await read("/products")).json()) as { products: { sizeId: string; name: string; available: number | null }[] };
-    expect(products.find(({ sizeId }) => sizeId === shop.sizeId)).toEqual({
-      sizeId: shop.sizeId,
+    const { products } = (await (await read("/products")).json()) as { products: { variantId: string; name: string; available: number | null }[] };
+    expect(products.find(({ variantId }) => variantId === shop.sizeId)).toEqual({
+      variantId: shop.sizeId,
       name: "Calma",
-      size: "170 g",
+      variant: "170 g",
       priceCents: 6500,
-      sale: "sold_out",
+      status: "sold_out",
       available: 0,
     });
     expect(products.some(({ available }) => available === null)).toBe(true);
     shop.store.sells = false;
-    const off = (await (await read("/products")).json()) as { products: { sale: string }[] };
-    expect(new Set(off.products.map(({ sale }) => sale))).toEqual(new Set(["off"]));
+    const off = (await (await read("/products")).json()) as { products: { status: string }[] };
+    expect(new Set(off.products.map(({ status }) => status))).toEqual(new Set(["off"]));
     expect((await read("/products", "another")).status).toBe(401);
   });
 });

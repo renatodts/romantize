@@ -7,15 +7,15 @@ export async function listForSale(store: Store) {
   const queries: Queries = store.database;
   const selling = await isSelling(store, queries);
   const { rows } = await queries.query<{
-    sizeId: string;
+    variantId: string;
     name: string;
-    size: string;
+    variant: string;
     priceCents: number;
     tracked: boolean;
     packed: boolean;
     free: number;
   }>(
-    `SELECT product_sizes.id AS "sizeId", products.name, product_sizes.label AS size, product_sizes.price_cents AS "priceCents",
+    `SELECT product_sizes.id AS "variantId", products.name, product_sizes.label AS variant, product_sizes.price_cents AS "priceCents",
        products.tracks_stock AS tracked, ${isPacked} AS packed, ${freeUnits("$1")} AS free
      FROM product_sizes JOIN products ON products.id = product_sizes.product_id
      WHERE products.published AND product_sizes.removed_at IS NULL AND product_sizes.price_cents IS NOT NULL
@@ -23,9 +23,9 @@ export async function listForSale(store: Store) {
     [store.test],
   );
   return {
-    products: rows.map(({ tracked, packed, free, ...size }) => ({
-      ...size,
-      sale: selling ? saleOf({ packed, free }) : "off",
+    products: rows.map(({ tracked, packed, free, ...candle }) => ({
+      ...candle,
+      status: selling ? saleOf({ packed, free }) : "off",
       /** Null: made to order, so it never runs out. */
       available: tracked ? Math.max(0, free) : null,
     })),

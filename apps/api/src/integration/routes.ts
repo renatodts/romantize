@@ -6,6 +6,7 @@ import { Refusal } from "../store/refusal.ts";
 import { tellSale, WrongField } from "../store/sales.ts";
 import type { Store } from "../store/store.ts";
 import { takeMessage } from "./inbox.ts";
+import { describeStore } from "./info.ts";
 import { listChanged } from "./orders.ts";
 import { listForSale } from "./products.ts";
 import type { Integration } from "./settings.ts";
@@ -55,6 +56,7 @@ export function integrationRoutes(store: Store | null, integration: Integration 
         throw error;
       }
     });
+  reading("/info", async (on) => describeStore(on));
   reading("/products", (on) => listForSale(on));
   reading("/orders", async (on, c) => {
     const after = c.req.query("after") ?? "0";

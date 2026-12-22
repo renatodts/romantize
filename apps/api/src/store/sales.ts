@@ -74,9 +74,12 @@ export interface SaleRow {
   order_id: string | null;
 }
 
+/** For how long the prices of a sale hold, and its link with them. */
+export const saleDays = 30;
+
 export const saleColumns = `id, external_id, version::float8 AS version, access_key, name, whatsapp, email, items, discount_cents,
   shipping_cents, received OR received_by_team_at IS NOT NULL AS received, lost_at IS NOT NULL AS lost,
-  erased_at IS NOT NULL AS erased, late_at IS NOT NULL AS late, agreed_at < now() - interval '30 days' AS over,
+  erased_at IS NOT NULL AS erased, late_at IS NOT NULL AS late, agreed_at < now() - interval '${saleDays} days' AS over,
   next, order_id`;
 
 /** A sale, and the order that waits for its payment, or that paid it. */
@@ -167,7 +170,7 @@ const agreement = (items: AgreedItem[], discountCents: number, shippingCents: nu
 const agreementOf = (row: SaleRow) => agreement(row.items, row.discount_cents, row.shipping_cents);
 
 /** The most that a discount takes from the candles. A wrong number in a message costs no more than this. */
-const mostDiscount = 0.5;
+export const mostDiscount = 0.5;
 
 /** The terms of a message, with the prices of now. */
 async function termsOf(queries: Queries, sale: WonSale): Promise<Terms> {
@@ -180,7 +183,7 @@ async function termsOf(queries: Queries, sale: WonSale): Promise<Terms> {
       [sizeId],
     );
     const size = rows[0];
-    if (!size?.price_cents) throw new WrongField(`data.items.${index}.sizeId`);
+    if (!size?.price_cents) throw new WrongField(`data.items.${index}.variantId`);
     items.push({ sizeId, name: size.name, size: size.label, priceCents: size.price_cents, quantity });
   }
   const itemsCents = saleCents({ items });

@@ -50,7 +50,7 @@ Sent when a sale is won, and again after each change of it:
     "id": "deal_88",
     "version": 3,
     "contact": { "id": "ct_1", "name": "Ana Souza", "whatsapp": "5548999990000", "email": null },
-    "items": [{ "sizeId": "0b0f6c1e-2f5e-4a57-9d1c-3f1f0a9f2b10", "quantity": 2 }],
+    "items": [{ "variantId": "0b0f6c1e-2f5e-4a57-9d1c-3f1f0a9f2b10", "quantity": 2 }],
     "discountCents": 1000,
     "shippingCents": 1500,
     "received": false
@@ -63,7 +63,7 @@ Sent when a sale is won, and again after each change of it:
 | `id` | yes | The sale. It has one live order at most |
 | `contact.id` | yes | Up to 200 characters, as every id |
 | `contact.name`, `whatsapp`, `email` | no | They fill in the customer's form |
-| `items` | yes | 1 to 20, each `sizeId` once, 1 to 10 of each. The ids come from `/products` |
+| `items` | yes | 1 to 20, each `variantId` once, 1 to 10 of each. The ids come from `/products` |
 | `discountCents` | no | Taken from the candles, half of them at most |
 | `shippingCents` | no | The agreed shipping. Without it, the customer chooses and pays |
 | `received` | no | `true` when the money already came without the site |
@@ -132,9 +132,23 @@ With `Authorization: Bearer <INTEGRATION_READ_KEY>`.
 
 | Address | Answer |
 | --- | --- |
-| `GET /api/integration/products` | `{ "products": [{ "sizeId", "name", "size", "priceCents", "sale", "available" }] }`. `sale` is `open`, `sold_out` or `off`. `available` is `null` for a candle without stock control |
+| `GET /api/integration/info` | What this store is, and its limits, below |
+| `GET /api/integration/products` | `{ "products": [{ "variantId", "name", "variant", "priceCents", "status", "available" }] }`. `status` is `open`, `sold_out` or `off`. `available` is `null` for a candle without stock control |
 | `GET /api/integration/orders?after=X` | `{ "orders": […], "next": "Y" }`, 100 at a time, the oldest change first. Each order is as the `data` below. Without `after`, from the start. When there is nothing more, `orders` is empty and `next` stays |
 | `GET /api/integration/sales/{id}` | The `sale` above, as it is now. `404` when it never came |
+
+<!-- info -->
+```json
+{
+  "contract": "1",
+  "name": "Romantize",
+  "test": true,
+  "currency": "BRL",
+  "limits": { "maxItems": 20, "maxQuantity": 10, "maxDiscountPercent": 50, "linkDays": 30 }
+}
+```
+
+`test` is `false` only in the real store, and superbaileys refuses to connect to a store of the other kind. The `limits` are the ones the store applies to a `sale.won`: `maxItems` different candles, `maxQuantity` of each, the part of the candles that a discount may take, and for how many days a link and its prices hold. superbaileys uses them to warn earlier, and the store checks everything again.
 
 ## The store to superbaileys
 
@@ -157,7 +171,7 @@ With `Authorization: Bearer <INTEGRATION_READ_KEY>`.
     "paidAt": "2026-12-22T12:04:10Z",
     "customer": { "name": "Ana Souza", "whatsapp": "5548999990000", "email": "ana@exemplo.com" },
     "items": [
-      { "sizeId": "0b0f6c1e-2f5e-4a57-9d1c-3f1f0a9f2b10", "name": "Calma", "size": "170 g", "quantity": 2, "priceCents": 6500 }
+      { "variantId": "0b0f6c1e-2f5e-4a57-9d1c-3f1f0a9f2b10", "name": "Calma", "variant": "170 g", "quantity": 2, "priceCents": 6500 }
     ],
     "itemsCents": 13000,
     "discountCents": 1000,

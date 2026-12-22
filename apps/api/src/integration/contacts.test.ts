@@ -5,6 +5,7 @@ import { createTestAccounts, password } from "../account/account.testing.ts";
 import { createTestStore } from "../store/store.testing.ts";
 import { feedKey, simulatedCrm } from "./crm.testing.ts";
 import { readFeed } from "./feed.ts";
+import { describeStore } from "./info.ts";
 import { describeOrder } from "./orders.ts";
 
 type Shop = Awaited<ReturnType<typeof createTestStore>>;
@@ -289,6 +290,11 @@ describe("docs/integration.md", () => {
     expect(Object.keys(data)).toEqual(Object.keys(order));
     expect(Object.keys(data.customer)).toEqual(Object.keys(order.customer));
     expect(Object.keys(data.items[0])).toEqual(Object.keys(order.items[0] ?? {}));
+  });
+
+  it("says of the store what the store says", async () => {
+    const { store } = await createTestStore();
+    expect(examples("info")).toEqual([describeStore(store)]);
   });
 
   it("has a page of changes that the store reads", async () => {
