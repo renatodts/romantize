@@ -146,19 +146,41 @@ test("an order that was not paid is canceled after one question", async ({ page 
   await expect(page.getByRole("button", { name: "Cancelar pedido" })).toHaveCount(0);
 });
 
-test("a paid order is canceled, and the page says what came back", async ({ page }) => {
+test("a paid order is not canceled by its customer, who asks the team for it", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 812 });
   await orderByCard(page);
   await page.getByRole("button", { name: "Pagar", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pagamento confirmado");
-  await page.getByRole("button", { name: "Cancelar e receber o dinheiro de volta" }).click();
-  await expect(page.getByText("Devolvemos todo o valor")).toBeVisible();
+  const way = page.locator("p", { hasText: "Mudou de ideia?" });
+  await expect(way).toContainText("até 7 dias depois de receber");
+  const number = new URL(page.url()).pathname.split("/").pop();
+  await expect(way.getByRole("link", { name: /@/ })).toHaveAttribute(
+    "href",
+    new RegExp(`^mailto:.+@.+\\?subject=Desist%C3%AAncia%20do%20pedido%20${number}$`),
+  );
+  await expect(way.getByRole("link", { name: "WhatsApp" })).toHaveAttribute("href", new RegExp(`^https://wa\\.me/\\d+\\?text=.*${number}`));
+  await expect(page.getByRole("button", { name: /cancelar|desistir/i })).toHaveCount(0);
+  await page.getByRole("button", { name: "Pedir o cancelamento" }).click();
+  await expect(page.getByRole("group", { name: /^Pedir o cancelamento do pedido \d+\?/ })).toBeFocused();
   expect(await fitsScreen(page)).toBe(true);
-  await page.getByRole("button", { name: "Sim, cancelar" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pedido cancelado");
-  await expect(page.getByText(/Dinheiro devolvido: R\$/)).toBeVisible({ timeout: 30_000 });
+  await page.setViewportSize({ width: 390, height: 560 });
+  await page.getByRole("button", { name: "Sim, pedir" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Em cancelamento");
+  await expect(page.getByRole("heading", { level: 1 })).toBeInViewport();
   await page.reload();
-  await expect(page.getByText(/Dinheiro devolvido: R\$/)).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Em cancelamento");
+  await expect(page.getByText("a nossa equipe está cuidando dele")).toBeVisible();
+  await expect(page.getByText("vamos preparar o seu pedido")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Pedir o cancelamento" })).toHaveCount(0);
+  expect(await fitsScreen(page)).toBe(true);
+  // A parcel that nobody could deliver is not promised again.
+  await page.route(/\/api\/orders\/\d+$/, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), stage: "undelivered" } });
+  });
+  await page.reload();
+  await expect(page.getByText("a nossa equipe está cuidando dele")).toBeVisible();
+  await expect(page.getByText("combinar a nova entrega")).toHaveCount(0);
 });
 
 test("the Pix code can be copied", async ({ page, context }) => {
@@ -385,7 +407,7 @@ test("the help pages tell how the store works", async ({ page }) => {
   await expect(page.getByText("Posso cancelar?")).toBeVisible();
   await expect(page.getByText("Posso retirar em Florianópolis?")).toBeVisible();
   await page.goto("/envio-e-trocas");
-  await expect(page.getByText("Você pode cancelar na página do pedido")).toBeVisible();
+  await expect(page.getByText("Enquanto não pagou, você cancela na página do pedido.")).toBeVisible();
   await page.goto("/termos");
   await expect(page.getByText("por Pix ou com cartão")).toBeVisible();
   await page.goto("/privacidade");

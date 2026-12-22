@@ -294,9 +294,7 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
       { token: "9f1c2ab34de5f6a7b8c9d0e1f2a3b4c5", method: "visa", type: "credit_card", installments: 3, ...changes },
       { "x-order-key": key },
     );
-  /** `paid`: whether the page showed the order as paid. */
-  const cancel = ({ number, key }: OrderAccess, paid = true) =>
-    post(`/orders/${number}/cancel`, { paid }, { "x-order-key": key });
+  const cancel = ({ number, key }: OrderAccess) => post(`/orders/${number}/cancel`, {}, { "x-order-key": key });
   const withdraw = ({ number, key }: OrderAccess) => post(`/orders/${number}/withdraw`, {}, { "x-order-key": key });
   const panel = new Hono<StaffEnv>();
   panel.use(async (c, next) => {

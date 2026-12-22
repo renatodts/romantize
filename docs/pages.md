@@ -22,7 +22,7 @@ Write code, identifiers, comments, and docs in English. Write visitor-facing cop
 | `/busca?q=` | `features/search` | What a search finds: `search.ts` |
 | `/sacola` | `features/store` | The bag, which also opens beside any page: `bag.ts` has its rules. The browser keeps sizes and quantities; names, prices and stock come from today's catalog |
 | `/checkout` | `features/store` | The purchase of what is in the bag: `checkout.ts` has its rules. See [Development](development.md#the-store) |
-| `/pedidos/<number>#<key>` | `features/store` | One order: its payment by Pix or card, where it is, its tracking code, its cancellation or withdrawal, and its refund |
+| `/pedidos/<number>#<key>` | `features/store` | One order: its payment by Pix or card, where it is, its tracking code, its cancellation while it is not paid, the request to cancel it afterwards, and its refund |
 | `/venda/<id>#<key>` | `features/store` | A sale agreed on WhatsApp, for the customer or the team to complete and pay. See [Development](development.md#superbaileys) |
 | `/conta` and below it | `features/account` | The customer's account: orders, addresses, data, and the pages that open it. See [Development](development.md#customer-accounts) |
 | `/nossa-historia` | `features/brand` | The brand |

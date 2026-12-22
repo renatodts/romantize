@@ -65,6 +65,21 @@ describe("telling superbaileys of the orders", () => {
     for (const secret of ["52998224725", "529.982", "Paulista", "01310", "key"]) expect(text).not.toContain(secret);
   });
 
+  it("tells when the customer asked to cancel, and when the order was kept", async () => {
+    const { shop, crm, round } = await connected();
+    const access = await shop.paidOrder();
+    await round();
+    await shop.withdraw(access);
+    await round();
+    await shop.teamOrder(access.number, "kept", {});
+    await round();
+    expect(crm.received.map(({ data }) => [data.status, data.withdrawalAskedAt])).toEqual([
+      ["paid", null],
+      ["paid", expect.stringMatching(/^20/)],
+      ["paid", null],
+    ]);
+  });
+
   it("follows an order from the payment to the return of the money, with a higher version each time", async () => {
     const { shop, crm, round } = await connected();
     const { number } = await shop.paidOrder();
