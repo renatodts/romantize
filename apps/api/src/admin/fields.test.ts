@@ -37,6 +37,10 @@ test.each([
   ["48 3222-1111", "554832221111"],
   ["55 93618-2576", "5555936182576"],
   ["93618-2576", null],
+  ["+55 93618-2576", null],
+  ["+56 9 1234 5678", null],
+  ["+34 912 345 678", null],
+  ["20 93618-2576", null],
   ["48 13618-2576", null],
   ["48 93618-2576 ramal 2", null],
 ])("the WhatsApp %s is read as %s", (text, digits) => expect(parseWhatsapp(text)).toBe(digits));

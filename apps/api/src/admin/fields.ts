@@ -74,12 +74,18 @@ export function parseCnpj(text: string) {
   return cnpj.endsWith(`${digit(12)}${digit(13)}`) ? cnpj : null;
 }
 
+/** The area codes that exist in Brazil. */
+const areaCodes = /^(?:[1689][1-9]|2[12478]|3[1-578]|4[1-9]|5[1345]|7[134579])/;
+
 /** A Brazilian number, with or without the country code, as `55` and digits. */
 export function parseWhatsapp(text: string) {
   if (!/^[\d\s()+.-]+$/.test(text)) return null;
   const digits = text.replace(/\D/g, "");
-  const local = digits.length > 11 && digits.startsWith("55") ? digits.slice(2) : digits;
-  return /^[1-9]\d(?:9\d{8}|[2-5]\d{7})$/.test(local) ? `55${local}` : null;
+  // Without this, a number of another country could be read as somebody's in Brazil.
+  const withCountry = text.includes("+");
+  if (withCountry && !digits.startsWith("55")) return null;
+  const local = withCountry || (digits.length > 11 && digits.startsWith("55")) ? digits.slice(2) : digits;
+  return areaCodes.test(local) && /^\d\d(?:9\d{8}|[2-5]\d{7})$/.test(local) ? `55${local}` : null;
 }
 
 export function parseEmail(text: string) {

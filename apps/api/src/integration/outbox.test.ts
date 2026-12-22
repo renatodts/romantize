@@ -289,6 +289,26 @@ describe("reading the store", () => {
     expect((await read("/orders", "another")).status).toBe(401);
   });
 
+  it.each([
+    ["(48) 93618-2576", "5548936182576"],
+    ["48 3222-1111", "554832221111"],
+  ])("gives the WhatsApp typed as %s with the 55, in the message too", async (whatsapp, digits) => {
+    const { shop, crm, round, read } = await connected();
+    await shop.order({ whatsapp });
+    await round();
+    expect(crm.received).toMatchObject([{ data: { customer: { whatsapp: digits } } }]);
+    expect(await (await read("/orders")).json()).toMatchObject({ orders: [{ customer: { whatsapp: digits } }] });
+  });
+
+  it.each(["", "48", "12025550123"])("gives null for the WhatsApp %j, which is not valid", async (whatsapp) => {
+    const { shop, crm, round, read } = await connected();
+    await shop.order();
+    await shop.database.query("UPDATE orders SET whatsapp = $1", [whatsapp]);
+    await round();
+    expect(crm.received).toMatchObject([{ data: { customer: { whatsapp: null } } }]);
+    expect(await (await read("/orders")).json()).toMatchObject({ orders: [{ customer: { whatsapp: null } }] });
+  });
+
   it("gives 100 at a time", async () => {
     const { shop, read } = await connected();
     await shop.order();

@@ -17,7 +17,7 @@ Each record has a **version**: a positive whole number that grows with every cha
 
 Both sides follow [Standard Webhooks 1.0.0](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md): a `POST` with JSON, and the headers `webhook-id`, `webhook-timestamp` and `webhook-signature`. The signature is the base64 HMAC-SHA256 of `{id}.{timestamp}.{body}`, with the bytes after `whsec_` as the key. The body is signed as it travels. A message more than 5 minutes away is refused. Each direction has its own secret.
 
-A `2xx` is the only success. Whoever sends tries again after 1, 2, 4... minutes, up to an hour, with the same `webhook-id` and a new time, and stops after 3 days. A `400` is not worth trying again: a person has to look.
+A `2xx` is the only success. Whoever sends tries again after 1, 2, 4... minutes, up to an hour, with the same `webhook-id` and a new time, and stops after 3 days. A `400` from the store is not worth trying again: a person has to look. The store tries again after any answer that is not `2xx`, a `400` too, for the same 3 days, so an order arrives by itself once superbaileys is corrected.
 
 ## superbaileys to the store
 
@@ -206,6 +206,7 @@ With `Authorization: Bearer <INTEGRATION_READ_KEY>`.
 | Field | Values |
 | --- | --- |
 | `saleId`, `contactId` | `null` for an order that began on the site |
+| `customer.whatsapp` | Only digits, always with the 55, however the customer typed it: 13 digits for a cell phone, 12 for a landline. `null` when it is missing or not valid |
 | `status` | `awaiting_payment`, `paid`, `expired` (not paid in an hour), `canceled` |
 | `stage` | Only while paid: `paid`, `preparing`, `sent`, `undelivered`, `delivered` |
 | `payment` | `pix`, `card`, `outside` (received without the site). `null` until it is paid |

@@ -1,3 +1,4 @@
+import { parseWhatsapp } from "../admin/fields.ts";
 import type { Queries } from "../database.ts";
 import { readOrder } from "../store/orders.ts";
 import type { Store } from "../store/store.ts";
@@ -43,7 +44,7 @@ export async function describeOrder(store: Store, queries: Queries, orderId: str
     stage: order.stage,
     createdAt: more?.created_at.toISOString() ?? "",
     paidAt: more?.paid_at?.toISOString() ?? null,
-    customer: { name: order.name, whatsapp: more?.whatsapp ?? "", email: order.email },
+    customer: { name: order.name, whatsapp: parseWhatsapp(more?.whatsapp ?? ""), email: order.email },
     items,
     itemsCents: order.itemsCents,
     discountCents: order.discountCents,
