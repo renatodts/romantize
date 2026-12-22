@@ -3,7 +3,7 @@ import { type Author, writeLog } from "../admin/log.ts";
 import { Fields } from "../admin/fields.ts";
 import type { Queries } from "../database.ts";
 import { announce } from "./announce.ts";
-import { gaveUp, inPeriod, openOrder, readOrder, stageOf } from "./orders.ts";
+import { gaveUp, inPeriod, lastDay, openOrder, readOrder, stageOf, zone } from "./orders.ts";
 import { Refusal } from "./refusal.ts";
 import type { Store } from "./store.ts";
 
@@ -77,8 +77,8 @@ function step(store: Store, author: Author, number: string, work: Work) {
 }
 
 /** The history has no data of the customer, only the number. */
-export const logOrder = (queries: Queries, author: Author, number: number, change: LogChange) =>
-  writeLog(queries, author, "order", String(number), [change]);
+export const logOrder = (queries: Queries, author: Author, number: number, ...changes: LogChange[]) =>
+  writeLog(queries, author, "order", String(number), changes);
 
 const isStage = ({ stage }: Standing, ...stages: OrderStage[]) => stage !== null && stages.includes(stage);
 
@@ -186,6 +186,35 @@ export const markBack = (store: Store, author: Author, number: string) =>
       order.id,
     ]);
     return { field: "returned", from: null, to: true };
+  });
+
+function readDay(value: unknown) {
+  const fields = new Fields();
+  const day = fields.parsed("day", value, (text) => {
+    const date = new Date(`${text}T12:00:00Z`);
+    return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(`${text}T`) ? text : null;
+  });
+  if (!day) fields.refuse("day", "required");
+  if (!fields.valid) throw new Refusal("invalid", fields.problems);
+  return day;
+}
+
+/** The customer wrote to give up the purchase, by email or WhatsApp. What counts is the day of the message. */
+export const recordGaveUp = (store: Store, author: Author, number: string, body: Record<string, unknown>) =>
+  step(store, author, number, async (queries, order) => {
+    if (order.status !== "paid" || order.gave_up) throw new Refusal("not_now");
+    const day = readDay(body.day);
+    const today = `(now() ${zone})::date`;
+    const { rows } = await queries.query(
+      `UPDATE orders SET withdrawal_closed_at = NULL, withdrawal_asked_at =
+         CASE WHEN $2::date = ${today} THEN now() ELSE greatest(paid_at, ($2::date + time '12:00') ${zone}) END
+       WHERE id = $1 AND $2::date BETWEEN (paid_at ${zone})::date AND ${today}
+         AND (delivered_at IS NULL OR $2::date <= ${lastDay}) RETURNING id`,
+      [order.id, day],
+    );
+    if (!rows[0]) throw new Refusal("invalid", { day: "invalid" });
+    await (await announce(store, queries, order.id)).gaveUp();
+    return { field: "gaveUp", from: null, to: day };
   });
 
 /** The customer changed their mind after giving up, and told the team. */

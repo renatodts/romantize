@@ -1,6 +1,6 @@
-import type { LogChange, PanelProduct, PanelSize } from "@romantize/core";
+import { type LogChange, type PanelProduct, type PanelSize, parsePrice } from "@romantize/core";
 import type { Database, Queries } from "../database.ts";
-import { Fields, parsePrice, wholeNumber } from "./fields.ts";
+import { Fields, wholeNumber } from "./fields.ts";
 import { type Author, compare, writeLog } from "./log.ts";
 import type { Outcome } from "./outcome.ts";
 import { checkPhotos, panelPhoto } from "./photo.ts";

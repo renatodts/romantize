@@ -55,12 +55,18 @@ export const stageOf = `(CASE WHEN orders.status <> 'paid' THEN NULL
 export const gaveUp =
   "(orders.status = 'paid' AND orders.withdrawal_asked_at IS NOT NULL AND orders.withdrawal_closed_at IS NULL)";
 
-const zone = "AT TIME ZONE 'America/Sao_Paulo'";
+export const zone = "AT TIME ZONE 'America/Sao_Paulo'";
 /** The law gives 7 days after the day of the delivery. A withdrawal that was set aside gives them again. */
-const lastDay = `((greatest(orders.delivered_at, orders.withdrawal_closed_at) ${zone})::date + 7)`;
+export const lastDay = `((greatest(orders.delivered_at, orders.withdrawal_closed_at) ${zone})::date + 7)`;
 /** SQL: whether the customer can still give up at some time. Without a delivery the period does not end. */
 export const periodLasts = (at: string) => `(orders.delivered_at IS NULL OR ${at} < (${lastDay} + 1)::timestamp ${zone})`;
 export const inPeriod = periodLasts("now()");
+
+/** SQL: the payment of an order that was paid. The version before cards did not write which one it was. */
+export const paidBy = `COALESCE(orders.paid_by, (SELECT id FROM payments WHERE order_id = orders.id AND status = 'paid'
+  ORDER BY created_at LIMIT 1))`;
+/** SQL: what it was paid for, with the interest of the installments. */
+export const paidCents = `COALESCE((SELECT charged_cents FROM payments WHERE id = ${paidBy}), orders.total_cents)`;
 
 const shipmentOf = (row: { service: string; tracking: string; provider: string }, test: boolean) => ({
   carrier: row.service,
@@ -100,8 +106,11 @@ export async function readOrder(queries: Queries, id: string) {
     [id, row.paid_by],
   );
   // One that was paid twice had the other payment returned before, which is not part of canceling it.
-  const refunds = await queries.query<{ waiting: boolean; cents: number }>(
-    `SELECT refunds.status = 'waiting' AS waiting, COALESCE(payments.charged_cents, orders.total_cents) AS cents
+  const refunds = await queries.query<{ waiting: boolean; cents: number; shipping: number; back: number; interest: number }>(
+    `SELECT refunds.status = 'waiting' AS waiting,
+       COALESCE(refunds.cents, payments.charged_cents, orders.total_cents) AS cents,
+       kept_shipping_cents AS shipping, kept_return_cents AS back,
+       CASE WHEN refunds.cents IS NULL THEN 0 ELSE COALESCE(payments.charged_cents - orders.total_cents, 0) END AS interest
      FROM refunds JOIN payments ON payments.id = refunds.payment_id JOIN orders ON orders.id = payments.order_id
      WHERE orders.id = $1 AND payments.id = COALESCE(orders.paid_by, payments.id)`,
     [id],
@@ -145,6 +154,7 @@ export async function readOrder(queries: Queries, id: string) {
         ? {
             state: refunds.rows.some(({ waiting }) => waiting) ? "waiting" : "done",
             cents: refunds.rows.reduce((sum, { cents }) => sum + cents, 0),
+            kept: { shippingCents: refunds.rows[0].shipping, returnCents: refunds.rows[0].back, interestCents: refunds.rows[0].interest },
           }
         : null,
     payment: tries.rows[0]?.method ?? null,

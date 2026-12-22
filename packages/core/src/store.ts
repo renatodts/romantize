@@ -119,6 +119,14 @@ export interface OrderCard {
   problem: string | null;
 }
 
+/** What the customer pays of a canceled order, taken from the money that goes back. */
+export interface Kept {
+  shippingCents: number;
+  returnCents: number;
+  /** Of the installments, which goes back only with everything. */
+  interestCents: number;
+}
+
 /** Answer of `GET /api/orders/:number`. */
 export interface Order {
   number: number;
@@ -149,7 +157,7 @@ export interface Order {
   /** When the customer asked to cancel a paid order, in ISO 8601, while the team did not end it: "Em cancelamento". */
   withdrawalAskedAt: string | null;
   /** Of a canceled order that had been paid. `waiting` lasts until the gateway says that it was returned. */
-  refund: { state: "waiting" | "done"; cents: number } | null;
+  refund: { state: "waiting" | "done"; cents: number; kept: Kept } | null;
   /** The way that was tried last, or that paid. Null before any. */
   payment: "pix" | "card" | null;
   /** The last card, if there was one. `checking`: nothing else can be paid until it has an answer. */
@@ -158,3 +166,44 @@ export interface Order {
   pix: { code: string; url: string | null; secondsLeft: number } | null;
 }
 
+export type Payer = "store" | "customer";
+
+export interface RefundChoice {
+  /** Who pays the delivery that the order was bought with. */
+  shippingBy: Payer;
+  /** Who pays for the candles to come back. */
+  returnBy: Payer;
+  /** What to take for the way back. Zero when the customer already paid the carrier. */
+  returnCents: number;
+}
+
+/** What an order was bought and paid for. `paidCents` has the interest of the installments. */
+export interface Paid {
+  totalCents: number;
+  shippingCents: number;
+  paidCents: number;
+  /** Without it there is no way back to pay. */
+  wasSent: boolean;
+}
+
+/**
+ * How much of a payment goes back. The gateway does not say what it does with the interest of a part, so a part
+ * is counted from the order's own total. It can come out as zero or less, which nobody can return.
+ */
+export function refundOf({ totalCents, shippingCents, paidCents, wasSent }: Paid, choice: RefundChoice) {
+  const shipping = choice.shippingBy === "customer" ? shippingCents : 0;
+  const back = wasSent && choice.returnBy === "customer" ? choice.returnCents : 0;
+  const isWhole = shipping + back === 0;
+  const kept: Kept = { shippingCents: shipping, returnCents: back, interestCents: isWhole ? 0 : paidCents - totalCents };
+  return { cents: isWhole ? paidCents : totalCents - shipping - back, isWhole, kept };
+}
+
+/** Each cost that was taken from a refund, as people read it. */
+export function keptCosts({ shippingCents, returnCents, interestCents }: Kept) {
+  const costs: [name: string, cents: number][] = [
+    ["Frete da entrega", shippingCents],
+    ["Frete da volta", returnCents],
+    ["Juros do parcelamento", interestCents],
+  ];
+  return costs.filter(([, cents]) => cents > 0);
+}

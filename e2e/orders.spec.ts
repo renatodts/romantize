@@ -170,10 +170,10 @@ test("a customer asks to cancel, and the team keeps the order or returns the mon
   await site.getByRole("button", { name: "Sim, pedir" }).click();
   await expect(site.getByRole("heading", { level: 1 })).toHaveText("Em cancelamento");
   await page.reload();
-  await expect(page.getByText("O cliente desistiu da compra em")).toBeVisible();
+  await expect(page.getByText("Em cancelamento: o cliente pediu em")).toBeVisible();
   await button("O cliente vai ficar com o pedido").click();
   await button("Sim, vai ficar").click();
-  await expect(page.getByText("O cliente desistiu da compra em")).toHaveCount(0);
+  await expect(page.getByText("Em cancelamento: o cliente pediu em")).toHaveCount(0);
   await site.reload();
   await expect(site.getByRole("heading", { level: 1 })).toHaveText("Em preparo");
   await site.getByRole("button", { name: "Pedir o cancelamento" }).click();
@@ -182,13 +182,68 @@ test("a customer asks to cancel, and the team keeps the order or returns the mon
   await page.reload();
 
   await button("Cancelar e devolver o dinheiro").click();
-  await expect(page.getByRole("alertdialog")).toContainText("Isso não pode ser desfeito");
+  await expect(page.getByRole("dialog")).toContainText("Isso não pode ser desfeito");
   await fits();
-  await button("Sim, cancelar e devolver").click();
+  await page.getByRole("button", { name: /^Cancelar e devolver R\$/ }).click();
   await expect(part("Velas e valores")).toContainText("Devolvido");
   await site.reload();
   await expect(site.getByRole("heading", { level: 1 })).toHaveText("Pedido cancelado");
   await expect(site.getByText(/Dinheiro devolvido: R\$/)).toBeVisible({ timeout: 30_000 });
   await expect(site.getByRole("button", { name: "Pedir o cancelamento" })).toHaveCount(0);
   await site.close();
+});
+
+test("the team cancels a sent order, and the customer pays for the delivery and the way back", async ({ request }) => {
+  const access = await buy(request, "Fábio Nunes");
+  await page.goto(`/admin/pedidos/${access.number}`);
+  await button("Cancelar e devolver o dinheiro").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("group", { name: "Frete da volta" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await button("Marcar como enviado").click();
+  await button("Salvar envio").click();
+  await expect(page.getByText("Envio registrado.")).toBeVisible();
+
+  await button("Cancelar e devolver o dinheiro").click();
+  const amount = dialog.getByRole("status");
+  const paid = await amount.innerText();
+  await expect(dialog.getByRole("note")).toHaveCount(0);
+  await dialog.getByRole("group", { name: "Frete da entrega" }).getByLabel("O cliente paga").check();
+  await expect(amount).not.toHaveText(paid);
+  await expect(dialog.getByRole("note")).toContainText("a lei manda devolver tudo");
+  await dialog.getByRole("group", { name: "Frete da volta" }).getByLabel("O cliente paga").check();
+  await dialog.getByLabel("Quanto descontar pela volta").fill("20.00");
+  await button("Cancelar e devolver").click();
+  await expect(dialog.getByText("Use um valor como 20,00")).toBeVisible();
+  await dialog.getByLabel("Quanto descontar pela volta").fill("20,00");
+  const returned = await amount.innerText();
+  await fits();
+  await button(`Cancelar e devolver ${returned}`).click();
+  const values = part("Velas e valores");
+  await expect(values).toContainText("Descontado, frete da voltaR$ 20");
+  await expect(values).toContainText(`Devolvido${returned}`);
+  await expect(part("Histórico")).toContainText("frete da entrega por conta do cliente");
+  await fits();
+  const site = await customerSees(access, "Pedido cancelado");
+  await expect(site.getByRole("status")).toContainText(returned);
+  await expect(site.getByText("Descontamos do valor pago")).toContainText("frete da volta, R$ 20");
+  await site.close();
+});
+
+test("a customer who asked by WhatsApp to cancel is recorded, and the order is then being canceled", async ({ request }) => {
+  const access = await buy(request, "Gil Tavares");
+  await page.goto(`/admin/pedidos/${access.number}`);
+  await button("O cliente pediu para cancelar").click();
+  const day = page.getByLabel("Dia em que o cliente avisou");
+  const today = await day.inputValue();
+  await day.fill("2020-01-01");
+  await button("Registrar").click();
+  await expect(page.getByText("Use um dia entre o pagamento")).toBeVisible();
+  await day.fill(today);
+  await fits();
+  await button("Registrar").click();
+  await expect(page.getByText("Em cancelamento: o cliente pediu em")).toBeVisible();
+  await expect(button("O cliente pediu para cancelar")).toHaveCount(0);
+  await page.goto("/admin/pedidos?q=gil+tavares");
+  await expect(page.getByRole("link", { name: /Gil Tavares/ })).toContainText("Em cancelamento");
 });

@@ -1,4 +1,4 @@
-import { formatPrice, paidWith, type TeamOrder, whatsappUrl } from "@romantize/core";
+import { formatPrice, keptCosts, paidWith, type TeamOrder, whatsappUrl } from "@romantize/core";
 import { ArrowLeft } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link, useNavigate } from "react-router";
@@ -60,7 +60,10 @@ export function OrderPage({ found }: { found: TeamOrder }) {
               ["Total", <strong key="total">{formatPrice(order.totalCents)}</strong>],
               ...(current.paidAt ? [["Pago com", paidWith(order)] as const] : []),
               ...(order.refund
-                ? [[order.refund.state === "done" ? "Devolvido" : "Devolvendo", formatPrice(order.refund.cents)] as const]
+                ? [
+                    ...keptCosts(order.refund.kept).map(([name, cents]) => [`Descontado, ${name.toLowerCase()}`, formatPrice(cents)] as const),
+                    [order.refund.state === "done" ? "Devolvido" : "Devolvendo", formatPrice(order.refund.cents)] as const,
+                  ]
                 : []),
             ]}
           />
@@ -155,14 +158,20 @@ function BackLink() {
   );
 }
 
-function Notes({ current: { order, stockShort, parcelOut, wasSent, shipment } }: { current: TeamOrder }) {
+function Notes({ current: { order, stockShort, parcelOut, wasSent, shipment, refundByHand } }: { current: TeamOrder }) {
   const notes: [title: string, text: string][] = [];
   if (order.withdrawalAskedAt) {
     notes.push([
-      `O cliente desistiu da compra em ${formatDate(order.withdrawalAskedAt)}`,
+      `Em cancelamento: o cliente pediu em ${formatDate(order.withdrawalAskedAt)}`,
       wasSent
         ? "Combine a volta das velas pelo WhatsApp. O dinheiro volta quando você cancelar o pedido, e a lei pede que seja logo."
-        : "As velas ainda não saíram. O dinheiro volta quando você cancelar o pedido, e a lei pede que seja logo.",
+        : "As velas ainda não saíram: não envie este pedido. O dinheiro volta quando você cancelar o pedido, e a lei pede que seja logo.",
+    ]);
+  }
+  if (refundByHand && order.refund) {
+    notes.push([
+      `Falta confirmar a devolução de ${formatPrice(order.refund.cents)}`,
+      "A loja não conseguiu confirmar e parou de pedir, para não devolver duas vezes. Veja no Mercado Pago quanto já voltou, devolva o que faltar por lá e marque aqui.",
     ]);
   }
   if (order.stage === "undelivered") {

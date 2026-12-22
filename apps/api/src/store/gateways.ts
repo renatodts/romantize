@@ -43,14 +43,19 @@ export interface CardRequest {
 export interface GatewayPayment {
   /** Empty when the gateway refused without saying it. */
   id: string;
-  /** `closed`: it can no longer be paid. `refunded`: all of the money went back. */
-  state: "open" | "paid" | "closed" | "refunded";
+  /** `closed`: it can no longer be paid. `partial`: some of the money went back. `refunded`: all of it did. */
+  state: "open" | "paid" | "closed" | "partial" | "refunded";
   reference: string;
   cents: number;
   /** What the customer pays, with the interest of the installments. */
   chargedCents: number;
   /** Why a card was refused. */
   problem: string;
+}
+
+export interface RefundRequest {
+  cents: number | null;
+  key: string;
 }
 
 export interface Gateway {
@@ -62,8 +67,11 @@ export interface Gateway {
   find(reference: string, since: Date): Promise<string | null>;
   read(id: string): Promise<GatewayPayment>;
   cancel(id: string): Promise<void>;
-  /** Asks for all of the money back. Whether it went back is what `read` says afterwards. */
-  refund(id: string): Promise<void>;
+  /**
+   * Asks for some of the money back, or for all that is left when `cents` is null. Whether it went back is what
+   * `read` says afterwards. Two requests with the same key return it once.
+   */
+  refund(id: string, request: RefundRequest): Promise<void>;
 }
 
 /** How long a Pix can be paid. Mercado Pago takes 30 minutes or more. */
@@ -80,6 +88,15 @@ export function needsNewKey(error: unknown) {
 export function wasRefused(error: unknown) {
   if (!(error instanceof ServiceError)) return false;
   if (error.code === "idempotency_validation_failed") return true;
+  return error.status >= 400 && error.status < 500 && ![408, 409, 423].includes(error.status);
+}
+
+/**
+ * Whether a refund that failed surely returned nothing. One that is being processed says so with an error, and a
+ * key that was used means that an earlier request arrived.
+ */
+export function returnedNothing(error: unknown) {
+  if (!(error instanceof ServiceError) || error.code === "order_refund_already_in_process") return false;
   return error.status >= 400 && error.status < 500 && ![408, 409, 423].includes(error.status);
 }
 
@@ -177,8 +194,15 @@ export function mercadoPago(token: string, { test, base = "https://api.mercadopa
     async cancel(id) {
       await call(`/v1/orders/${encodeURIComponent(id)}/cancel`, "POST", undefined, `cancel-${id}`);
     },
-    async refund(id) {
-      await call(`/v1/orders/${encodeURIComponent(id)}/refund`, "POST", undefined, `refund-${id}`);
+    async refund(id, { cents, key }) {
+      const path = `/v1/orders/${encodeURIComponent(id)}`;
+      let part: unknown;
+      if (cents !== null) {
+        const { id: payment } = firstPayment(await call(path));
+        if (typeof payment !== "string") throw new ServiceError("Mercado Pago", 200, "no_payment");
+        part = { transactions: [{ id: payment, amount: (cents / 100).toFixed(2) }] };
+      }
+      await call(`${path}/refund`, "POST", part, key);
     },
   };
 }
@@ -186,12 +210,13 @@ export function mercadoPago(token: string, { test, base = "https://api.mercadopa
 function readPayment(order: Record<string, unknown>): GatewayPayment {
   const { status, status_detail: detail } = order;
   const paid = status === "processed" && detail === "accredited";
-  const closed = over.includes(String(status)) || (status === "processed" && detail === "partially_refunded");
+  const partial = status === "processed" && detail === "partially_refunded";
+  const closed = over.includes(String(status));
   const cents = Math.round(Number(order.total_amount) * 100);
   const { status_detail: reason } = firstPayment(order);
   return {
     id: typeof order.id === "string" ? order.id : "",
-    state: paid ? "paid" : status === "refunded" ? "refunded" : closed ? "closed" : "open",
+    state: paid ? "paid" : partial ? "partial" : status === "refunded" ? "refunded" : closed ? "closed" : "open",
     reference: String(order.external_reference ?? ""),
     cents,
     chargedCents: Math.round(Number(order.total_paid_amount) * 100) || cents,
@@ -257,8 +282,12 @@ function readSimulated(id: string): GatewayPayment {
  * what is done to a payment afterwards is stored, so a restart changes nothing.
  */
 export function simulatedGateway(database: Queries): Gateway {
-  const end = (id: string, state: "canceled" | "refunded") =>
-    database.query("INSERT INTO simulated_ends (gateway_id, state) VALUES ($1, $2) ON CONFLICT DO NOTHING", [id, state]);
+  const end = (id: string, state: "canceled" | "refunded", cents: number | null = null) =>
+    database.query("INSERT INTO simulated_ends (gateway_id, state, cents) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING", [
+      id,
+      state,
+      cents,
+    ]);
   return {
     name: "simulation",
     async createPix({ reference, cents, key }) {
@@ -273,18 +302,23 @@ export function simulatedGateway(database: Queries): Gateway {
       return null;
     },
     async read(id) {
-      const { rows } = await database.query<{ state: string }>(
-        "SELECT state FROM simulated_ends WHERE gateway_id = $1",
+      const { rows } = await database.query<{ state: string; cents: number | null }>(
+        "SELECT state, cents FROM simulated_ends WHERE gateway_id = $1",
         [id],
       );
       if (!rows[0]) return readSimulated(id);
-      return { ...readSimulated(id), state: rows[0].state === "refunded" ? "refunded" : "closed" };
+      const returned = rows[0].cents === null ? "refunded" : "partial";
+      return { ...readSimulated(id), state: rows[0].state === "refunded" ? returned : "closed" };
     },
     async cancel(id) {
       if ((await this.read(id)).state === "open") await end(id, "canceled");
     },
-    async refund(id) {
-      if ((await this.read(id)).state === "paid") await end(id, "refunded");
+    async refund(id, { cents }) {
+      const { state } = await this.read(id);
+      if (state === "paid") await end(id, "refunded", cents);
+      if (state === "partial" && cents === null) {
+        await database.query("UPDATE simulated_ends SET cents = NULL WHERE gateway_id = $1", [id]);
+      }
     },
   };
 }

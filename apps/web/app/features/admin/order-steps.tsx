@@ -3,6 +3,7 @@ import { Fragment, type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { api } from "./api";
 import { Ask } from "./ask";
+import { CancelDialog } from "./cancel-dialog";
 import { LabelDialog, PrintButton } from "./label-dialog";
 import { type Act, Lines, Part } from "./order-page";
 import { labelName, type Step, stepsOf } from "./order-words";
@@ -81,29 +82,42 @@ export function OrderSteps({ current, act, onChange, saving }: StepsProps) {
         onConfirm={() => send("returned", {}, "Volta registrada.")}
       />
     ),
+    refunded: (
+      <Ask
+        button="Já devolvi no Mercado Pago"
+        title={`O cliente já recebeu ${formatPrice(order.refund?.cents ?? 0)} de volta?`}
+        text="Confira na venda, no Mercado Pago, o total que já voltou para o cliente. Ele recebe um email com este valor."
+        confirm="Sim, já devolvi"
+        disabled={saving}
+        onConfirm={() => send("refunded", {}, "Devolução registrada.")}
+      />
+    ),
+    gaveUp: <GaveUpDialog current={current} onChange={onChange} />,
     kept: (
       <Ask
         button="O cliente vai ficar com o pedido"
         title="O cliente mudou de ideia?"
-        text="A desistência é encerrada e o cliente recebe um email. Ele ainda pode desistir de novo nos próximos 7 dias."
+        text="O pedido deixa de estar em cancelamento, e o cliente recebe um email. Ele ainda pode pedir de novo nos próximos 7 dias."
         confirm="Sim, vai ficar"
         disabled={saving}
-        onConfirm={() => send("kept", {}, "Desistência encerrada.")}
+        onConfirm={() => send("kept", {}, "O pedido continua valendo.")}
       />
     ),
   };
-  const isPaid = order.status === "paid";
-  buttons.cancel = (
-    <Ask
-      button={isPaid ? "Cancelar e devolver o dinheiro" : "Cancelar pedido"}
-      variant="destructive"
-      title={`Cancelar o pedido ${order.number}?`}
-      text={isPaid ? <CancelNotes current={current} /> : "Nada foi cobrado, e as velas deixam de ficar reservadas. O cliente recebe um email."}
-      confirm={isPaid ? "Sim, cancelar e devolver" : "Sim, cancelar"}
-      disabled={saving}
-      onConfirm={() => send("cancel", { stage: order.stage ?? order.status }, "Pedido cancelado.")}
-    />
-  );
+  buttons.cancel =
+    order.status === "paid" ? (
+      <CancelDialog current={current} onChange={onChange} />
+    ) : (
+      <Ask
+        button="Cancelar pedido"
+        variant="destructive"
+        title={`Cancelar o pedido ${order.number}?`}
+        text="Nada foi cobrado, e as velas deixam de ficar reservadas. O cliente recebe um email."
+        confirm="Sim, cancelar"
+        disabled={saving}
+        onConfirm={() => send("cancel", { stage: order.status }, "Pedido cancelado.")}
+      />
+    );
   const shown = steps.filter((step) => buttons[step]);
   if (shown.length === 0 && !shipment) return null;
 
@@ -136,24 +150,52 @@ export function OrderSteps({ current, act, onChange, saving }: StepsProps) {
   );
 }
 
-/** What happens to the money, to the candles and to the label. */
-function CancelNotes({ current: { order, wasSent, shipment } }: { current: TeamOrder }) {
+/** For a customer who asked by email or WhatsApp, and not on the site. */
+function GaveUpDialog({ current, onChange }: Pick<StepsProps, "current" | "onChange">) {
+  const [open, setOpen] = useState(false);
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format();
+  const [day, setDay] = useState(today);
+  const { save, saving, error, problem } = useSave();
   return (
-    <div className="grid gap-2">
-      <p>
-        O cliente recebe de volta {formatPrice(order.totalCents)}
-        {order.payment === "card" ? ", mais os juros se parcelou," : ""} pelo mesmo meio do pagamento, e um email. Isso não
-        pode ser desfeito.
-      </p>
-      <p>
-        {order.test
-          ? "É um pedido de teste, então o estoque não muda."
-          : wasSent
-            ? "As velas já saíram, então não voltam ao estoque sozinhas. Conte quando chegarem."
-            : "O que este pedido tirou do estoque volta para ele."}
-      </p>
-      {(shipment?.status === "buying" || shipment?.status === "ready") && <p>A etiqueta também é cancelada.</p>}
-    </div>
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button variant="outline">O cliente pediu para cancelar</Button>
+      </DialogTrigger>
+      <DialogContent className="max-h-[90svh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>O cliente pediu para cancelar?</DialogTitle>
+          <DialogDescription>
+            Registre aqui um pedido que chegou por email ou WhatsApp. O pedido fica “Em cancelamento” e o cliente recebe
+            um email confirmando. O dinheiro só volta quando vocês cancelarem o pedido.
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          noValidate
+          className="grid gap-5"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            const after = await save(() => api.post<TeamOrder>(`/admin/orders/${current.order.number}/gave-up`, { day }));
+            if (!after) return;
+            toast.success("Pedido em cancelamento.");
+            setOpen(false);
+            onChange(after);
+          }}
+        >
+          <TextField
+            label="Dia em que o cliente avisou"
+            type="date"
+            max={today}
+            value={day}
+            onValue={setDay}
+            problem={problem("day")}
+          />
+          <SaveError error={error} />
+          <Button type="submit" disabled={saving}>
+            {saving ? "Salvando…" : "Registrar"}
+          </Button>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 
