@@ -2,7 +2,7 @@
 
 **Approved**: 2026-12-22 - user: "Quero que você assuma esse projeto como a minha software factory. Só me chame quando precisar resolver questões que você não pode ser proativo por motivos importantes." (standing mandate of 2026-12-21, given before this plan was written; he has not read this plan. Asked on 2026-12-22 if the roadmap goes on, the coordinator chose these six points)
 **Settled mid-build:** none
-**Review:**
+**Review:** sent at 5c05ed7
 **Fix pass:**
 **Break the plan:** not owed - no write to a third party is added or changed, nothing new is stored, and no door is one-way
 
