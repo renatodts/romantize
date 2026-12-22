@@ -38,6 +38,8 @@ export function PrivacyPage({ site }: { site: SiteCatalog }) {
             O nosso sistema de atendimento pelo WhatsApp também recebe o seu nome, WhatsApp e email, as velas, o valor e o
             andamento do pedido, para quem conversa com você saber do que se trata, e envia as mensagens que escrevemos para você. O CPF e o endereço não vão para ele. Quando
             você combina uma compra pelo WhatsApp, ele manda para cá o seu contato e o que foi combinado.
+            Se você já passou o CPF ou o endereço na conversa, podemos guardar os dois aqui, para o link da compra vir preenchido. Sem o
+            pagamento, eles são apagados em até 60 dias.
           </p>
           <p>
               Se você pagar com cartão, os dados dele são digitados em um formulário do Mercado Pago, dentro da página do pedido, e vão direto
