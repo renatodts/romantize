@@ -13,11 +13,14 @@ concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
+# These run on the owner's Mac mini, in machines with little memory: see "The runners on the Mac mini" in
+# docs/development.md. Up to an hour of each time limit is for waiting until the Mac has memory free.
+# No other job may use romantize-deploy, where the secrets of the test address pass.
 jobs:
   # Every pull request, whatever branch it targets, and main.
   check:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    runs-on: [self-hosted, romantize-ci]
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -27,15 +30,15 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
-      - run: npm test
+      - run: npm test -- --maxWorkers=1
       - run: npm run build
 
   # The end-to-end tests cost more, so they run once per publish: after a merge to main, before anything is deployed.
   e2e:
     needs: check
     if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    runs-on: [self-hosted, romantize-ci]
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -45,13 +48,13 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - run: npm run e2e
+      - run: npm run e2e -- --workers=1
 
   containers:
     needs: check
     if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    runs-on: [self-hosted, romantize-ci]
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v7
       - run: docker compose up --build --detach --wait --wait-timeout 120
@@ -64,12 +67,12 @@ jobs:
       - if: failure()
         run: docker compose logs
 
-  # Publishes main to the test address only. See "Publishing" in docs/development.md.
+  # Publishes main to the test address only. The server is x64 and the Mac is not. See "Publishing" in docs/development.md.
   publish:
     needs: [check, e2e, containers]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    runs-on: [self-hosted, romantize-deploy]
+    timeout-minutes: 90
     # One at a time, and none is dropped from the queue.
     concurrency:
       group: publish-test-address
@@ -93,7 +96,7 @@ jobs:
         run: |
           echo "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           for app in web api; do
-            docker build --file "apps/$app/Dockerfile" --build-arg "VERSION=$GITHUB_SHA" \
+            docker build --platform linux/amd64 --file "apps/$app/Dockerfile" --build-arg "VERSION=$GITHUB_SHA" \
               --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
               --tag "$REGISTRY/romantize-$app:$GITHUB_SHA" --tag "$REGISTRY/romantize-$app:main" .
             docker push "$REGISTRY/romantize-$app:$GITHUB_SHA"
