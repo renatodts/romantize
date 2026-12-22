@@ -66,6 +66,70 @@ describe("the copy of the contacts", () => {
   });
 });
 
+const conversations = async ({ database }: Shop) =>
+  (await database.query<{ url: string }>("SELECT conversation_url AS url FROM contacts ORDER BY external_id")).rows.map(({ url }) => url);
+
+describe("where the conversation with a contact is", () => {
+  const conversationUrl = "https://painel.example.com/conversas/9";
+
+  it("is kept with the contact while superbaileys says it", async () => {
+    const shop = await createTestStore();
+    await shop.event("contact.changed", ana({ conversationUrl }));
+    expect(await conversations(shop)).toEqual([conversationUrl]);
+    await shop.event("contact.changed", ana({ version: 7, conversationUrl: null }));
+    expect(await conversations(shop)).toEqual([""]);
+    await shop.event("contact.changed", ana({ version: 8, conversationUrl }));
+    await shop.event("contact.changed", ana({ version: 9 }));
+    expect(await conversations(shop)).toEqual([""]);
+    await shop.event("contact.changed", ana({ version: 10, conversationUrl }));
+    await shop.event("contact.deleted", { id: "ct_1", version: 11 });
+    expect(await conversations(shop)).toEqual([""]);
+    // A sale says it too, and only the contact's own message counts.
+    expect((await shop.event("sale.won", shop.won({ contact: ana({ conversationUrl }) }))).status).toBe(200);
+    expect(await conversations(shop)).toEqual([""]);
+  });
+
+  it.each([["javascript:alert(1)"], ["http://painel.example.com/9"], ["/conversas/9"], [9], [`${conversationUrl}${"9".repeat(1000)}`]])(
+    "is empty when it is no https address: %s",
+    async (wrong) => {
+      const shop = await createTestStore();
+      const response = await shop.event("contact.changed", ana({ conversationUrl: wrong }));
+      expect([response.status, await response.json()]).toEqual([200, { applied: true }]);
+      expect(await conversations(shop)).toEqual([""]);
+      expect(await stored(shop)).toMatchObject([{ name: "Ana Souza" }]);
+    },
+  );
+});
+
+describe("how a message that the store asked for ended", () => {
+  const requestId = "e2a9f1c4-3b7d-4c55-8f10-6f1f7a0d2b33";
+
+  it.each([
+    { requestId, status: "sent" },
+    { requestId, status: "failed", error: "expired" },
+    { requestId, status: "failed", error: "something new" },
+  ])("is taken and changes nothing, because the store asked for none: %o", async (data) => {
+    const shop = await createTestStore();
+    const response = await shop.event("message.changed", data);
+    expect([response.status, await response.json()]).toEqual([200, { applied: false }]);
+    const { rows } = await shop.database.query("SELECT direction, type, subject, version, result, problem FROM integration_messages");
+    expect(rows).toEqual([{ direction: "in", type: "message.changed", subject: requestId, version: null, result: "ignored", problem: "" }]);
+    expect([await shop.count("contacts"), await shop.count("won_sales"), await shop.count("outbox_emails")]).toEqual([0, 0, 0]);
+  });
+
+  it.each([
+    [{ status: "sent" }, "data.requestId"],
+    [{ requestId: "1", status: "sent" }, "data.requestId"],
+    [{ requestId: { toString: 1 }, status: "sent" }, "data.requestId"],
+    [{ requestId, status: "queued" }, "data.status"],
+    [{ requestId }, "data.status"],
+  ])("is refused when it cannot be understood: %o", async (data, field) => {
+    const shop = await createTestStore();
+    const response = await shop.event("message.changed", data);
+    expect([response.status, await response.json()]).toEqual([400, { error: "invalid", field }]);
+  });
+});
+
 describe("whoever erases the account", () => {
   const confirm = (shop: Shop) => shop.database.query(`UPDATE customers SET "emailVerified" = true`);
 
@@ -73,8 +137,9 @@ describe("whoever erases the account", () => {
     const shop = await createTestAccounts();
     const browser = await shop.join("ana@example.com");
     await confirm(shop);
-    await shop.event("contact.changed", ana());
-    await shop.event("contact.changed", ana({ id: "ct_2", email: null }));
+    const conversationUrl = "https://painel.example.com/conversas/9";
+    await shop.event("contact.changed", ana({ conversationUrl }));
+    await shop.event("contact.changed", ana({ id: "ct_2", email: null, conversationUrl }));
     await shop.event("contact.changed", ana({ id: "ct_3", email: "bia@example.com", name: "Bia" }));
     const contact = (id: string, email: string | null) => ({ id, name: "Ana Souza", whatsapp: "5548936182576", email });
     await shop.event("sale.won", shop.won({ contact: contact("ct_2", "ana@example.com") }));
@@ -94,8 +159,9 @@ describe("whoever erases the account", () => {
       { id: "deal_91", name: "Ana Souza", lost: false },
     ];
     expect(await sales()).toEqual(after);
-    const again = await shop.event("contact.changed", ana({ version: 20 }));
+    const again = await shop.event("contact.changed", ana({ version: 20, conversationUrl }));
     expect([again.status, await again.json()]).toEqual([200, { applied: false }]);
+    expect(await conversations(shop)).toEqual(["", "", ""]);
     expect(await shop.taken(shop.event("sale.won", shop.won({ version: 20 })))).toMatchObject({ applied: false, sale: { state: "canceled" } });
     expect(await sales()).toEqual(after);
   });
@@ -311,12 +377,12 @@ describe("docs/integration.md", () => {
   it("has examples that the store takes as they are", async () => {
     const { shop, restore } = await documented();
     const messages = examples("example");
-    expect(messages.map(({ type }) => type)).toEqual(["contact.changed", "contact.deleted", "sale.won", "sale.lost"]);
+    expect(messages.map(({ type }) => type)).toEqual(["contact.changed", "contact.deleted", "sale.won", "sale.lost", "message.changed"]);
     try {
       for (const { type, data } of messages) {
         const response = await shop.event(type, data);
         const answer = (await response.json()) as { applied: boolean; sale?: { itemsCents: number; discountCents: number } };
-        expect([type, response.status, answer.applied]).toEqual([type, 200, true]);
+        expect([type, response.status, answer.applied]).toEqual([type, 200, type !== "message.changed"]);
         if (type === "sale.won") expect(answer.sale).toMatchObject({ itemsCents: 13000, discountCents: 1000, state: "waiting" });
       }
     } finally {

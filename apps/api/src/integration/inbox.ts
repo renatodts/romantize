@@ -16,10 +16,15 @@ export interface Taken {
  */
 export async function takeMessage(store: Store, body: unknown, came: { direction: "in" | "read"; id: string }): Promise<Taken> {
   const { type, data } = record(body);
-  const { id, version } = record(data);
-  const about = { ...came, type: String(type ?? ""), subject: String(id ?? "") };
+  const { id, version, requestId } = record(data);
+  const about = { ...came, type: textOf(type), subject: textOf(type === "message.changed" ? requestId : id) };
   try {
     const message = readMessage(body);
+    if (message.type === "message.changed") {
+      // The store asked for no message yet, so it knows none of them.
+      await noteMessage(store.database, { ...about, subject: message.data.requestId, result: "ignored" });
+      return { applied: false };
+    }
     const taken: Taken = isAboutContact(message)
       ? { applied: await takeContact(store, message.data) }
       : await takeSale(store, message.data);
@@ -33,6 +38,9 @@ export async function takeMessage(store: Store, body: unknown, came: { direction
     throw error;
   }
 }
+
+/** What a message says of itself, to list it. An object would not become text. */
+const textOf = (value: unknown) => (typeof value === "string" || typeof value === "number" ? String(value) : "");
 
 const isAboutContact = (message: Message): message is Extract<Message, { type: `contact.${string}` }> =>
   message.type === "contact.changed" || message.type === "contact.deleted";

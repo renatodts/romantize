@@ -15,5 +15,6 @@ test("tells a message that needs somebody from one that does not", () => {
     bad: true,
   });
   expect(describeMessage({ ...message, result: "ignored" }).bad).toBe(false);
+  expect(describeMessage({ ...message, type: "message.changed", subject: "e2a9", result: "ignored" }).title).toBe("Envio de mensagem e2a9");
   expect(describeMessage({ ...message, type: "x", subject: "", result: "refused" }).title).toBe("Mensagem desconhecida");
 });

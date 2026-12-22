@@ -28,11 +28,13 @@ A `2xx` is the only success. Whoever sends tries again after 1, 2, 4... minutes,
 {
   "type": "contact.changed",
   "timestamp": "2026-12-22T12:00:00Z",
-  "data": { "id": "ct_1", "version": 6, "name": "Ana Souza", "whatsapp": "5548999990000", "email": "ana@exemplo.com" }
+  "data": { "id": "ct_1", "version": 6, "name": "Ana Souza", "whatsapp": "5548999990000", "email": "ana@exemplo.com", "conversationUrl": "https://painel.exemplo.com/conversas/9" }
 }
 ```
 
 `whatsapp` has only digits, with the country code. `name`, `whatsapp` and `email` may be `null`. One that is not valid is kept empty, and the rest is taken.
+
+`conversationUrl` opens the newest conversation with the contact, for someone who is signed in there. `null` when there is none, and the first conversation brings a new `contact.changed`. It starts with `https://`, has 1000 characters at most, is at the host of `INTEGRATION_URL`, and has no phone number in it. The store keeps an address of another host and will not show it.
 
 <!-- example -->
 ```json
@@ -53,7 +55,10 @@ Sent when a sale is won, and again after each change of it:
     "items": [{ "variantId": "0b0f6c1e-2f5e-4a57-9d1c-3f1f0a9f2b10", "quantity": 2 }],
     "discountCents": 1000,
     "shippingCents": 1500,
-    "received": false
+    "received": false,
+    "requestId": null,
+    "renewedAt": null,
+    "linkSentAt": null
   }
 }
 ```
@@ -62,12 +67,17 @@ Sent when a sale is won, and again after each change of it:
 | --- | --- | --- |
 | `id` | yes | The sale. It has one live order at most |
 | `contact.id` | yes | Up to 200 characters, as every id |
-| `contact.name`, `whatsapp`, `email` | no | They fill in the customer's form |
+| `contact.name`, `whatsapp`, `email` | no | They fill in the customer's form. `contact.conversationUrl` may come too, and only the one of `contact.changed` is kept |
 | `items` | yes | 1 to 20, each `variantId` once, 1 to 10 of each. The ids come from `/products` |
 | `discountCents` | no | Taken from the candles, half of them at most |
 | `shippingCents` | no | The agreed shipping. Without it, the customer chooses and pays |
 | `received` | no | `true` when the money already came without the site |
 | `receivedCents` | when `received` | Exactly the candles minus the discount plus `shippingCents` |
+| `requestId` | no | A UUID: the last request of the store that was applied to the sale. `null` in one that began in superbaileys |
+| `renewedAt` | no | When somebody last asked for new prices, or `null`. See below |
+| `linkSentAt` | no | When superbaileys last sent the link by WhatsApp, or `null`. The store keeps it and does nothing else |
+
+The three stay in every later version, and in what is read again. The times are in ISO 8601, with their zone.
 
 All money is in whole cents. The prices are the store's, of when the version came, and hold for 30 days.
 
@@ -77,11 +87,21 @@ The store compares a newer version with the last `sale.won` that it took. The co
 
 | What changed | What the store does |
 | --- | --- |
-| Only `contact` | Keeps the version and the contact, at once, even while an order waits for its payment. The prices, the link and its days stay, no limit is checked, and `changed_after_order` is not marked |
+| Only `contact` | Keeps the version and the contact, at once, even while an order waits for its payment. The prices, the link and its days stay, no limit is checked, and `changed_after_order` is not marked. The one exception is an expired link that somebody asked to renew, below |
 | Nothing, and the link holds | Keeps the version, and answers the same link |
-| Nothing, with the same `contact.id`, and the link expired | Renews the prices and the 30 days. A corrected name or email counts here too |
+| Nothing commercial, and the link expired | Looks at `renewedAt`, below |
 | A commercial field, before the payment | Renews the prices and the 30 days |
 | A commercial field, after the payment | Keeps the order as it is, and marks `changed_after_order`. A later version that says again what was paid takes the mark away |
+
+For an expired link, with no commercial change, before the payment:
+
+| `renewedAt` | What the store does |
+| --- | --- |
+| Other than the last one that the store knows | Renews the prices and the 30 days, also with another contact |
+| The same, or `null` | Renews nothing. A corrected contact or a link that was sent changes no price |
+| Absent | Renews when `contact.id` is the same. This is how it was before the field |
+
+superbaileys changes it when somebody saves the sale to renew it, or asks for a change of it from the store, and never when it notes `linkSentAt` or corrects a contact. The store compares the time, and not which fields changed, because it may have skipped the version that renewed. While the link holds, another `renewedAt` is kept and renews nothing, then or later. The first one that the store sees of a sale also has to be later than its prices, because an older one was already answered.
 
 With `received: true`, each `variantId` of the last `sale.won` that was taken keeps its price of that version, even with another quantity, with a link that expired, or when `received` was `false` in it. Only a new candle takes the price of now. `receivedCents` is checked with those prices. When the team marked in the panel that the money came, the prices stay in the same way, and no message takes that mark away.
 
@@ -93,6 +113,19 @@ When the sale is no longer won:
 ```json
 { "type": "sale.lost", "timestamp": "2026-12-22T12:05:00Z", "data": { "id": "deal_88", "version": 4 } }
 ```
+
+How a WhatsApp message that the store asked for ended:
+
+<!-- example -->
+```json
+{
+  "type": "message.changed",
+  "timestamp": "2026-12-22T19:31:20Z",
+  "data": { "requestId": "e2a9f1c4-3b7d-4c55-8f10-6f1f7a0d2b33", "status": "failed", "error": "expired" }
+}
+```
+
+`status` is `sent` or `failed`. `error` comes only with `failed`, and may be any text: `expired`, `whatsapp_disconnected`, `send_error`, `unknown`. It has no version and is not read again. The answer is `{ "applied": false }` for a `requestId` that the store does not know. The store asks for no message yet, so today that is always the answer.
 
 ### Answers
 
@@ -128,7 +161,7 @@ About a contact, `{ "applied": true }`. About a sale, how it is now:
 | `problem` | Meaning |
 | --- | --- |
 | `sold_out`, `not_for_sale` | A candle ended, left the site, or the store is paused |
-| `link_expired` | 30 days went by. Send the sale again with a higher version to renew it |
+| `link_expired` | 30 days went by. Send the sale again with a higher version and another `renewedAt` to renew it |
 | `changed_after_order` | It changed after it was paid. The order stayed as it was, and a person looks. It goes away if the sale comes back as it was paid |
 | `refund_due` | It was lost after its money was received, and somebody has to give it back |
 
