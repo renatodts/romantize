@@ -1,4 +1,5 @@
 verified_sha: 8491abfda9242bec42ac55e1f54e136b090b8a13
+fix_pass_sha: 176f5ea1a2841175d4b757af010e663a81c67b7d
 
 **Verdict: not ready - one fix pass needed.** The contract of S5 and each quoted reply hold, the last one included (a received sale that is lost and won again keeps its prices, with 30 new days). Six problems were confirmed by a probe: one cancels another customer's sale, one leaves an order untold with a button that does nothing, one lets a customer pay twice, one can stop the reading again for good, one stops a customer from completing a sale, one keeps data that a customer asked to erase.
 
