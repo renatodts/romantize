@@ -2,7 +2,7 @@ import { matchRoutes } from "react-router";
 
 const panel = [{ path: "/admin/*" }];
 const account = [{ path: "/conta/*" }];
-const checkout = [{ path: "/checkout" }];
+const checkout = [{ path: "/checkout" }, { path: "/venda/*" }];
 const order = [{ path: "/pedidos/*" }];
 
 /**

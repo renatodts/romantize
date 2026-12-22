@@ -169,6 +169,8 @@ test("orders of the last version stay as they were, neither prepared nor sent, a
     withdrawal_asked_at: null,
     withdrawal_closed_at: null,
     invoice_issued: false,
+    sale_id: null,
+    discount_cents: 0,
   };
   expect(after[0]).toEqual(before[0]?.map((row) => ({ ...row, ...untouched })));
   expect(after[1]).toEqual(before[1]?.map((row) => ({ ...row, state_register: "" })));

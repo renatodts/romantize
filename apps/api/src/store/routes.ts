@@ -13,8 +13,9 @@ import { logged } from "./outside.ts";
 import { receiveLabelNotice } from "./parcels.ts";
 import { restartPix, showOrder } from "./payments.ts";
 import { withdraw } from "./progress.ts";
-import { createOrder, quote } from "./purchase.ts";
+import { createOrder, orderSale, quote, quoteSale } from "./purchase.ts";
 import { Refusal, type StoreProblem, unavailable } from "./refusal.ts";
+import { showSale } from "./sales.ts";
 import type { Store } from "./store.ts";
 import { receiveNotice } from "./tending.ts";
 
@@ -39,6 +40,7 @@ const statuses: Record<StoreProblem, 404 | 409 | 422 | 503> = {
   no_label: 409,
   other_origin: 409,
   label_refused: 409,
+  sale_over: 409,
   unavailable: 503,
 };
 
@@ -47,7 +49,7 @@ const minute = 60_000;
 /** The routes of the store, for `/api`. Null leaves only their addresses, which say that it is off. */
 export function storeRoutes(store: Store | null, accounts: Accounts | null = null) {
   const routes = new Hono();
-  const paths = ["/cep/:cep", "/shipping/quotes", "/orders", "/orders/*", "/webhooks/mercado-pago", "/webhooks/melhor-envio"];
+  const paths = ["/cep/:cep", "/shipping/quotes", "/orders", "/orders/*", "/sales/*", "/webhooks/mercado-pago", "/webhooks/melhor-envio"];
   if (!store) {
     for (const path of paths) routes.all(path, (c) => c.json(failure("store_off"), 503));
     return routes;
@@ -95,6 +97,17 @@ export function storeRoutes(store: Store | null, accounts: Accounts | null = nul
   routes.post("/orders/:number/withdraw", lookups, (c) =>
     answer(c, () => withdraw(store, c.req.param("number"), c.req.header("x-order-key") ?? "")),
   );
+  const saleKey = (c: Context) => c.req.header("x-sale-key") ?? "";
+  routes.get("/sales/:id", readings, (c) => answer(c, () => showSale(store, c.req.param("id") ?? "", saleKey(c))));
+  routes.post("/sales/:id/quotes", lookups, async (c) => {
+    const body = await jsonBody(c);
+    return answer(c, () => quoteSale(store, c.req.param("id"), saleKey(c), body));
+  });
+  routes.post("/sales/:id/order", newOrders, async (c) => {
+    const body = await jsonBody(c);
+    return answer(c, () => orderSale(store, c.req.param("id"), saleKey(c), body), 201);
+  });
+
   // Someone with a list of stolen cards finds out little here.
   const charges = limited({ windowMs: 60 * minute, each: 10, all: 100 });
   routes.post("/orders/:number/card", charges, async (c) => {

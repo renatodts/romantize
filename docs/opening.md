@@ -15,9 +15,9 @@ Do not move `romantize.com`, set `STORE_MODE=live` or buy anything without his e
 
 1. In the Coolify project `Romantize`, environment `production`, create the database, and restore the last backup of beta into it. It brings the panel's data, the photos and the team. Never point production at the database of beta.
 2. Create the two applications as on beta (see "Publishing" in [development.md](development.md)). The site gets `API_URL`. It must **not** get `SITE_ENV`. The API gets `DATABASE_URL`, `SITE_URL=https://romantize.com` and a new `AUTH_SECRET`. Never copy the one of beta.
-3. **Owner**: paste in the API the variables in the table "The store" in [development.md](development.md), with the production values. Leave `STORE_MODE` out.
+3. **Owner**: paste in the API the variables in the table "The store" in [development.md](development.md), with the production values. Leave `STORE_MODE` out. The integration has its own variables, in "Superbaileys" there: new secrets, never the ones of beta, and only when both sides are ready.
 4. A new `AUTH_SECRET` does not open the second step kept with the old one, so take each person out and invite them again: `node apps/api/src/staff.main.ts remove <email>`, then `invite <email>`. The link opens at `romantize.com`, so it only works after step 3.3.
-5. `node apps/api/src/forget-test-orders.main.ts` says how many test orders came along. With `--erase`, it erases them. Restart the API.
+5. `node apps/api/src/forget-test-orders.main.ts` says how many test orders, sales and contacts came along. With `--erase`, it erases them. Restart the API.
 6. Schedule a daily backup of the production database, kept for 14 days as `/privacidade` says, make one, and see it succeed. **Owner**: a storage account outside the server, to send the copies to. A backup on the same server is lost with it. The opening waits for both.
 7. Monitor `https://romantize.com/api/health` from outside, with a warning to the owner.
 

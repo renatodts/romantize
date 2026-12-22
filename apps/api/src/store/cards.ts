@@ -6,6 +6,7 @@ import { openOrder, readOrder } from "./orders.ts";
 import { logged } from "./outside.ts";
 import { endPix, recordAnswer } from "./payments.ts";
 import { Refusal, unavailable } from "./refusal.ts";
+import { refuseOver } from "./sales.ts";
 import type { Store } from "./store.ts";
 
 /** Enough for a typing mistake, and too few for someone who tries stolen cards. */
@@ -52,6 +53,7 @@ export async function chargeCard(store: Store, number: string, key: string, body
     // Paid meanwhile, or the same card sent twice. The order says how it is.
     if (order?.status === "paid" || current?.method === "card") return null;
     if (order?.status !== "awaiting_payment" || order.over) throw new Refusal("not_awaiting");
+    await refuseOver(queries, orderId);
     if (order.test !== store.test) throw new Refusal("unavailable");
     // A Pix asked for just now, after the last one ended.
     if (current) throw new Refusal("unavailable");

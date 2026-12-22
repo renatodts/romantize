@@ -1,17 +1,22 @@
 import { createHmac, randomUUID } from "node:crypto";
-import type { Order, OrderAccess, TeamOrder, TeamOrders } from "@romantize/core";
+import type { Order, OrderAccess, SaleAnswer, TeamOrder, TeamOrders, TeamSales } from "@romantize/core";
 import { Hono } from "hono";
+import { Webhook } from "standardwebhooks";
 import { createApi } from "../app.ts";
 import type { Database } from "../database.ts";
 import { createTestDatabase } from "../pglite.testing.ts";
 import { type Label, type LabelQuote, type LabelRequest, type Labels, simulatedLabels } from "./carrier-labels.ts";
 import type { CarrierOption, Parcel } from "./carriers.ts";
 import { type CardRequest, type Gateway, type GatewayPayment, type PixRequest, type RefundRequest, simulatedGateway } from "./gateways.ts";
+import type { Integration } from "../integration/settings.ts";
+import { secretKey } from "../integration/signature.ts";
+import { teamIntegrationRoutes } from "../integration/team-routes.ts";
 import type { Message } from "./outbox.ts";
 import { ServiceError } from "./outside.ts";
 import type { StaffEnv } from "../staff/routes.ts";
 import type { Store } from "./store.ts";
 import { teamOrderRoutes } from "./team-routes.ts";
+import { teamSaleRoutes } from "./team-sales.ts";
 
 /** Fills in what the store needs to sell, and leaves `stock` units of every size. */
 export async function fillStore(database: Database, stock: number) {
@@ -202,6 +207,9 @@ export async function refusal(response: Response) {
   return [response.status, error.code, ...(error.fields ? [error.fields] : [])];
 }
 
+export const crmSecret = `whsec_${Buffer.from("the key of superbaileys in tests").toString("base64")}`;
+export const crmReadKey = "what superbaileys shows to read".replaceAll(" ", "-");
+
 const member = { id: "team-1", name: "Bia", email: "bia@romantize.test" };
 
 let shared: ReturnType<typeof createTestDatabase> | undefined;
@@ -211,8 +219,9 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
   shared ??= createTestDatabase();
   const { database, pool } = await shared;
   await database.query(
-    "TRUNCATE admin_log, orders, shipments, order_items, payments, webhook_events, refunds, outbox_emails, simulated_ends, stock_movements, customers, customer_sessions, customer_logins, customer_links, customer_addresses RESTART IDENTITY",
+    "TRUNCATE admin_log, orders, shipments, order_items, payments, webhook_events, refunds, outbox_emails, simulated_ends, stock_movements, customers, customer_sessions, customer_logins, customer_links, customer_addresses, won_sales, integration_messages, order_changes, order_sends, contacts RESTART IDENTITY",
   );
+  await database.query("UPDATE integration_state SET feed_next = NULL, feed_asked_at = NULL, feed_read_at = NULL, feed_problem = ''");
   await database.query(
     `INSERT INTO "user" ("id", "name", "email", "role", "emailVerified") VALUES ($1, $2, $3, 'staff', true) ON CONFLICT DO NOTHING`,
     [member.id, member.name, member.email],
@@ -245,7 +254,8 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
     webhookSecret: "segredo",
     labelSecret: "segredo-me",
   };
-  const api = createApi(database, { store });
+  const integration: Integration = { receiveKey: secretKey(crmSecret), readKey: crmReadKey, send: null, feed: null };
+  const api = createApi(database, { store, integration });
   /** The size on sale in these tests, unless it is told which. */
   const size = async (slug: string, label = "170 g") => {
     const { rows } = await database.query<{ id: string }>(
@@ -299,6 +309,8 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
     await next();
   });
   panel.route("/orders", teamOrderRoutes(store));
+  panel.route("/sales", teamSaleRoutes(store));
+  panel.route("/", teamIntegrationRoutes(store, integration));
   /** What someone of the team, already inside the panel, asks about an order. The guard has its own tests. */
   const team = (number: number | string, step?: string, body?: unknown) =>
     panel.request(`/orders/${number}${step ? `/${step}` : ""}`, body === undefined ? {} : { method: "POST", body: JSON.stringify(body) });
@@ -307,6 +319,9 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
     if (response.status !== 200) throw new Error(await response.text());
     return (await response.json()) as TeamOrder;
   };
+  /** What someone of the team does with a sale, or the list of them. */
+  const teamSale = (path: string) => panel.request(`/sales/${path}`, { method: "POST" });
+  const teamSales = async (show = "") => ((await (await panel.request(`/sales?show=${show}`)).json()) as TeamSales).sales;
   const teamList = async (query = "") => (await (await panel.request(`/orders?${query}`)).json()) as TeamOrders;
   /** An order whose Pix was paid. */
   const paidOrder = async (changes?: Record<string, unknown>) => {
@@ -326,7 +341,42 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
       "x-request-id": requestId,
     });
   };
+  /** What superbaileys sends, signed by the official library of Standard Webhooks. */
+  const event = (type: string, data: Record<string, unknown>, { secret = crmSecret, at = new Date(), id = randomUUID() as string } = {}) => {
+    const body = JSON.stringify({ type, timestamp: at.toISOString(), data });
+    return api.request("/api/integration/events", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "webhook-id": id,
+        "webhook-timestamp": String(Math.floor(at.getTime() / 1000)),
+        "webhook-signature": new Webhook(secret).sign(id, at, body),
+      },
+      body,
+    });
+  };
+  /** A sale of one candle, won there. */
+  const won = (changes: Record<string, unknown> = {}) => ({
+    id: "deal_88",
+    version: 3,
+    contact: { id: "ct_1", name: "Ana Souza", whatsapp: "5548936182576", email: null },
+    items: [{ variantId: sizeId, quantity: 1 }],
+    ...changes,
+  });
+  const taken = async (response: Response | Promise<Response>) => {
+    const answer = await response;
+    if (answer.status !== 200) throw new Error(await answer.text());
+    return (await answer.json()) as { applied: boolean; sale: SaleAnswer };
+  };
+  /** Opens the link of a sale, as its page does. */
+  const saleCall = (link: string, path = "", body?: unknown) => {
+    const [, id, key = ""] = /venda\/([^#]+)#(.+)$/.exec(link) ?? [];
+    return api.request(`/api/sales/${id}${path}`, {
+      headers: { "x-sale-key": key, "content-type": "application/json" },
+      ...(body === undefined ? {} : { method: "POST", body: JSON.stringify(body) }),
+    });
+  };
   const count = async (table: string) =>
     Number((await database.query<{ count: string }>(`SELECT count(*) FROM ${table}`)).rows[0]?.count);
-  return { api, store, database, pool, gateway, labels, sent, carriers, size, sizeId, post, form, order, paidOrder, team, teamOrder, teamList, show, pay, cancel, withdraw, expire, notice, count };
+  return { api, panel, integration, store, database, pool, gateway, labels, sent, carriers, size, sizeId, post, form, order, paidOrder, team, teamOrder, teamList, teamSale, teamSales, show, pay, cancel, withdraw, expire, notice, count, event, won, taken, saleCall };
 }

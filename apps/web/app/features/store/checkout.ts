@@ -142,6 +142,7 @@ export function orderProblem(code: string) {
     no_pickup: "A retirada deixou de ser oferecida agora há pouco. Escolha como receber. Nada foi cobrado.",
     unavailable: "Não conseguimos confirmar o frete agora. Tente de novo em instantes.",
     offline: "Sem resposta. Confira a internet e tente de novo: o mesmo pedido não é feito duas vezes.",
+    sale_over: "Este link deixou de valer agora há pouco. Fale com a gente no WhatsApp. Nada foi cobrado.",
     signed_out: "A conta que estava aberta mudou. Confira os seus dados e tente de novo.",
     store_off: "A venda pelo site está fechada agora. Nada foi cobrado.",
     too_many: "Foram muitas tentativas. Espere um pouco antes de tentar de novo.",

@@ -20,7 +20,8 @@ try {
   if (option === "--erase") {
     console.log(`test orders erased: ${await eraseTestOrders(database)}. Restart the API, so that it sees the change`);
   } else {
-    console.log(`test orders: ${await countTestOrders(database)}. Nothing changed. To erase them, run it again with --erase`);
+    const { orders, sales, contacts } = await countTestOrders(database);
+    console.log(`test orders: ${orders}, sales of superbaileys: ${sales}, contacts: ${contacts}. Nothing changed. To erase them, run it again with --erase`);
   }
 } catch (error) {
   // A database error can quote a customer in its detail, so print the message only.

@@ -84,9 +84,13 @@ export function OrderSteps({ current, act, onChange, saving }: StepsProps) {
     ),
     refunded: (
       <Ask
-        button="Já devolvi no Mercado Pago"
+        button={order.payment === "outside" ? "Já devolvi o dinheiro" : "Já devolvi no Mercado Pago"}
         title={`O cliente já recebeu ${formatPrice(order.refund?.cents ?? 0)} de volta?`}
-        text="Confira na venda, no Mercado Pago, o total que já voltou para o cliente. Ele recebe um email com este valor."
+        text={
+          order.payment === "outside"
+            ? "Ele recebe um email com este valor, e o pedido sai de “Para cuidar”."
+            : "Confira na venda, no Mercado Pago, o total que já voltou para o cliente. Ele recebe um email com este valor."
+        }
         confirm="Sim, já devolvi"
         disabled={saving}
         onConfirm={() => send("refunded", {}, "Devolução registrada.")}

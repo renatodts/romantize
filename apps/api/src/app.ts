@@ -5,6 +5,8 @@ import { adminRoutes } from "./admin/routes.ts";
 import { readCatalog, readPhoto } from "./catalog.ts";
 import { type Database, insertNatalContact } from "./database.ts";
 import { failure } from "./failure.ts";
+import { integrationRoutes } from "./integration/routes.ts";
+import type { Integration } from "./integration/settings.ts";
 import { parseNatalContact } from "./natal-contact.ts";
 import { limited } from "./store/limits.ts";
 import { storeRoutes } from "./store/routes.ts";
@@ -20,9 +22,11 @@ interface Options {
   store?: Store | null;
   /** Null leaves only purchases without an account. */
   accounts?: Accounts | null;
+  /** Null keeps the store apart from superbaileys. */
+  integration?: Integration | null;
 }
 
-export function createApi(database: Database, { version = "dev", staff = null, store = null, accounts = null }: Options = {}) {
+export function createApi(database: Database, { version = "dev", staff = null, store = null, accounts = null, integration = null }: Options = {}) {
   const api = new Hono().basePath("/api");
 
   api.get("/health", (c) => c.json({ status: "ok", version }));
@@ -74,13 +78,14 @@ export function createApi(database: Database, { version = "dev", staff = null, s
     for (const path of panelPaths) api.use(path, onlyAt(staff.siteUrl));
     for (const path of ["/auth/*", "/staff-invite"]) api.use(path, bodyLimit({ maxSize: 10_000 }));
     api.route("/", loginRoutes(staff, database));
-    api.route("/admin", adminRoutes(database, staff, store));
+    api.route("/admin", adminRoutes(database, staff, store, integration));
   } else {
     for (const path of panelPaths) api.all(path, (c) => c.json(failure("panel_not_configured"), 503));
   }
 
   api.route("/", accountRoutes(accounts));
   api.route("/", storeRoutes(store, accounts));
+  api.route("/integration", integrationRoutes(store, integration));
 
   // The login paths that the panel does not use.
   api.all("/auth/*", (c) => c.json(failure("not_implemented"), 501));

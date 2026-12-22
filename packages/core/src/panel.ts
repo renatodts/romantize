@@ -180,7 +180,7 @@ export interface PanelSettings {
   shipping: ShippingForm;
 }
 
-export type LogArea = "product" | "stock" | "company" | "shipping" | "collection" | "banner" | "order";
+export type LogArea = "product" | "stock" | "company" | "shipping" | "collection" | "banner" | "order" | "sale";
 
 export type LogValue = string | number | boolean | null;
 

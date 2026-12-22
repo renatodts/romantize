@@ -22,6 +22,7 @@ export type StoreProblem =
   | "no_label"
   | "other_origin"
   | "label_refused"
+  | "sale_over"
   | "unavailable";
 
 /** Why something was not done. Inside a transaction, it also undoes it. */

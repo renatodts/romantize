@@ -30,6 +30,7 @@ test.each([undefined, {}, { SITE_ENV: "" }, { SITE_ENV: "production" }])(
 test.each([
   ["/checkout", false],
   ["/Checkout/", false],
+  ["/venda/12", false],
   ["/pedidos/12", true],
   ["/Pedidos/12", true],
 ])("the real site runs only its own scripts at %s, and Mercado Pago's on an order: %s", async (path, cards) => {

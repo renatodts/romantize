@@ -12,7 +12,7 @@ const pageSize = 30;
 const parcelOut = `(orders.status = 'canceled' AND EXISTS (SELECT 1 FROM shipments
   WHERE order_id = orders.id AND status IN ('buying', 'ready', 'posted', 'undelivered')))`;
 
-/** SQL: whether a person has to return the money of a canceled order at the gateway, or say that they did. */
+/** SQL: whether a person has to return the money of a canceled order, or say that they did. */
 const refundByHand = `(orders.status = 'canceled' AND EXISTS (SELECT 1 FROM refunds
   WHERE payment_id = ${paidBy} AND status = 'waiting' AND by_hand))`;
 
@@ -33,7 +33,10 @@ export async function countWaiting(queries: Queries) {
 
 const accents = "ÁÀÂÃÄáàâãäÉÈÊËéèêëÍÌÎÏíìîïÓÒÔÕÖóòôõöÚÙÛÜúùûüÇçÑñ";
 const plain = accents.normalize("NFD").replace(/\p{M}/gu, "");
-const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+/** A text to look for, as `foldedColumn` compares it: without accents, in lower case. */
+export const foldText = (text: string) =>
+  text.trim().replace(/\s+/g, " ").slice(0, 100).normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+export const foldedColumn = (column: string) => `lower(translate(${column}, '${accents}', '${plain}'))`;
 
 /**
  * The orders of a view, or the ones of every view that have the text `q`. What waits comes oldest first, and
@@ -43,7 +46,7 @@ export async function listTeamOrders(
   queries: Queries,
   { show = "", q = "", after = "" }: { show?: string; q?: string; after?: string },
 ): Promise<TeamOrders> {
-  const text = q.trim().replace(/\s+/g, " ").slice(0, 100);
+  const text = foldText(q);
   const view = text ? "all" : (orderViews.find((option) => option === show) ?? "todo");
   const [direction, next] = view === "todo" ? ["ASC", ">"] : ["DESC", "<"];
   const { rows } = await queries.query<Omit<TeamOrderLine, "createdAt"> & { createdAt: Date }>(
@@ -55,10 +58,10 @@ export async function listTeamOrders(
           ORDER BY product_name, size_label) FROM order_items WHERE order_id = orders.id) AS items
      FROM orders
      WHERE ${views[view]} AND ($1::integer IS NULL OR number ${next} $1)
-       AND ($2 = '' OR number::text = ltrim($2, '#') OR position($2 IN lower(translate(name, $3, $4))) > 0
+       AND ($2 = '' OR number::text = ltrim($2, '#') OR position($2 IN ${foldedColumn("name")}) > 0
          OR position($2 IN lower(email)) > 0)
-     ORDER BY number ${direction} LIMIT $5`,
-    [/^\d{1,9}$/.test(after) ? Number(after) : null, fold(text), accents, plain, pageSize + 1],
+     ORDER BY number ${direction} LIMIT $3`,
+    [/^\d{1,9}$/.test(after) ? Number(after) : null, text, pageSize + 1],
   );
   return {
     orders: rows.slice(0, pageSize).map((row) => ({ ...row, createdAt: row.createdAt.toISOString() })),

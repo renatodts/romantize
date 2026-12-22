@@ -25,6 +25,9 @@ test("offers only what fits where the order is", () => {
   expect(steps({ status: "canceled", stage: null })).toEqual([]);
   expect(steps({ status: "canceled", stage: null }, { status: "posted" })).toEqual(["returned"]);
   expect(steps({ status: "canceled", stage: null }, { status: "ready" })).toEqual([]);
+  // Money received outside goes back by hand.
+  const canceled = { order: { status: "canceled", stage: null, pickup: false } as Order, shipment: null };
+  expect(stepsOf({ ...canceled, refundByHand: true } as TeamOrder)).toEqual(["refunded"]);
 });
 
 test("names where an order is", () => {
@@ -38,6 +41,8 @@ test("the history says what was done", () => {
   expect(describeChange({ field: "sent", from: null, to: "AA1" }, "order")).toBe("enviado: AA1");
   expect(describeChange({ field: "sent", from: "", to: "AA1" }, "order")).toBe("envio corrigido: AA1");
   expect(describeChange({ field: "delivered", from: true, to: false }, "order")).toBe("entrega desfeita");
+  expect(logTitle({ area: "sale", subject: "deal_88", at: "", by: "", changes: [] })).toBe("Venda deal_88");
+  expect(describeChange({ field: "received", from: false, to: true }, "sale")).toBe("marcou o pagamento como recebido");
   expect(describeChange({ field: "gaveUp", from: null, to: "2026-12-20" }, "order")).toBe("cancelamento pedido pelo cliente em 20/12/2026");
   expect(describeChange({ field: "gaveUp", from: true, to: false }, "order")).toBe("o cliente vai ficar com o pedido");
   expect(describeChange({ field: "shippingByCustomer", from: null, to: 1890 }, "order")).toBe("frete da entrega por conta do cliente: R$ 18,90");

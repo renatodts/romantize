@@ -1,12 +1,16 @@
 import type { Database } from "../database.ts";
 
 export async function countTestOrders(database: Database) {
-  const { rows } = await database.query<{ count: number }>("SELECT count(*)::integer AS count FROM orders WHERE test");
-  return rows[0]?.count ?? 0;
+  const { rows } = await database.query<{ orders: number; sales: number; contacts: number }>(
+    `SELECT (SELECT count(*)::integer FROM orders WHERE test) AS orders,
+       (SELECT count(*)::integer FROM won_sales WHERE test) AS sales,
+       (SELECT count(*)::integer FROM contacts WHERE test) AS contacts`,
+  );
+  return rows[0] ?? { orders: 0, sales: 0, contacts: 0 };
 }
 
 /**
- * Erases the test orders and all that was kept about them, or nothing if any part fails. Real orders, the
+ * Erases the test orders, the test sales and contacts of superbaileys, and all that was kept about them, or nothing if any part fails. Real orders, the
  * stock, the settings and the accounts stay. Answers how many there were.
  */
 export function eraseTestOrders(database: Database) {
@@ -27,7 +31,17 @@ export function eraseTestOrders(database: Database) {
     await queries.query("DELETE FROM admin_log WHERE area = 'order' AND subject = ANY($1::text[])", [
       rows.map(({ number }) => String(number)),
     ]);
+    for (const table of ["order_changes", "order_sends"]) {
+      await queries.query(`DELETE FROM ${table} WHERE order_id = ANY($1::uuid[])`, [ids]);
+    }
+    await queries.query("DELETE FROM admin_log WHERE area = 'sale' AND subject IN (SELECT external_id FROM won_sales WHERE test)");
+    await queries.query("UPDATE won_sales SET order_id = NULL WHERE test");
     await queries.query("DELETE FROM orders WHERE id = ANY($1::uuid[])", [ids]);
+    await queries.query("DELETE FROM won_sales WHERE test");
+    await queries.query("DELETE FROM contacts WHERE test");
+    // The real store reads everything again from the start.
+    await queries.query("DELETE FROM integration_messages");
+    await queries.query("UPDATE integration_state SET feed_next = NULL, feed_asked_at = NULL, feed_read_at = NULL, feed_problem = ''");
     // Only a test store writes these.
     await queries.query("DELETE FROM outbox_emails WHERE test");
     await queries.query("DELETE FROM simulated_ends");

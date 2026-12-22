@@ -26,8 +26,8 @@ export async function cancelOrder(store: Store, number: string, key: string): Pr
   return order;
 }
 
-/** `author`: who of the team asked, or nobody when it was the customer. */
-async function cancelWaiting(store: Store, orderId: string, author?: Author) {
+/** `author`: who of the team asked, or nobody when it was the customer or superbaileys. */
+export async function cancelWaiting(store: Store, orderId: string, author?: Author) {
   const { rows: cards } = await store.database.query<{ id: string }>(
     `SELECT id FROM payments
      WHERE order_id = $1 AND method = 'card' AND (status = 'open' OR (status = 'creating' AND ${isLost}))`,
@@ -81,8 +81,9 @@ export async function cancelByTeam(store: Store, author: Author, number: string,
 
 const isShown = ({ stage, status }: Standing, { shown }: Team) => shown === (stage ?? status);
 
-/** Mercado Pago returns a Pix for 180 days, and no payment here can be returned after that. */
-const refundable = "COALESCE(orders.paid_at > now() - interval '180 days', false)";
+/** Mercado Pago returns a Pix for 180 days, and no payment made there can be returned after that. */
+const refundable = `COALESCE(orders.paid_at > now() - interval '180 days'
+  OR (SELECT provider = 'outside' FROM payments WHERE id = orders.paid_by), false)`;
 
 /**
  * What goes back, by the choices of the team. A page that says nothing about them returns everything. Whatever

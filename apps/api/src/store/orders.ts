@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import { formatCep, formatWhatsapp, type Order, type OrderAccess, type OrderCard, type OrderStage, type OrderStatus } from "@romantize/core";
+import { formatCep, formatWhatsapp, type Order, type OrderAccess, type OrderCard, type OrderStage, type OrderStatus, type PaidBy } from "@romantize/core";
 import type { Queries } from "../database.ts";
 import { Refusal } from "./refusal.ts";
 import type { Store } from "./store.ts";
@@ -21,6 +21,7 @@ interface OrderRow {
   city: string;
   state: string;
   items_cents: number;
+  discount_cents: number;
   shipping_cents: number;
   total_cents: number;
   shipping_name: string;
@@ -100,7 +101,7 @@ export async function readOrder(queries: Queries, id: string) {
      FROM payments WHERE order_id = $1 AND status = 'open' AND method = 'pix'`,
     [id],
   );
-  const tries = await queries.query<{ method: "pix" | "card" } & CardRow>(
+  const tries = await queries.query<{ method: PaidBy } & CardRow>(
     `SELECT method, status, installments, charged_cents, problem FROM payments
      WHERE order_id = $1 ORDER BY id = $2 DESC NULLS LAST, status = 'paid' DESC, created_at DESC`,
     [id, row.paid_by],
@@ -132,6 +133,7 @@ export async function readOrder(queries: Queries, id: string) {
     email: row.email,
     items: items.rows,
     itemsCents: row.items_cents,
+    discountCents: row.discount_cents,
     shippingCents: row.shipping_cents,
     totalCents: row.total_cents,
     shipping: { name: row.shipping_name, days: row.shipping_days },
@@ -166,6 +168,11 @@ export async function readOrder(queries: Queries, id: string) {
 
 export const orderLink = (store: Store, { number, key }: OrderAccess) => `${store.siteUrl}/pedidos/${number}#${key}`;
 
+const digest = (text: string) => createHash("sha256").update(text).digest();
+
+/** Compares a key with the right one, without telling by the time how much of it is right. */
+export const sameKey = (right: string, given: string) => timingSafeEqual(digest(right), digest(given));
+
 /** The id of the order, only for whoever has its key. */
 export async function openOrder(queries: Queries, number: string, key: string) {
   if (!/^\d{1,9}$/.test(number)) throw new Refusal("not_found");
@@ -173,8 +180,7 @@ export async function openOrder(queries: Queries, number: string, key: string) {
     "SELECT id, access_key AS key FROM orders WHERE number = $1",
     [Number(number)],
   );
-  const digest = (text: string) => createHash("sha256").update(text).digest();
-  if (!rows[0] || !timingSafeEqual(digest(rows[0].key), digest(key))) throw new Refusal("not_found");
+  if (!rows[0] || !sameKey(rows[0].key, key)) throw new Refusal("not_found");
   return rows[0].id;
 }
 

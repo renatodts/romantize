@@ -96,7 +96,7 @@ export interface OrderForm extends CustomerForm {
   /** To add to that account what it does not have yet: the address, the WhatsApp and the CPF. */
   remember?: boolean;
   /** What the page showed. The order is refused when it is no longer so. */
-  expected: { itemsCents: number; shippingCents: number };
+  expected: { itemsCents: number; discountCents?: number; shippingCents: number };
 }
 
 /** The way to an order: `/pedidos/<number>#<key>`. */
@@ -109,6 +109,9 @@ export type OrderStatus = "awaiting_payment" | "paid" | "expired" | "canceled";
 
 /** Where a paid order is. `undelivered`: the carrier could not deliver it. */
 export type OrderStage = "paid" | "preparing" | "sent" | "undelivered" | "delivered";
+
+/** `outside`: the money was received before, without the site, and the team returns it by hand. */
+export type PaidBy = "pix" | "card" | "outside";
 
 export interface OrderCard {
   state: "checking" | "refused" | "paid";
@@ -139,6 +142,8 @@ export interface Order {
   email: string;
   items: { name: string; size: string; priceCents: number; quantity: number }[];
   itemsCents: number;
+  /** Agreed on WhatsApp, for all of the order. */
+  discountCents: number;
   shippingCents: number;
   totalCents: number;
   /** Collected in Florianópolis, at a place and time agreed on WhatsApp. */
@@ -159,7 +164,7 @@ export interface Order {
   /** Of a canceled order that had been paid. `waiting` lasts until the gateway says that it was returned. */
   refund: { state: "waiting" | "done"; cents: number; kept: Kept } | null;
   /** The way that was tried last, or that paid. Null before any. */
-  payment: "pix" | "card" | null;
+  payment: PaidBy | null;
   /** The last card, if there was one. `checking`: nothing else can be paid until it has an answer. */
   card: OrderCard | null;
   /** Null while there is no Pix to pay. */

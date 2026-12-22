@@ -18,15 +18,20 @@ interface CancelProps {
 /** Cancels a paid order and returns the money, all of it or without what the customer pays. */
 export function CancelDialog({ current, onChange }: CancelProps) {
   const [open, setOpen] = useState(false);
+  const isOutside = current.order.payment === "outside";
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="destructive">Cancelar e devolver o dinheiro</Button>
+        <Button variant="destructive">{isOutside ? "Cancelar pedido" : "Cancelar e devolver o dinheiro"}</Button>
       </DialogTrigger>
       <DialogContent className="max-h-[90svh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Cancelar o pedido {current.order.number}?</DialogTitle>
-          <DialogDescription>O cliente recebe um email com o valor. Isso não pode ser desfeito.</DialogDescription>
+          <DialogDescription>
+            O cliente recebe um email com o valor. Isso não pode ser desfeito.
+            {isOutside &&
+              " Este pagamento foi recebido fora da loja, então quem devolve são vocês. O pedido fica em “Para cuidar” até alguém marcar que devolveu."}
+          </DialogDescription>
         </DialogHeader>
         <RefundForm
           current={current}
@@ -152,7 +157,13 @@ function RefundForm({ current, onChange }: CancelProps) {
       </div>
       <SaveError error={error} />
       <Button type="submit" variant="destructive" disabled={saving}>
-        {saving ? "Cancelando…" : amount === null ? "Cancelar e devolver" : `Cancelar e devolver ${formatPrice(amount)}`}
+        {saving
+          ? "Cancelando…"
+          : order.payment === "outside"
+            ? "Cancelar pedido"
+            : amount === null
+              ? "Cancelar e devolver"
+              : `Cancelar e devolver ${formatPrice(amount)}`}
       </Button>
     </form>
   );

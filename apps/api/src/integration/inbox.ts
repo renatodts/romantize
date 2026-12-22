@@ -1,0 +1,38 @@
+import type { SaleAnswer } from "@romantize/core";
+import { record } from "../store/outside.ts";
+import { takeSale, WrongField } from "../store/sales.ts";
+import type { Store } from "../store/store.ts";
+import { takeContact } from "./contacts.ts";
+import { type Message, noteMessage, readMessage } from "./messages.ts";
+
+export interface Taken {
+  applied: boolean;
+  sale?: SaleAnswer;
+}
+
+/**
+ * Takes one message of superbaileys, whichever way it came. Taking it again, or taking an older one, changes
+ * nothing. Throws a `WrongField` when it cannot be understood, which trying again does not solve.
+ */
+export async function takeMessage(store: Store, body: unknown, came: { direction: "in" | "read"; id: string }): Promise<Taken> {
+  const { type, data } = record(body);
+  const { id, version } = record(data);
+  const about = { ...came, type: String(type ?? ""), subject: String(id ?? "") };
+  try {
+    const message = readMessage(body);
+    const taken: Taken = isAboutContact(message)
+      ? { applied: await takeContact(store, message.data) }
+      : await takeSale(store, message.data);
+    await noteMessage(store.database, { ...about, version: message.data.version, result: taken.applied ? "applied" : "ignored" });
+    return taken;
+  } catch (error) {
+    if (error instanceof WrongField) {
+      const known = typeof version === "number" && Number.isSafeInteger(version) ? version : null;
+      await noteMessage(store.database, { ...about, version: known, result: "refused", problem: error.field });
+    }
+    throw error;
+  }
+}
+
+const isAboutContact = (message: Message): message is Extract<Message, { type: `contact.${string}` }> =>
+  message.type === "contact.changed" || message.type === "contact.deleted";

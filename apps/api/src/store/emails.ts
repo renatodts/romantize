@@ -22,8 +22,8 @@ export interface Letter {
   customerWhatsapp: string;
 }
 
-/** `no_units`: the payment came when the candles had ended. `outside`: the money was returned at the gateway. */
-export type CanceledWhy = "unpaid" | "team" | "no_units" | "outside";
+/** `settled`: the payment came late, for a sale that no longer waited for it. `no_units`: it came when the candles had ended. `outside`: the money was returned at the gateway. */
+export type CanceledWhy = "unpaid" | "team" | "settled" | "no_units" | "outside";
 
 function write(order: Order, subject: string, blocks: Block[]): Email {
   if (!order.test) return compose(subject, blocks);
@@ -55,9 +55,10 @@ export function compose(subject: string, all: Block[]): Email {
 }
 
 function summary(order: Order) {
-  const { items, pickup, shipping, shippingCents, totalCents } = order;
+  const { items, pickup, shipping, discountCents, shippingCents, totalCents } = order;
   return [
     ...items.map(({ name, size, quantity, priceCents }) => `${quantity} × ${name}, ${size}: ${formatPrice(priceCents * quantity)}`),
+    ...(discountCents ? [`Desconto combinado: menos ${formatPrice(discountCents)}`] : []),
     pickup ? `${shipping.name}: grátis` : `Entrega, ${shipping.name}: ${formatPrice(shippingCents)}`,
     `Total: ${formatPrice(totalCents)}`,
     ...(order.status === "paid" ? [`Pago com ${paidWith(order)}`] : []),
@@ -126,17 +127,22 @@ export const teamEmail = (letter: Letter, stockShort: boolean) =>
     ...customerOf(letter),
   ]);
 
+/** Of money received without the site, which people arrange among themselves. */
+const byHand = "como combinarmos com você pelo WhatsApp.";
+
 /** How much of the money goes back, when the customer pays something of the order that ended. */
 function partOf({ refund, payment }: Order) {
   const costs = refund ? keptCosts(refund.kept) : [];
   if (!refund || costs.length === 0) return null;
   const list = costs.map(([name, cents]) => `${name}: ${formatPrice(cents)}`).join("\n");
-  return { amount: formatPrice(refund.cents), costs: `Descontamos do valor pago:\n${list}`, time: refundTime(payment) };
+  const way = payment === "outside" ? byHand : `pelo mesmo meio do pagamento. ${refundTime(payment)}`;
+  return { amount: formatPrice(refund.cents), costs: `Descontamos do valor pago:\n${list}`, way };
 }
 
 const money = {
   unpaid: "Nada foi cobrado.",
   team: `Cancelamos o seu pedido e vamos devolver todo o valor, pelo mesmo meio do pagamento. ${refundTime()}`,
+  settled: `O pagamento chegou depois do prazo, e esta compra já tinha sido resolvida de outra forma. Vamos devolver todo o valor, pelo mesmo meio do pagamento. ${refundTime()}`,
   no_units: `O pagamento chegou depois do prazo, quando as velas já tinham acabado. Vamos devolver todo o valor, pelo mesmo meio do pagamento. ${refundTime()}`,
   outside: "O valor pago já foi devolvido, pelo mesmo meio do pagamento.",
 } satisfies Record<CanceledWhy, string>;
@@ -147,10 +153,10 @@ export const canceledEmail = (letter: Letter, why: CanceledWhy) => {
     { title: `Pedido ${letter.order.number} cancelado` },
     ...(part
       ? [
-          { text: `Cancelamos o seu pedido e vamos devolver ${part.amount}, pelo mesmo meio do pagamento. ${part.time}` },
+          { text: `Cancelamos o seu pedido e vamos devolver ${part.amount}, ${part.way}` },
           { text: part.costs },
         ]
-      : [{ text: money[why] }]),
+      : [{ text: letter.order.payment === "outside" ? `Cancelamos o seu pedido e vamos devolver todo o valor, ${byHand}` : money[why] }]),
     { text: summary(letter.order) },
     { link: "Ver o pedido", url: letter.link },
     ...contact(letter),
@@ -161,7 +167,7 @@ export const returnedEmail = (letter: Letter, cents: number, isPart: boolean) =>
   const part = isPart ? partOf(letter.order) : null;
   return write(letter.order, `Dinheiro devolvido, pedido ${letter.order.number}`, [
     { title: "Dinheiro devolvido" },
-    { text: `Devolvemos ${formatPrice(cents)} do pedido ${letter.order.number}, pelo mesmo meio do pagamento. ${refundTime()}` },
+    { text: `Devolvemos ${formatPrice(cents)} do pedido ${letter.order.number}${letter.order.payment === "outside" ? ", como combinamos." : `, pelo mesmo meio do pagamento. ${refundTime()}`}` },
     ...(letter.order.status === "paid"
       ? [{ text: "Era um pagamento repetido. O seu pedido continua valendo, e nada muda nele." }]
       : []),
@@ -263,6 +269,7 @@ export const teamNoticeEmail = (letter: Letter, notice: TeamNotice, panel: strin
 const teamReasons = {
   unpaid: "",
   team: "",
+  settled: "O pagamento chegou depois do prazo, e a venda já tinha outro pedido, foi perdida ou foi paga por fora. A loja já pediu a devolução de todo o valor.",
   no_units: "O pagamento chegou depois do prazo e não havia mais unidades. A loja já pediu a devolução de todo o valor.",
   outside: "O valor foi devolvido direto no Mercado Pago. O estoque ficou como estava: confira a contagem.",
 } satisfies Record<CanceledWhy, string>;

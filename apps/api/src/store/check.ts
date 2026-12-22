@@ -105,8 +105,12 @@ async function panel(database: Database): Promise<Finding[]> {
   const people = rows[0]?.count ?? 0;
   findings.push(people > 0 ? ready(`people in the team: ${people}`) : missing("nobody in the team: staff.main.ts invites"));
 
-  const orders = await countTestOrders(database);
-  findings.push(orders === 0 ? ready("no test order") : missing(`test orders to erase: ${orders} (forget-test-orders.main.ts)`));
+  const { orders, sales, contacts } = await countTestOrders(database);
+  findings.push(
+    orders + sales + contacts === 0
+      ? ready("no test order, sale or contact")
+      : missing(`to erase: ${orders} test orders, ${sales} sales and ${contacts} contacts (forget-test-orders.main.ts)`),
+  );
   return findings;
 }
 

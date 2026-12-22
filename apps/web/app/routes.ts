@@ -9,6 +9,7 @@ export default [
   route("busca", "routes/search.tsx"),
   route("sacola", "routes/bag.tsx"),
   route("checkout", "routes/checkout.tsx"),
+  route("venda/:id", "routes/sale.tsx"),
   route("pedidos/:number", "routes/order.tsx"),
   route("conta", "routes/account/root.tsx", [
     index("routes/account/orders.tsx"),
@@ -37,6 +38,7 @@ export default [
       index("routes/admin/overview.tsx"),
       route("pedidos", "routes/admin/orders.tsx"),
       route("pedidos/:number", "routes/admin/order.tsx"),
+      route("vendas", "routes/admin/sales.tsx"),
       route("produtos", "routes/admin/products.tsx"),
       route("produtos/:id", "routes/admin/product.tsx"),
       route("vitrine", "routes/admin/showcase.tsx"),
@@ -45,6 +47,7 @@ export default [
       route("estoque", "routes/admin/stock.tsx"),
       route("envio", "routes/admin/shipping.tsx"),
       route("empresa", "routes/admin/company.tsx"),
+      route("integracao", "routes/admin/integration.tsx"),
     ]),
   ]),
   route("*", "routes/not-found.tsx"),

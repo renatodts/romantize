@@ -30,8 +30,10 @@ export async function returnMoney(store: Store, paymentId: string | null = null)
        next_at = now() + least(60, power(2, least(attempts, 6))) * interval '1 minute'
      FROM payments JOIN orders ON orders.id = payments.order_id
      WHERE payments.id = refunds.payment_id AND refunds.id IN (
-       SELECT id FROM refunds WHERE status = 'waiting' AND next_at <= now() AND ($1::uuid IS NULL OR payment_id = $1)
-       ORDER BY next_at LIMIT 20 FOR UPDATE SKIP LOCKED)
+       SELECT refunds.id FROM refunds JOIN payments ON payments.id = refunds.payment_id
+       WHERE refunds.status = 'waiting' AND payments.provider <> 'outside' AND next_at <= now()
+         AND ($1::uuid IS NULL OR payment_id = $1)
+       ORDER BY next_at LIMIT 20 FOR UPDATE OF refunds SKIP LOCKED)
      RETURNING refunds.payment_id, payments.order_id, payments.provider, payments.gateway_id, refunds.cents AS part,
        COALESCE(refunds.cents, payments.charged_cents, orders.total_cents) AS cents,
        refunds.warned_at IS NULL AND refunds.created_at < now() - interval '1 day' AS late`,
@@ -106,17 +108,20 @@ async function handOver(store: Store, { payment_id: id, order_id: orderId, cents
   });
 }
 
-/** Someone of the team returned the money at the gateway, and says so. */
+/** Someone of the team returned the money, at the gateway or without it, and says so. */
 export async function confirmReturned(store: Store, author: Author, number: string) {
-  const find = `SELECT payments.id, payments.order_id FROM orders JOIN payments ON payments.id = ${paidBy}
+  const find = `SELECT payments.id, payments.order_id, payments.provider FROM orders JOIN payments ON payments.id = ${paidBy}
     JOIN refunds ON refunds.payment_id = payments.id
     WHERE orders.number = $1 AND orders.status = 'canceled' AND refunds.status = 'waiting' AND refunds.by_hand`;
-  const { rows } = await store.database.query<{ id: string; order_id: string }>(find, [orderNumber(number)]);
+  const { rows } = await store.database.query<{ id: string; order_id: string; provider: string }>(find, [orderNumber(number)]);
   const payment = rows[0];
   if (!payment) throw new Refusal("not_now");
-  const state = await checkPayment(store, payment.id).catch(unavailable);
-  if (state === "refunded") return;
-  if (state !== "partial") throw new Refusal("not_returned");
+  // Of money that was received outside, only a person knows.
+  if (payment.provider !== "outside") {
+    const state = await checkPayment(store, payment.id).catch(unavailable);
+    if (state === "refunded") return;
+    if (state !== "partial") throw new Refusal("not_returned");
+  }
   await store.database.transaction(async (queries) => {
     const order = await lockOrder(queries, "id", payment.order_id);
     const cents = await endPart(store, queries, payment, "by_hand");

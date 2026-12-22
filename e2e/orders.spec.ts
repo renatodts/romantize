@@ -1,36 +1,16 @@
 import { randomUUID } from "node:crypto";
 import type { OrderAccess } from "@romantize/core";
 import type { APIRequestContext, Page } from "@playwright/test";
-import { totp } from "../apps/api/src/totp.testing";
+import { joinTeam, teamSite } from "./team";
 import { expect, test } from "./test";
 
-const base = "http://localhost:4179";
-const [email, password] = ["bia@example.com", "uma senha longa"];
-
-test.use({ baseURL: base, locale: "pt-BR" });
+test.use({ baseURL: teamSite, locale: "pt-BR" });
 // One member of the team, whose session every test uses.
 test.describe.configure({ mode: "serial" });
 
 let page: Page;
 test.beforeAll(async ({ browser }) => {
-  const context = await browser.newContext({
-    baseURL: base,
-    locale: "pt-BR",
-    extraHTTPHeaders: { "x-forwarded-for": "team" },
-  });
-  await context.route(/googletagmanager\.com/, (route) => route.abort());
-  await context.addInitScript(() => localStorage.setItem("romantize-cookies", "no"));
-  page = await context.newPage();
-  const send = async (path: string, data: object) => {
-    const response = await context.request.post(`/api${path}`, { data, headers: { origin: base } });
-    expect(response.ok(), path).toBe(true);
-    return response.json();
-  };
-  const token = (await (await context.request.post(`/testing/invite/${email}`)).text()).split("#")[1];
-  await send("/staff-invite", { token, name: "Bia", password });
-  await send("/auth/sign-in/email", { email, password });
-  const { totpURI } = await send("/auth/two-factor/enable", { password });
-  await send("/auth/two-factor/verify-totp", { code: totp(new URL(totpURI).searchParams.get("secret") ?? "") });
+  page = await joinTeam(browser, "bia@example.com");
 });
 test.afterAll(() => page.context().close());
 

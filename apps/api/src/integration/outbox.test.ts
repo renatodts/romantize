@@ -1,0 +1,358 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createTestStore, crmReadKey } from "../store/store.testing.ts";
+import { settleSales } from "../store/sales.ts";
+import { followParcels } from "../store/parcels.ts";
+import { returnMoney } from "../store/refunds.ts";
+import { sendSecret, simulatedCrm } from "./crm.testing.ts";
+import { retryOrders, sendOrders } from "./outbox.ts";
+import { readIntegration } from "./settings.ts";
+import { secretKey } from "./signature.ts";
+import { forgetMessages } from "./work.ts";
+
+let close = async () => {};
+afterEach(() => close());
+
+async function connected(options?: Parameters<typeof createTestStore>[0]) {
+  const shop = await createTestStore(options);
+  const crm = await simulatedCrm();
+  close = crm.close;
+  const send = { url: crm.url, key: secretKey(sendSecret) as Buffer };
+  const round = () => sendOrders(shop.store, { send }, Date.now() + 60_000);
+  /** Makes the next try of every order come now. */
+  const wait = (since = "1 minute") =>
+    shop.database.query(
+      `UPDATE order_sends SET next_at = now(), failing_since = CASE WHEN failing_since IS NOT NULL THEN now() - interval '${since}' END`,
+    );
+  const read = (path: string, key = crmReadKey) =>
+    shop.api.request(`/api/integration${path}`, { headers: { authorization: `Bearer ${key}` } });
+  return { shop, crm, round, wait, read };
+}
+
+describe("telling superbaileys of the orders", () => {
+  it("sends the whole order after each change, signed, and nothing while it stays the same", async () => {
+    const { shop, crm, round } = await connected();
+    const { number } = await shop.order();
+    await round();
+    await round();
+    expect(crm.received).toHaveLength(1);
+    expect(crm.received[0]).toMatchObject({
+      type: "order.changed",
+      data: {
+        number,
+        test: true,
+        saleId: null,
+        contactId: null,
+        status: "awaiting_payment",
+        stage: null,
+        paidAt: null,
+        customer: { name: "Ana Souza", whatsapp: "5548936182576", email: "ana@example.com" },
+        items: [{ variantId: shop.sizeId, name: "Calma", variant: "170 g", quantity: 1, priceCents: 6500 }],
+        itemsCents: 6500,
+        discountCents: 0,
+        shippingCents: 1890,
+        totalCents: 8390,
+        payment: null,
+        delivery: "carrier",
+        tracking: null,
+        withdrawalAskedAt: null,
+        refund: null,
+        panelUrl: `https://loja.test/admin/pedidos/${number}`,
+      },
+    });
+    const { data, id } = crm.received[0] ?? { data: {} as Record<string, unknown>, id: "" };
+    expect(id).toBe(`order_${number}_${data.version}`);
+    const text = JSON.stringify(data);
+    for (const secret of ["52998224725", "529.982", "Paulista", "01310", "key"]) expect(text).not.toContain(secret);
+  });
+
+  it("tells when the customer asked to cancel, and when the order was kept", async () => {
+    const { shop, crm, round } = await connected();
+    const access = await shop.paidOrder();
+    await round();
+    await shop.withdraw(access);
+    await round();
+    await shop.teamOrder(access.number, "kept", {});
+    await round();
+    expect(crm.received.map(({ data }) => [data.status, data.withdrawalAskedAt])).toEqual([
+      ["paid", null],
+      ["paid", expect.stringMatching(/^20/)],
+      ["paid", null],
+    ]);
+  });
+
+  it("follows an order from the payment to the return of the money, with a higher version each time", async () => {
+    const { shop, crm, round } = await connected();
+    const { number } = await shop.paidOrder();
+    await round();
+    await shop.team(number, "preparing", {});
+    await round();
+    await shop.team(number, "sent", { carrier: "Correios PAC", tracking: "AA123" });
+    await round();
+    await shop.team(number, "sent", { carrier: "Correios PAC", tracking: "AA124" });
+    await round();
+    await shop.team(number, "delivered", { delivered: true });
+    await round();
+    shop.gateway.keeps = true;
+    await shop.teamOrder(number, "cancel", { stage: "delivered" });
+    await round();
+    await shop.database.query("UPDATE refunds SET next_at = now()");
+    await shop.database.query("UPDATE payments SET checked_at = now() - interval '1 hour'");
+    await returnMoney(shop.store);
+    await followParcels(shop.store);
+    await round();
+    shop.gateway.last.payment.state = "refunded";
+    await shop.notice(shop.gateway.last.id);
+    await round();
+    expect(crm.received.map(({ data }) => [data.status, data.stage, data.payment, (data.tracking as { code: string } | null)?.code ?? null, data.refund])).toEqual([
+      ["paid", "paid", "pix", null, null],
+      ["paid", "preparing", "pix", null, null],
+      ["paid", "sent", "pix", "AA123", null],
+      ["paid", "sent", "pix", "AA124", null],
+      ["paid", "delivered", "pix", "AA124", null],
+      ["canceled", null, "pix", null, { state: "waiting", cents: 8390 }],
+      ["canceled", null, "pix", null, { state: "done", cents: 8390 }],
+    ]);
+    const versions = crm.received.map(({ data }) => Number(data.version));
+    expect(versions).toEqual([...versions].sort((a, b) => a - b));
+    expect(new Set(versions).size).toBe(versions.length);
+  });
+
+  it("names the sale, and sends nothing about a sale or a contact", async () => {
+    const { shop, crm, round } = await connected();
+    const { sale } = await shop.taken(shop.event("sale.won", shop.won({ received: true, receivedCents: 6500 })));
+    await round();
+    expect(crm.received).toEqual([]);
+    const { items, ...form } = shop.form({ expected: { itemsCents: 6500, discountCents: 0, shippingCents: 0 } });
+    await shop.saleCall(sale.link, "/order", form);
+    await round();
+    expect(crm.received).toMatchObject([{ data: { saleId: "deal_88", contactId: "ct_1", status: "paid", payment: "outside" } }]);
+  });
+
+  it("tries again later with the same id, and stops the round when nobody answers", async () => {
+    const { shop, crm, round, wait } = await connected();
+    await shop.order();
+    await shop.order({ email: "outra@example.com" });
+    for (const status of [0, 429, 503]) {
+      crm.answer = status;
+      crm.received.length = 0;
+      await wait();
+      expect(await round()).toBe(false);
+      expect(crm.received).toHaveLength(1);
+    }
+    crm.answer = 200;
+    crm.received.length = 0;
+    // The one that was tried waits for its time.
+    await shop.database.query("UPDATE order_sends SET next_at = now() + interval '1 minute' WHERE attempts > 0");
+    await wait();
+    expect(await round()).toBe(true);
+    expect(new Set(crm.received.map(({ id }) => id)).size).toBe(2);
+    const { rows } = await shop.database.query("SELECT DISTINCT message_id FROM integration_messages");
+    expect(rows).toHaveLength(2);
+  });
+
+  it("waits 1, 2, 4... minutes, up to an hour", async () => {
+    const { shop, crm, round } = await connected();
+    await shop.order();
+    crm.answer = 500;
+    const waits: number[] = [];
+    for (let count = 0; count < 8; count++) {
+      await shop.database.query("UPDATE order_sends SET next_at = now()");
+      await round();
+      const { rows } = await shop.database.query<{ minutes: number }>(
+        "SELECT round(extract(epoch FROM next_at - now()) / 60)::integer AS minutes FROM order_sends",
+      );
+      waits.push(rows[0]?.minutes ?? 0);
+    }
+    expect(waits).toEqual([1, 2, 4, 8, 16, 32, 60, 60]);
+  });
+
+  it("goes past an order that is refused, and does not follow a redirect", async () => {
+    const { shop, crm, round } = await connected();
+    const first = await shop.order();
+    await shop.order({ email: "outra@example.com" });
+    crm.headers = { location: `${crm.url}/elsewhere` };
+    crm.answer = ({ data }) => (data.number === first.number ? 302 : 200);
+    expect(await round()).toBe(true);
+    expect(crm.received).toHaveLength(2);
+    const { rows } = await shop.database.query("SELECT result, problem FROM integration_messages ORDER BY id");
+    expect(rows).toEqual([{ result: "failed", problem: "resposta 302" }, { result: "sent", problem: "" }]);
+  });
+
+  it("stops after 3 days, tells the team once, and starts again by hand or with a new change", async () => {
+    const { shop, crm, round, wait } = await connected();
+    const { number } = await shop.order();
+    await shop.order({ email: "outra@example.com" });
+    crm.answer = 400;
+    await round();
+    await wait("71 hours");
+    await round();
+    expect(await shop.database.query("SELECT 1 FROM order_sends WHERE stopped_at IS NOT NULL")).toMatchObject({ rows: [] });
+    await wait("73 hours");
+    await round();
+    await wait("74 hours");
+    crm.received.length = 0;
+    await round();
+    expect(crm.received).toEqual([]);
+    const { rows } = await shop.database.query("SELECT recipient FROM outbox_emails WHERE key LIKE 'integration-%'");
+    expect(rows).toEqual([{ recipient: "loja@romantize.test" }]);
+
+    crm.answer = 200;
+    await shop.team(number, "cancel", { stage: "awaiting_payment" });
+    await round();
+    expect(crm.received).toMatchObject([{ data: { number, status: "canceled" } }]);
+    await retryOrders(shop.store);
+    await round();
+    expect(crm.received).toHaveLength(2);
+  });
+
+  it("is simulated in test without an address, and tells everything once there is one", async () => {
+    const { shop, crm, round } = await connected();
+    await shop.order();
+    await sendOrders(shop.store, { send: null }, Date.now() + 60_000);
+    await sendOrders(shop.store, { send: null }, Date.now() + 60_000);
+    const { rows } = await shop.database.query("SELECT direction, type, subject, result FROM integration_messages");
+    expect(rows).toEqual([{ direction: "out", type: "order.changed", subject: "1001", result: "simulated" }]);
+    await round();
+    await round();
+    expect(crm.received).toHaveLength(1);
+  });
+
+  it("starts again, when asked, an order that was simulated before it stopped", async () => {
+    const { shop, crm, round, wait } = await connected();
+    await shop.order();
+    await sendOrders(shop.store, { send: null }, Date.now() + 60_000);
+    crm.answer = 400;
+    await round();
+    await wait("73 hours");
+    await round();
+    crm.answer = 200;
+    const before = crm.received.length;
+    await round();
+    expect(crm.received).toHaveLength(before);
+    await retryOrders(shop.store);
+    await round();
+    expect(crm.received).toHaveLength(before + 1);
+  });
+
+  it("keeps a real order waiting while there is no address", async () => {
+    const { shop, crm, round } = await connected({ test: false });
+    await shop.order();
+    await sendOrders(shop.store, { send: null }, Date.now() + 60_000);
+    expect(await shop.count("integration_messages")).toBe(0);
+    await round();
+    expect(crm.received).toMatchObject([{ data: { test: false } }]);
+  });
+});
+
+describe("the settings", () => {
+  const all = {
+    SITE_URL: "https://romantize.com",
+    INTEGRATION_RECEIVE_SECRET: sendSecret,
+    INTEGRATION_SEND_SECRET: sendSecret,
+    INTEGRATION_READ_KEY: "a".repeat(24),
+    INTEGRATION_FEED_KEY: "b".repeat(24),
+    INTEGRATION_URL: "https://crm.test/orders",
+    INTEGRATION_FEED_URL: "https://crm.test/feed",
+  };
+
+  it("send only to an https address, and never from a copy of the real store", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(readIntegration(all, { test: false })).toMatchObject({ send: { url: all.INTEGRATION_URL }, feed: { url: all.INTEGRATION_FEED_URL } });
+    expect(warn).not.toHaveBeenCalled();
+    const copy = { ...all, SITE_URL: "https://beta.romantize.com" };
+    expect(readIntegration(copy, { test: false })).toMatchObject({ send: null, feed: null });
+    expect(readIntegration(copy, { test: true }).send).not.toBeNull();
+    const plain = { ...all, INTEGRATION_URL: "http://crm.test/orders", INTEGRATION_FEED_URL: "crm.test" };
+    expect(readIntegration(plain, { test: true })).toMatchObject({ send: null, feed: null });
+    const weak = { ...all, INTEGRATION_READ_KEY: "short", INTEGRATION_FEED_KEY: "short", INTEGRATION_RECEIVE_SECRET: "whsec_c2hvcnQ=" };
+    expect(readIntegration(weak, { test: true })).toMatchObject({ readKey: null, feed: null, receiveKey: null });
+    expect(JSON.stringify(warn.mock.calls)).not.toMatch(/crm\.test|c2hvcnQ|: "short/);
+    warn.mockRestore();
+    expect(readIntegration({}, { test: true })).toEqual({ receiveKey: null, readKey: null, send: null, feed: null });
+  });
+});
+
+describe("reading the store", () => {
+  it("gives the orders that changed after a version, the oldest change first", async () => {
+    const { shop, read } = await connected();
+    const [first, second] = [await shop.order(), await shop.order({ email: "outra@example.com" })];
+    const all = (await (await read("/orders")).json()) as { orders: { number: number; version: number }[]; next: string };
+    expect(all.orders.map(({ number }) => number)).toEqual([first.number, second.number]);
+    expect(all.next).toBe(String(all.orders[1]?.version));
+    expect(await (await read(`/orders?after=${all.next}`)).json()).toEqual({ orders: [], next: all.next });
+    await shop.team(first.number, "cancel", { stage: "awaiting_payment" });
+    expect(await (await read(`/orders?after=${all.next}`)).json()).toMatchObject({ orders: [{ number: first.number, status: "canceled" }] });
+    // From the start, each order comes once, where its last change is.
+    const again = (await (await read("/orders?after=0")).json()) as typeof all;
+    expect(again.orders.map(({ number }) => number)).toEqual([second.number, first.number]);
+    expect((await read("/orders?after=x")).status).toBe(400);
+    expect((await read("/orders", "another")).status).toBe(401);
+  });
+
+  it("gives 100 at a time", async () => {
+    const { shop, read } = await connected();
+    await shop.order();
+    await shop.database.query(
+      `INSERT INTO orders (access_key, request_key, request_hash, test, status, name, email, whatsapp, cpf, cep, street, street_number,
+         complement, district, city, state, items_cents, shipping_cents, total_cents, shipping_service, shipping_name, shipping_days, expires_at)
+       SELECT 'k', gen_random_uuid(), 'h', true, 'expired', 'n', 'e', 'w', 'c', 'c', 's', '1', '', 'd', 'c', 'SC', 1, 0, 1, '1', 'PAC', 1, now()
+       FROM generate_series(1, 120)`,
+    );
+    const pages = [];
+    let after = "0";
+    for (let count = 0; count < 3; count++) {
+      const page = (await (await read(`/orders?after=${after}`)).json()) as { orders: { number: number }[]; next: string };
+      pages.push(page.orders);
+      after = page.next;
+    }
+    expect(pages.map((page) => page.length)).toEqual([100, 21, 0]);
+    expect(new Set(pages.flat().map(({ number }) => number)).size).toBe(121);
+  });
+
+  it("gives what can be sold, with the price and the units of now", async () => {
+    const { shop, read } = await connected({ stock: 1 });
+    await shop.database.query("UPDATE products SET tracks_stock = false WHERE slug <> 'calma'");
+    await shop.order();
+    const { products } = (await (await read("/products")).json()) as { products: { variantId: string; name: string; available: number | null }[] };
+    expect(products.find(({ variantId }) => variantId === shop.sizeId)).toEqual({
+      variantId: shop.sizeId,
+      name: "Calma",
+      variant: "170 g",
+      priceCents: 6500,
+      status: "sold_out",
+      available: 0,
+    });
+    expect(products.some(({ available }) => available === null)).toBe(true);
+    shop.store.sells = false;
+    const off = (await (await read("/products")).json()) as { products: { status: string }[] };
+    expect(new Set(off.products.map(({ status }) => status))).toEqual(new Set(["off"]));
+    expect((await read("/products", "another")).status).toBe(401);
+  });
+});
+
+it("forgets old messages and old changes, and never the last change of an order", async () => {
+  const { shop, read } = await connected();
+  await shop.paidOrder();
+  await sendOrders(shop.store, { send: null }, Date.now() + 60_000);
+  expect(await shop.count("order_changes")).toBeGreaterThan(1);
+  await shop.database.query("UPDATE order_changes SET at = now() - interval '31 days'");
+  await shop.database.query("UPDATE integration_messages SET at = now() - interval '31 days'");
+  await forgetMessages(shop.store);
+  expect(await shop.count("order_changes")).toBe(1);
+  expect(await shop.count("integration_messages")).toBe(0);
+  expect(await (await read("/orders")).json()).toMatchObject({ orders: [{ status: "paid" }] });
+});
+
+it("applies by itself what waited for a payment", async () => {
+  const { shop } = await connected();
+  const { sale } = await shop.taken(shop.event("sale.won", shop.won()));
+  const { items, ...form } = shop.form({ expected: { itemsCents: 6500, discountCents: 0, shippingCents: 1890 } });
+  await shop.saleCall(sale.link, "/order", form);
+  await shop.event("sale.won", shop.won({ version: 4, discountCents: 100 }));
+  await settleSales(shop.store);
+  const version = async () => (await shop.database.query<{ version: number }>("SELECT version::integer FROM won_sales")).rows;
+  expect(await version()).toEqual([{ version: 3 }]);
+  await shop.database.query("UPDATE orders SET status = 'expired'");
+  await settleSales(shop.store);
+  expect(await version()).toEqual([{ version: 4 }]);
+});

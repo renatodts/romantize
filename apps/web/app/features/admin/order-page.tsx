@@ -57,8 +57,9 @@ export function OrderPage({ found }: { found: TeamOrder }) {
                 order.pickup ? "Retirada em Florianópolis" : `Entrega por ${order.shipping.name}`,
                 order.pickup ? "Grátis" : formatPrice(order.shippingCents),
               ],
+              ...(order.discountCents ? [["Desconto combinado", `− ${formatPrice(order.discountCents)}`] as const] : []),
               ["Total", <strong key="total">{formatPrice(order.totalCents)}</strong>],
-              ...(current.paidAt ? [["Pago com", paidWith(order)] as const] : []),
+              ...(current.paidAt ? [["Pago com", order.payment === "outside" ? "Recebido fora da loja" : paidWith(order)] as const] : []),
               ...(order.refund
                 ? [
                     ...keptCosts(order.refund.kept).map(([name, cents]) => [`Descontado, ${name.toLowerCase()}`, formatPrice(cents)] as const),
@@ -171,7 +172,9 @@ function Notes({ current: { order, stockShort, parcelOut, wasSent, shipment, ref
   if (refundByHand && order.refund) {
     notes.push([
       `Falta confirmar a devolução de ${formatPrice(order.refund.cents)}`,
-      "A loja não conseguiu confirmar e parou de pedir, para não devolver duas vezes. Veja no Mercado Pago quanto já voltou, devolva o que faltar por lá e marque aqui.",
+      order.payment === "outside"
+        ? "O dinheiro foi recebido fora da loja, então a devolução também é com vocês. Devolva, e depois marque aqui."
+        : "A loja não conseguiu confirmar e parou de pedir, para não devolver duas vezes. Veja no Mercado Pago quanto já voltou, devolva o que faltar por lá e marque aqui.",
     ]);
   }
   if (order.stage === "undelivered") {

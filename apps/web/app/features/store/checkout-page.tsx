@@ -6,12 +6,9 @@ import {
   type Delivery,
   type FieldProblem,
   formatPrice,
-  mostInstallments,
   type OrderAccess,
   type OrderForm,
-  readyIn,
   type SavedAddress,
-  workingDays,
 } from "@romantize/core";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useRevalidator } from "react-router";
@@ -41,6 +38,7 @@ import {
   withoutAccount,
   withoutAddress,
 } from "./checkout";
+import { BuyTerms, DeliveryChoice, PaymentChoice, ShippingChoice } from "./checkout-parts";
 import { Field } from "./field";
 import { TestNotice } from "./test-notice";
 import { changeBag, useBag } from "./use-bag";
@@ -315,23 +313,7 @@ export function CheckoutPage({ site }: { site: SiteCatalog }) {
               />
             </fieldset>
             {pickupDays !== null && (
-              <fieldset disabled={!ready}>
-                <legend>Como receber</legend>
-                <div className="shipping">
-                  <label className="shipping-option">
-                    <input type="radio" name="delivery" checked={!pickup} onChange={() => choose("carrier")} />
-                    <span>Receber em casa</span>
-                  </label>
-                  <label className="shipping-option">
-                    <input type="radio" name="delivery" checked={pickup} onChange={() => choose("pickup")} />
-                    <span>
-                      Retirar em Florianópolis
-                      <small>{readyIn(pickupDays)}, em lugar e horário combinados pelo WhatsApp</small>
-                    </span>
-                    <strong>Grátis</strong>
-                  </label>
-                </div>
-              </fieldset>
+              <DeliveryChoice disabled={!ready} pickup={pickup} pickupDays={pickupDays} onChoose={choose} />
             )}
             {!pickup && (
               <>
@@ -363,42 +345,13 @@ export function CheckoutPage({ site }: { site: SiteCatalog }) {
                   )}
                   {!saved && <AddressFields field={field} cepNote={cepNote} />}
                 </fieldset>
-                <fieldset aria-busy={shipping.state === "loading"}>
-                  <legend>Entrega</legend>
-                  <div className="shipping" aria-live="polite">
-                    {shipping.state === "waiting" && <p>Digite o CEP para ver os preços e os prazos.</p>}
-                    {shipping.state === "loading" && <p>Buscando as formas de entrega…</p>}
-                    {shipping.state === "failed" && (
-                      <>
-                        <p>{orderProblem(shipping.code)}</p>
-                        <div className="checkout-help">
-                          <button type="button" className="text-link" onClick={askAgain}>
-                            Tentar de novo
-                          </button>
-                          <WhatsappButton className="text-link" message={question}>
-                            Pedir ajuda no WhatsApp
-                          </WhatsappButton>
-                        </div>
-                      </>
-                    )}
-                    {quote?.options.map(({ id, name, days, priceCents: cents }) => (
-                      <label key={id} className="shipping-option">
-                        <input
-                          type="radio"
-                          name="shipping"
-                          value={id}
-                          checked={id === shippingId}
-                          onChange={() => setShippingId(id)}
-                        />
-                        <span>
-                          {name}
-                          <small>até {workingDays(days)}</small>
-                        </span>
-                        <strong>{formatPrice(cents)}</strong>
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
+                <ShippingChoice
+                  shipping={shipping}
+                  chosen={shippingId}
+                  onChoose={setShippingId}
+                  onRetry={askAgain}
+                  question={question}
+                />
               </>
             )}
             {kept && somethingNew && (
@@ -410,24 +363,7 @@ export function CheckoutPage({ site }: { site: SiteCatalog }) {
                 </span>
               </label>
             )}
-            {site.store?.cards && (
-              <fieldset disabled={!ready}>
-                <legend>Pagamento</legend>
-                <div className="shipping">
-                  <label className="shipping-option">
-                    <input type="radio" name="payment" checked={payment === "pix"} onChange={() => setWayToPay("pix")} />
-                    <span>Pix</span>
-                  </label>
-                  <label className="shipping-option">
-                    <input type="radio" name="payment" checked={payment === "card"} onChange={() => setWayToPay("card")} />
-                    <span>
-                      Cartão
-                      <small>em até {mostInstallments} vezes. Os dados do cartão são pedidos no próximo passo</small>
-                    </span>
-                  </label>
-                </div>
-              </fieldset>
-            )}
+            {site.store?.cards && <PaymentChoice disabled={!ready} payment={payment} onChoose={setWayToPay} />}
           </div>
 
           <section className="checkout-summary" aria-labelledby="summary">
@@ -456,10 +392,7 @@ export function CheckoutPage({ site }: { site: SiteCatalog }) {
             <button type="submit" className="button" disabled={sending || !lines}>
               {sending ? "Preparando o pedido…" : payment === "card" ? "Pagar com cartão" : "Pagar com Pix"}
             </button>
-            <p className="checkout-terms">
-              Ao comprar, você concorda com os <a href="/termos">Termos</a>. Veja como cuidamos dos seus dados em{" "}
-              <a href="/privacidade">Privacidade</a>.
-            </p>
+            <BuyTerms />
             <WhatsappButton className="text-link" message={question}>
               Ajuda no WhatsApp
             </WhatsappButton>
