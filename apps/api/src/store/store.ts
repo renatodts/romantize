@@ -4,7 +4,7 @@ import type { Database } from "../database.ts";
 import { type FindAddress, viaCep } from "./addresses.ts";
 import { type Labels, melhorEnvioLabels, simulatedLabels } from "./carrier-labels.ts";
 import { melhorEnvio, production, type QuoteShipping, sandbox, simulatedCarriers } from "./carriers.ts";
-import { type Gateway, isTestAccount, mercadoPago, simulatedGateway } from "./gateways.ts";
+import { accountOf, type Gateway, mercadoPago, simulatedGateway } from "./gateways.ts";
 import { isHome, isTestToken, liveGaps, type OrderKinds, tokenEnd } from "./opening.ts";
 import { type Mailer, resend } from "./outbox.ts";
 import { ServiceError } from "./outside.ts";
@@ -163,8 +163,8 @@ export const onlyRealAccount = (token: string, base?: string) =>
 function byAccount(token: string, base: string | undefined, choose: (test: boolean) => Gateway) {
   let answer: Promise<Gateway> | undefined;
   return () => {
-    answer ??= isTestAccount(token, base)
-      .then(choose)
+    answer ??= accountOf(token, base)
+      .then(({ test }) => choose(test))
       .catch((error: Error) => {
         console.error(`no payment works for now, because of the account of MERCADO_PAGO_TOKEN: ${error.message}`);
         answer = undefined;
