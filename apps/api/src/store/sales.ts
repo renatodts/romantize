@@ -20,6 +20,12 @@ export interface WonSale {
   shippingCents: number | null;
   /** How much money came without the site, or null when none did. */
   receivedCents: number | null;
+  /** The last request of the store that was applied to it there. */
+  requestId: string | null;
+  /** When somebody last asked for new prices, or null when nobody did. Undefined when the message does not say. */
+  renewedAt: Date | null | undefined;
+  /** When its link was last sent by WhatsApp. */
+  linkSentAt: Date | null;
 }
 
 /** A sale that is no longer won. */
@@ -67,6 +73,7 @@ export interface SaleRow {
   received: boolean;
   received_by_team: boolean;
   agreed_at: Date;
+  renewed_at: Date | null;
   lost: boolean;
   erased: boolean;
   late: boolean;
@@ -84,7 +91,7 @@ export const saleDays = 30;
 
 export const saleColumns = `id, external_id, version::float8 AS version, access_key, contact_id, name, whatsapp, email, items, discount_cents,
   shipping_cents, received OR received_by_team_at IS NOT NULL AS received,
-  received_by_team_at IS NOT NULL AS received_by_team, agreed_at, lost_at IS NOT NULL AS lost,
+  received_by_team_at IS NOT NULL AS received_by_team, agreed_at, renewed_at, lost_at IS NOT NULL AS lost,
   erased_at IS NOT NULL AS erased, late_at IS NOT NULL AS late, agreed_at < now() - interval '${saleDays} days' AS over,
   next, latest, order_id`;
 
@@ -287,6 +294,15 @@ async function termsOf(queries: Queries, sale: WonSale, kept: AgreedItem[]): Pro
   return terms;
 }
 
+/** Whether somebody asked for new prices since the last version, which is looked at once the link expired. */
+function asksForPrices(sale: Sale, { renewedAt, contact }: WonSale) {
+  // Before `renewedAt`, the same sale again, of the same contact, was how to ask.
+  if (renewedAt === undefined) return contact.id === sale.contact_id;
+  if (renewedAt === null) return false;
+  // The first time that comes may be of a request that was already answered in that other way.
+  return sale.renewed_at ? renewedAt.getTime() !== sale.renewed_at.getTime() : renewedAt > sale.agreed_at;
+}
+
 /**
  * What a newer `sale.won` changes in the terms, compared with the last one that was taken. Null when it changes
  * nothing in them: then no limit is checked, and the prices and the link stay.
@@ -301,8 +317,7 @@ async function newTerms(queries: Queries, sale: Sale, message: WonSale): Promise
     if (says(last)) return last;
   } else {
     const lost = sale.next ? sale.next.lost : sale.lost;
-    // The same sale again, of the same contact, is how a new link is asked for once the last one expired.
-    const renews = sale.over && !sale.next && message.contact.id === sale.contact_id;
+    const renews = sale.over && !sale.next && asksForPrices(sale, message);
     if (says(last) && !lost && !renews) return null;
   }
   return termsOf(queries, message, received ? last.items : []);
@@ -317,6 +332,15 @@ async function keepContact(queries: Queries, sale: Sale, { contact }: WonSale) {
     contact.whatsapp,
     contact.email,
   ]);
+}
+
+/** Keeps what is said about a sale and changes nothing in it. At once too, even during a payment. */
+async function keepMarks(queries: Queries, { id }: Sale, { requestId, renewedAt, linkSentAt }: WonSale) {
+  // A time that was answered is never forgotten, or it would look like a new request when it comes again.
+  await queries.query(
+    "UPDATE won_sales SET request_id = $2, renewed_at = COALESCE($3, renewed_at), link_sent_at = $4 WHERE id = $1",
+    [id, requestId, renewedAt?.toISOString() ?? null, linkSentAt?.toISOString() ?? null],
+  );
 }
 
 /** Takes what superbaileys says of a sale, unless something as new is already here. */
@@ -335,6 +359,7 @@ export async function takeSale(store: Store, message: WonSale | LostSale) {
     if (!("lost" in message)) {
       const terms = await newTerms(queries, sale, message);
       if (!sale.erased) await keepContact(queries, sale, message);
+      await keepMarks(queries, sale, message);
       if (!terms && sale.next) {
         version = { ...sale.next, version: message.version };
       } else if (!terms) {

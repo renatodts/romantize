@@ -32,7 +32,15 @@ export function readMessage(body: unknown): Message {
   const receivedCents = data.received ? readCents(data.receivedCents, "data.receivedCents") : null;
   if (data.received && receivedCents === null) throw new WrongField("data.receivedCents");
   const contact = readContact(data.contact, "data.contact");
-  return { type, data: { id, version, contact, items: readItems(data.items), discountCents, shippingCents, receivedCents } };
+  const { requestId = null } = data;
+  if (requestId !== null && !isUuid(requestId)) throw new WrongField("data.requestId");
+  const marks = {
+    requestId,
+    // Without it, superbaileys does not know the rule yet, which is not the same as nobody having asked.
+    renewedAt: data.renewedAt === undefined ? undefined : readTime(data.renewedAt, "data.renewedAt"),
+    linkSentAt: readTime(data.linkSentAt, "data.linkSentAt"),
+  };
+  return { type, data: { id, version, contact, items: readItems(data.items), discountCents, shippingCents, receivedCents, ...marks } };
 }
 
 function readId(value: unknown, field: string) {
@@ -45,6 +53,15 @@ function readCents(value: unknown, field: string) {
   if (value === undefined || value === null) return null;
   if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > 10_000_000) throw new WrongField(field);
   return value;
+}
+
+/** A time in ISO 8601 with its zone, or null when it did not come. */
+function readTime(value: unknown, field: string) {
+  if (value === undefined || value === null) return null;
+  const isTime = typeof value === "string" && /^20\d\d-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d{1,9})?)?(Z|[+-]\d\d:\d\d)$/.test(value);
+  const time = new Date(isTime ? value : Number.NaN);
+  if (Number.isNaN(time.getTime())) throw new WrongField(field);
+  return time;
 }
 
 /** What is not a phone number or an email is left empty, because the customer can still correct it. */
