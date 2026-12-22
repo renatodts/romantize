@@ -85,6 +85,8 @@ export interface OrderForm extends CustomerForm {
   shippingId: string;
   /** What to start with. It can change on the page of the order. */
   payment: "pix" | "card";
+  /** To be kept in the account that is signed in, whose email the order must have. */
+  account?: boolean;
   /** What the page showed. The order is refused when it is no longer so. */
   expected: { itemsCents: number; shippingCents: number };
 }

@@ -41,6 +41,11 @@ export function SiteHeader({ site, overPhoto }: SiteHeaderProps) {
       <div className="header-links">
         <a href="/velas">Todas as velas</a>
         <a href="/ajuda">Ajuda</a>
+        {hasAccounts(site) && (
+          <a className="account-link" href="/conta">
+            Conta
+          </a>
+        )}
       </div>
       {site.store?.selling && <BagLink site={site} />}
       <SidePanel panel={menu} title="Menu" side="left">
@@ -54,6 +59,7 @@ export function SiteHeader({ site, overPhoto }: SiteHeaderProps) {
           <a href="/nossa-historia">Nossa história</a>
         </nav>
         <nav className="menu-more" aria-label="Pesquisa e ajuda">
+          {hasAccounts(site) && <a href="/conta">Minha conta</a>}
           <a href="/busca">Pesquisar</a>
           {helpLinks.map(({ href, name }) => (
             <a key={href} href={href}>
@@ -71,6 +77,9 @@ export function SiteHeader({ site, overPhoto }: SiteHeaderProps) {
     </header>
   );
 }
+
+/** An account is offered where one can buy. */
+const hasAccounts = ({ store }: SiteCatalog) => Boolean(store?.selling && store.accounts);
 
 function BagLink({ site }: { site: SiteCatalog }) {
   const lines = useBag(site);

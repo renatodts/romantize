@@ -1,0 +1,180 @@
+import type { Page } from "@playwright/test";
+import { expect, test } from "./test";
+
+test.use({ baseURL: "http://localhost:4179", locale: "pt-BR" });
+
+// Each test is a visitor of its own, because the accounts of one address are limited.
+test.beforeEach(({ context }, { line }) => context.setExtraHTTPHeaders({ "x-forwarded-for": `customer-${line}` }));
+
+const field = (page: Page, name: string) => page.getByLabel(name, { exact: true });
+const title = (page: Page) => page.getByRole("heading", { level: 1 });
+const fitsScreen = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+
+const password = "uma senha longa";
+
+async function join(page: Page, email: string) {
+  await page.goto("/conta/criar");
+  await field(page, "Nome completo").fill("Ana Souza");
+  await field(page, "Email").fill(email);
+  await field(page, "Senha").fill(password);
+  await page.getByRole("button", { name: "Criar conta" }).click();
+  await expect(title(page)).toHaveText("Seus pedidos");
+}
+
+async function openCheckout(page: Page, slug = "calma") {
+  await page.goto(`/velas/${slug}`);
+  await page.getByRole("button", { name: "Adicionar" }).first().click();
+  await page.getByRole("dialog", { name: "Sua sacola" }).getByRole("link", { name: "Finalizar compra" }).click();
+  await expect(title(page)).toHaveText("Sua compra");
+}
+
+async function fillRest(page: Page) {
+  await field(page, "WhatsApp").fill("48936182576");
+  await field(page, "CPF").fill("52998224725");
+  await field(page, "CEP").fill("01310100");
+  await expect(field(page, "Rua")).toHaveValue("Avenida Paulista");
+  await field(page, "Número").fill("1000");
+  await page.getByRole("group", { name: "Entrega", exact: true }).getByRole("radio").first().check();
+}
+
+async function pay(page: Page) {
+  await page.getByRole("button", { name: "Pagar com Pix" }).click();
+  await expect(title(page)).toHaveText("Falta só o pagamento");
+}
+
+test("creates an account, buys with it, and finds the order there", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 812 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Abrir o menu" }).click();
+  await page.getByRole("link", { name: "Minha conta" }).click();
+  await expect(title(page)).toHaveText("Entrar");
+  await page.getByRole("link", { name: "Criar conta" }).click();
+  await expect(title(page)).toHaveText("Criar conta");
+  await join(page, "compra@example.com");
+  await expect(page.getByText("Você ainda não tem pedidos nesta conta.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Ver as velas" })).toHaveAttribute("href", "/velas");
+  expect(await fitsScreen(page)).toBe(true);
+
+  await openCheckout(page);
+  await expect(page.getByText("Comprando com a conta de Ana Souza, compra@example.com.")).toBeVisible();
+  await expect(field(page, "Nome completo")).toHaveValue("Ana Souza");
+  await expect(field(page, "Email")).toHaveValue("compra@example.com");
+  await expect(field(page, "Email")).not.toBeEditable();
+  expect(await fitsScreen(page)).toBe(true);
+  await fillRest(page);
+  await pay(page);
+  const url = page.url();
+
+  await page.getByRole("link", { name: "Todos os seus pedidos" }).click();
+  const order = page.getByRole("region", { name: "Pedidos" }).getByRole("link");
+  await expect(order).toHaveCount(1);
+  await expect(order).toContainText("1 × Calma, 170 g");
+  await expect(order).toContainText("Aguardando pagamento");
+  expect(await fitsScreen(page)).toBe(true);
+  await order.click();
+  await expect(page).toHaveURL(url);
+  await expect(title(page)).toHaveText("Falta só o pagamento");
+});
+
+test("signs out and in again, and a wrong password says so", async ({ page }) => {
+  await join(page, "volta@example.com");
+  await page.getByRole("button", { name: "Sair" }).click();
+  await expect(title(page)).toHaveText("Entrar");
+  await page.goto("/conta");
+  await expect(title(page)).toHaveText("Entrar");
+  await field(page, "Email").fill("volta@example.com");
+  await field(page, "Senha").fill("senha errada");
+  await field(page, "Senha").press("Enter");
+  await expect(page.getByRole("alert")).toHaveText("O email ou a senha não estão certos.");
+  await expect(page.getByRole("alert")).toBeFocused();
+  await field(page, "Senha").fill(password);
+  await field(page, "Senha").press("Enter");
+  await expect(title(page)).toHaveText("Seus pedidos");
+  // Whoever is in has nothing to do there.
+  await page.goto("/conta/entrar");
+  await expect(title(page)).toHaveText("Seus pedidos");
+});
+
+test("an email that has an account is told so, and a wrong field gets the focus", async ({ page }) => {
+  await join(page, "repetida@example.com");
+  await page.getByRole("button", { name: "Sair" }).click();
+  await expect(title(page)).toHaveText("Entrar");
+  await page.getByRole("link", { name: "Criar conta" }).click();
+  await field(page, "Nome completo").fill("Ana");
+  await field(page, "Email").fill("Repetida@example.com");
+  await field(page, "Senha").fill("curta");
+  await page.getByRole("button", { name: "Criar conta" }).click();
+  await expect(field(page, "Senha")).toBeFocused();
+  await expect(field(page, "Senha")).toHaveAccessibleDescription("Use pelo menos 8 caracteres.");
+  await field(page, "Senha").fill(password);
+  await page.getByRole("button", { name: "Criar conta" }).click();
+  await expect(page.getByRole("alert")).toContainText("Este email já tem uma conta.");
+  await expect(page.getByRole("alert").getByRole("link", { name: "Entrar" })).toBeVisible();
+});
+
+test("signs in from the purchase and comes back to it", async ({ page }) => {
+  await join(page, "caminho@example.com");
+  await page.getByRole("button", { name: "Sair" }).click();
+  await expect(title(page)).toHaveText("Entrar");
+  await openCheckout(page);
+  await page.getByRole("main").getByRole("link", { name: "Entrar" }).click();
+  await field(page, "Email").fill("caminho@example.com");
+  await field(page, "Senha").fill(password);
+  await page.getByRole("button", { name: "Entrar" }).click();
+  await expect(page.getByText("Comprando com a conta de Ana Souza")).toBeVisible();
+});
+
+test("someone else on the same computer buys without the account that was left open", async ({ page }) => {
+  await join(page, "deixada@example.com");
+  await openCheckout(page);
+  await page.getByRole("button", { name: "Comprar sem esta conta" }).click();
+  await expect(field(page, "Nome completo")).toHaveValue("");
+  await field(page, "Nome completo").fill("Bia Lima");
+  await field(page, "Email").fill("bia@example.com");
+  await fillRest(page);
+  await pay(page);
+  await page.goto("/conta");
+  await expect(page.getByText("Você ainda não tem pedidos nesta conta.")).toBeVisible();
+});
+
+test("a session that ended in the middle of the purchase is told, and the purchase goes on", async ({ page }) => {
+  await join(page, "sessao@example.com");
+  await openCheckout(page);
+  await expect(page.getByText("Comprando com a conta de Ana Souza")).toBeVisible();
+  await fillRest(page);
+  await page.context().clearCookies();
+  await page.getByRole("button", { name: "Pagar com Pix" }).click();
+  await expect(page.getByRole("alert")).toContainText("A conta que estava aberta mudou.");
+  await expect(field(page, "Email")).toHaveValue("sessao@example.com");
+  await expect(field(page, "Email")).toBeEditable();
+  await pay(page);
+});
+
+test("the purchase works when the account cannot be read", async ({ page }) => {
+  await page.route("**/api/account", (route) => route.fulfill({ status: 500, body: "" }));
+  await openCheckout(page);
+  await field(page, "Nome completo").fill("Ana Souza");
+  await field(page, "Email").fill("ana@example.com");
+  await fillRest(page);
+  await pay(page);
+});
+
+test("says what to do when there is no answer", async ({ page }) => {
+  await join(page, "queda@example.com");
+  let down = true;
+  await page.route("**/api/account/orders", (route) => (down ? route.abort() : route.continue()));
+  await page.reload();
+  await expect(page.getByRole("alert")).toContainText("Os pedidos não carregaram.");
+  down = false;
+  await page.getByRole("button", { name: "Tentar de novo" }).click();
+  await expect(page.getByText("Você ainda não tem pedidos nesta conta.")).toBeVisible();
+});
+
+test("without accounts there is no way in, and the pages say so", async ({ page }) => {
+  await page.goto("http://localhost:4173/");
+  await expect(page.getByRole("link", { name: "Conta", exact: true })).toHaveCount(0);
+  const response = await page.goto("http://localhost:4173/conta");
+  expect(response?.status()).toBe(404);
+  await expect(title(page)).toHaveText("A conta está fora do ar");
+});

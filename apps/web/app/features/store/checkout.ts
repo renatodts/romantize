@@ -1,4 +1,5 @@
 import {
+  type Account,
   type CepAddress,
   type CustomerField,
   type CustomerForm,
@@ -74,14 +75,24 @@ export function withoutAddress(form: CustomerForm): CustomerForm {
   return { ...emptyForm, name, email, whatsapp, cpf };
 }
 
+/** What the account knows, where the customer typed nothing yet. The order has the email of the account. */
+export function withAccount(form: CustomerForm, account: Account): CustomerForm {
+  return { ...form, name: form.name.trim() ? form.name : account.name, email: account.email };
+}
+
+/** Takes out what came from the account. What the customer wrote over it stays. */
+export function withoutAccount(form: CustomerForm, account: Account): CustomerForm {
+  return { ...form, name: form.name === account.name ? "" : form.name, email: "" };
+}
+
 export type OrderContent = Omit<OrderForm, "requestKey">;
 
 /** Gives the same key to the same order, so that trying again never makes a second one. */
 export function createRequestKeys(newKey: () => string) {
   let last = { content: "", key: "" };
   return {
-    keyFor({ payment, ...order }: OrderContent) {
-      // The way to pay can change after the order is made, so it does not make another one.
+    keyFor({ payment, account, ...order }: OrderContent) {
+      // These can change after the order is made, so they do not make another one.
       const content = JSON.stringify(order);
       if (content !== last.content) last = { content, key: newKey() };
       return last.key;
@@ -119,6 +130,7 @@ export function orderProblem(code: string) {
     no_pickup: "A retirada deixou de ser oferecida agora há pouco. Escolha como receber. Nada foi cobrado.",
     unavailable: "Não conseguimos confirmar o frete agora. Tente de novo em instantes.",
     offline: "Sem resposta. Confira a internet e tente de novo: o mesmo pedido não é feito duas vezes.",
+    signed_out: "A conta que estava aberta mudou. Confira os seus dados e tente de novo.",
     store_off: "A venda pelo site está fechada agora. Nada foi cobrado.",
     too_many: "Foram muitas tentativas. Espere um pouco antes de tentar de novo.",
   };

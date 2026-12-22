@@ -1,4 +1,5 @@
 import {
+  type Account,
   type CepAddress,
   type CustomerField,
   type Delivery,
@@ -15,6 +16,8 @@ import { useRevalidator } from "react-router";
 import { ApiError, api } from "../../components/api";
 import { bagQuestion } from "../../components/whatsapp";
 import { WhatsappButton } from "../../components/whatsapp-button";
+import { type AccountView, readAccount } from "../account/use-account";
+import { signInToBuy } from "../account/words";
 import { CandlePhoto } from "../site/candle-photo";
 import type { SiteCatalog } from "../site/catalog-reader";
 import { Notice } from "../site/notice";
@@ -32,6 +35,8 @@ import {
   tidy,
   tidyForm,
   wholeCep,
+  withAccount,
+  withoutAccount,
   withoutAddress,
 } from "./checkout";
 import { Field } from "./field";
@@ -58,6 +63,37 @@ export function CheckoutPage({ site }: { site: SiteCatalog }) {
   /** What the last CEP filled in, which does not hold for another one. */
   const filled = useRef<CepAddress | null>(null);
   const [keys] = useState(() => createRequestKeys(() => crypto.randomUUID()));
+
+  /** Who is signed in, and whether this order goes to their account. Unread, the purchase needs no account. */
+  const [person, setPerson] = useState<AccountView>({ state: "loading" });
+  const [kept, setKept] = useState<Account | null>(null);
+  const latestForm = useRef(form);
+  latestForm.current = form;
+
+  function keepIn(account: Account) {
+    setKept(account);
+    setForm((current) => withAccount(current, account));
+    setProblems(({ email, ...rest }) => rest);
+  }
+  function leaveAccount(account: Account) {
+    setKept(null);
+    setForm((current) => withoutAccount(current, account));
+  }
+  const readPerson = async () => {
+    const account = await readAccount().catch(() => undefined);
+    setPerson(account ? { state: "in", account } : { state: account === null ? "out" : "offline" });
+    return account ?? null;
+  };
+  const accounts = site.store?.accounts ?? false;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the page opens
+  useEffect(() => {
+    if (!accounts) return;
+    void readPerson().then((account) => {
+      const typedEmail = latestForm.current.email.trim().toLowerCase();
+      // Someone who already typed another email is buying for themselves.
+      if (account && (!typedEmail || typedEmail === account.email)) keepIn(account);
+    });
+  }, []);
 
   // Undefined while an older API runs beside this page, during an update.
   const pickupDays = site.store?.pickupDays ?? null;
@@ -157,6 +193,7 @@ export function CheckoutPage({ site }: { site: SiteCatalog }) {
       delivery: pickup ? "pickup" : "carrier",
       shippingId: pickup ? "" : (option?.id ?? ""),
       expected: { itemsCents, shippingCents },
+      account: kept !== null,
     };
     try {
       const { number, key } = await makeOrder(content);
@@ -169,6 +206,13 @@ export function CheckoutPage({ site }: { site: SiteCatalog }) {
       if (error instanceof ApiError) setProblems(error.fields as typeof problems);
       const code = codeOf(error);
       if (isStale(code)) await revalidate();
+      if (code === "signed_out") {
+        const account = await readPerson();
+        // Someone else's data leaves the form. Whoever only signed out goes on with their own.
+        if (account && kept) leaveAccount(kept);
+        if (account) keepIn(account);
+        else setKept(null);
+      }
       if (code === "price_changed" || code === "no_shipping") await askAgain();
       fail(code);
     }
@@ -222,12 +266,41 @@ export function CheckoutPage({ site }: { site: SiteCatalog }) {
         <noscript>
           <p>Para comprar pelo site, ligue o JavaScript do navegador. Se preferir, peça pelo WhatsApp.</p>
         </noscript>
+        <div className="checkout-account" aria-live="polite">
+          {kept ? (
+            <>
+              <p>
+                Comprando com a conta de {kept.name}, {kept.email}. O pedido fica guardado nela.
+              </p>
+              <button type="button" className="text-link" onClick={() => leaveAccount(kept)}>
+                Comprar sem esta conta
+              </button>
+            </>
+          ) : person.state === "in" ? (
+            <button type="button" className="text-link" onClick={() => keepIn(person.account)}>
+              Usar a conta {person.account.email}
+            </button>
+          ) : (
+            person.state === "out" && (
+              <p>
+                Já tem conta? <a href={signInToBuy}>Entrar</a>. Sem conta, é só preencher abaixo.
+              </p>
+            )
+          )}
+        </div>
         <form ref={formElement} onSubmit={submit} noValidate>
           <div className="checkout-form">
             <fieldset disabled={!ready}>
               <legend>Seus dados</legend>
               <Field label="Nome completo" autoComplete="name" {...field("name")} />
-              <Field label="Email" type="email" autoComplete="email" {...field("email")} />
+              <Field
+                label="Email"
+                type="email"
+                autoComplete="email"
+                readOnly={kept !== null}
+                hint={kept ? "O email da sua conta." : undefined}
+                {...field("email")}
+              />
               <Field label="WhatsApp" type="tel" autoComplete="tel-national" className="half" {...field("whatsapp")} />
               <Field
                 label="CPF"

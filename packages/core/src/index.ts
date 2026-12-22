@@ -10,6 +10,7 @@ export interface NatalContactPayload {
   candle: CandleSlug;
 }
 
+export * from "./account.ts";
 export * from "./catalog.ts";
 export * from "./format.ts";
 export * from "./panel.ts";

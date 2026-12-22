@@ -73,6 +73,8 @@ export interface CatalogStore {
   pickupDays: number | null;
   /** Null when no card is accepted. */
   cards: Cards | null;
+  /** Whether customers can have an account. */
+  accounts: boolean;
 }
 
 /** Answer of `GET /api/catalog`: only what is published. */

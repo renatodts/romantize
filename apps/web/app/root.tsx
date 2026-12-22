@@ -8,8 +8,10 @@ export function Layout({ children }: { children: ReactNode }) {
   const panel = isPanel(useLocation().pathname);
   // The readings behind the QR codes stay as they were printed for: they show no question.
   const isReading = useMatches().some(({ id }) => id.startsWith("routes/natal-2026-"));
-  // The visitor's order is theirs alone, so nothing there is measured, whatever they answered.
-  const isPrivate = useMatches().some(({ id }) => id === "routes/checkout" || id === "routes/order");
+  // The visitor's order and account are theirs alone, so nothing there is measured, whatever they answered.
+  const isPrivate = useMatches().some(
+    ({ id }) => id === "routes/checkout" || id === "routes/order" || id === "routes/account/root",
+  );
   return (
     <html lang="pt-BR">
       <head>

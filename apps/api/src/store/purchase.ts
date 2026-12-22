@@ -7,6 +7,7 @@ import {
   type ShippingOption,
   type ShippingQuote,
 } from "@romantize/core";
+import type { Customer } from "../account/auth.ts";
 import { Fields, parseCep } from "../admin/fields.ts";
 import { readSettings } from "../admin/settings.ts";
 import type { Queries } from "../database.ts";
@@ -79,8 +80,15 @@ async function pickupOption(queries: Queries): Promise<ShippingOption> {
   return { id: "pickup", name: "Retirada em Florianópolis", priceCents: 0, days: Number(shipping.preparationDays) };
 }
 
-/** Makes the order and holds its units. Then asks for the Pix, which can also be asked for later, as a card can. */
-export async function createOrder(store: Store, body: Record<string, unknown>): Promise<OrderAccess> {
+/**
+ * Makes the order and holds its units. Then asks for the Pix, which can also be asked for later, as a card can.
+ * `signedIn` is who asked for the order to be kept in their account.
+ */
+export async function createOrder(
+  store: Store,
+  body: Record<string, unknown>,
+  signedIn: Customer | null = null,
+): Promise<OrderAccess> {
   const fields = new Fields();
   const pickup = body.delivery === "pickup";
   if (!pickup && body.delivery !== "carrier") fields.refuse("delivery", "invalid");
@@ -96,10 +104,11 @@ export async function createOrder(store: Store, body: Record<string, unknown>): 
   if (payment !== "pix" && !(payment === "card" && store.cards)) fields.refuse("payment", "invalid");
   if (!fields.valid || !wanted) throw new Refusal("invalid", fields.problems);
 
-  // Not the way to pay: that can change after the order is made.
+  // Not the way to pay, which can change after the order is made, nor the account, which can be left meanwhile.
   const hash = createHash("sha256").update(JSON.stringify([customer, wanted, shippingId])).digest("hex");
   const before = await findRequest(store.database, requestKey, hash);
   if (before) return before;
+  if (body.account === true && signedIn?.email !== customer.email) throw new Refusal("signed_out");
 
   const items = await itemsForSale(store, store.database, wanted);
   const options = pickup ? [await pickupOption(store.database)] : await shippingOptions(store, items, customer.cep);
@@ -123,9 +132,9 @@ export async function createOrder(store: Store, body: Record<string, unknown>): 
     const { rows } = await queries.query<{ id: string; number: number; key: string }>(
       `INSERT INTO orders (access_key, request_key, request_hash, test, name, email, whatsapp, cpf, cep, street,
          street_number, complement, district, city, state, items_cents, shipping_cents, total_cents,
-         shipping_service, shipping_name, shipping_days, pickup, expires_at)
+         shipping_service, shipping_name, shipping_days, pickup, expires_at, customer_id)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22,
-         now() + $23 * interval '1 minute')
+         now() + $23 * interval '1 minute', (SELECT "id" FROM customers WHERE "id" = $24))
        RETURNING id, number, access_key AS key`,
       [
         randomBytes(32).toString("base64url"),
@@ -151,6 +160,7 @@ export async function createOrder(store: Store, body: Record<string, unknown>): 
         option.days,
         pickup,
         pixMinutes,
+        signedIn?.id ?? null,
       ],
     );
     const { id = "", number = 0, key = "" } = rows[0] ?? {};

@@ -1,0 +1,71 @@
+import { randomUUID } from "node:crypto";
+import { type Account, formatCpf, formatWhatsapp, passwordLength } from "@romantize/core";
+import { Fields, parseEmail } from "../admin/fields.ts";
+import type { Queries } from "../database.ts";
+import type { Accounts } from "./auth.ts";
+import { AccountRefusal } from "./refusal.ts";
+
+/** The emails the login library takes. One that it refuses would make an account that nobody can enter. */
+const loginEmail = /^(?!\.)(?!.*\.\.)[a-z0-9_'+\-.]*[a-z0-9_+-]@([a-z0-9][a-z0-9-]*\.)+[a-z]{2,}$/;
+
+export function readEmail(fields: Fields, value: unknown) {
+  const email = fields.parsed("email", value, (text) => {
+    const parsed = parseEmail(text);
+    return parsed && loginEmail.test(parsed) ? parsed : null;
+  });
+  if (email === null) fields.refuse("email", "required");
+  else if (email.length > 200) fields.refuse("email", "too_long");
+  return email ?? "";
+}
+
+export function readPassword(fields: Fields, value: unknown) {
+  const password = typeof value === "string" ? value : "";
+  if (!password) fields.refuse("password", "required");
+  else if (password.length < passwordLength.min) fields.refuse("password", "invalid");
+  else if (password.length > passwordLength.max) fields.refuse("password", "too_long");
+  return password;
+}
+
+export const hashPassword = async ({ auth }: Accounts, password: string) =>
+  (await auth.$context).password.hash(password);
+
+/** Creates the account, with an email that is not confirmed yet. */
+export async function signUp(accounts: Accounts, body: Record<string, unknown>) {
+  const fields = new Fields();
+  const name = fields.text("name", body.name, { max: 120, required: true });
+  const email = readEmail(fields, body.email);
+  const password = readPassword(fields, body.password);
+  if (!fields.valid) throw new AccountRefusal("invalid", fields.problems);
+
+  const hash = await hashPassword(accounts, password);
+  await accounts.database.transaction(async (queries) => {
+    const id = randomUUID();
+    const { rows } = await queries.query(
+      `INSERT INTO customers ("id", "name", "email") VALUES ($1, $2, $3) ON CONFLICT ("email") DO NOTHING RETURNING "id"`,
+      [id, name, email],
+    );
+    if (rows.length === 0) throw new AccountRefusal("email_taken");
+    await queries.query(
+      `INSERT INTO customer_logins ("id", "accountId", "providerId", "userId", "password")
+       VALUES ($1, $2, 'credential', $2, $3)`,
+      [randomUUID(), id, hash],
+    );
+  });
+  return { email, password };
+}
+
+export async function readAccount({ database, test }: Pick<Accounts, "database" | "test">, id: string): Promise<Account> {
+  const { rows } = await (database as Queries).query<Omit<Account, "test">>(
+    `SELECT "name", "email", "emailVerified" AS confirmed, whatsapp, cpf FROM customers WHERE "id" = $1`,
+    [id],
+  );
+  const row = rows[0];
+  // Erased a moment ago, in another tab.
+  if (!row) throw new AccountRefusal("signed_out");
+  return {
+    ...row,
+    test,
+    whatsapp: row.whatsapp && formatWhatsapp(row.whatsapp).replace("+55 ", ""),
+    cpf: formatCpf(row.cpf),
+  };
+}

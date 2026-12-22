@@ -1,3 +1,4 @@
+import type { Account } from "@romantize/core";
 import { expect, test } from "vitest";
 import {
   clearAddress,
@@ -9,6 +10,8 @@ import {
   tidy,
   tidyForm,
   wholeCep,
+  withAccount,
+  withoutAccount,
   withoutAddress,
 } from "./checkout.ts";
 
@@ -58,6 +61,7 @@ test("the same order keeps its key, and any change gives another", () => {
   const order = { ...emptyForm, items: [{ sizeId: "s", quantity: 1 }], payment: "pix" as const, delivery: "carrier" as const, shippingId: "1", expected: { itemsCents: 1, shippingCents: 2 } };
   expect(keys.keyFor(order)).toBe("key-1");
   expect(keys.keyFor({ ...order })).toBe("key-1");
+  expect(keys.keyFor({ ...order, account: true })).toBe("key-1");
   expect(keys.keyFor({ ...order, payment: "card" })).toBe("key-1");
   expect(keys.keyFor({ ...order, number: "12" })).toBe("key-2");
   keys.forget();
@@ -75,4 +79,21 @@ test("every problem has a sentence", () => {
   expect(problemText("name", undefined)).toBeUndefined();
   expect(orderProblem("sold_out")).toMatch(/Nada foi cobrado/);
   expect(orderProblem("offline")).toMatch(/não é feito duas vezes/);
+});
+
+const ana: Account = { name: "Ana Souza", email: "ana@example.com", confirmed: false, test: true, whatsapp: "", cpf: "" };
+
+test("the account fills in what is empty, and gives its email to the order", () => {
+  expect(withAccount(emptyForm, ana)).toEqual({ ...emptyForm, name: "Ana Souza", email: "ana@example.com" });
+  expect(withAccount({ ...emptyForm, name: "Ana S. Lima", email: "outra@example.com" }, ana)).toEqual({
+    ...emptyForm,
+    name: "Ana S. Lima",
+    email: "ana@example.com",
+  });
+});
+
+test("buying without the account takes out what came from it, and only that", () => {
+  const form = { ...withAccount(emptyForm, ana), street: "Rua A" };
+  expect(withoutAccount(form, ana)).toEqual({ ...emptyForm, street: "Rua A" });
+  expect(withoutAccount({ ...form, name: "Bia" }, ana)).toMatchObject({ name: "Bia", email: "" });
 });

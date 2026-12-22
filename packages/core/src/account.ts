@@ -1,0 +1,34 @@
+import type { Order, OrderStatus } from "./store.ts";
+
+export const passwordLength = { min: 8, max: 128 };
+
+/** Answer of `GET /api/account`: null when nobody is signed in. What was not given is empty text. */
+export interface Account {
+  name: string;
+  email: string;
+  /** Whether the link of the email was opened. Until then, orders made without the account are not listed. */
+  confirmed: boolean;
+  /** In the test store, emails only reach the team. */
+  test: boolean;
+  /** As people write them. */
+  whatsapp: string;
+  cpf: string;
+}
+
+export interface AccountOrder {
+  number: number;
+  /** Opens its page. */
+  key: string;
+  status: OrderStatus;
+  /** ISO 8601. */
+  createdAt: string;
+  totalCents: number;
+  items: Pick<Order["items"][number], "name" | "size" | "quantity">[];
+}
+
+/** Answer of `GET /api/account/orders?before=<number>`, the newest first. */
+export interface AccountOrders {
+  orders: AccountOrder[];
+  /** Whether there are older ones. */
+  more: boolean;
+}

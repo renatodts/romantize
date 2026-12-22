@@ -1,0 +1,85 @@
+import { type Context, Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { failure } from "../failure.ts";
+import { jsonBody, onlyAt } from "../staff/routes.ts";
+import { limited } from "../store/limits.ts";
+import { type Accounts, type Customer, customerOf, enter, leave } from "./auth.ts";
+import { readAccount, signUp } from "./customers.ts";
+import { listOrders } from "./orders.ts";
+import { AccountRefusal, accountStatuses } from "./refusal.ts";
+
+export type { Accounts } from "./auth.ts";
+
+const minute = 60_000;
+
+/** The routes of the customer's account, for `/api`. Null leaves only their addresses, which say that they are off. */
+export function accountRoutes(accounts: Accounts | null) {
+  const routes = new Hono();
+  const paths = ["/account", "/account/*"];
+  if (!accounts) {
+    for (const path of paths) routes.all(path, (c) => c.json(failure("accounts_off"), 503));
+    return routes;
+  }
+
+  for (const path of paths) {
+    routes.use(path, onlyAt(accounts.siteUrl));
+    routes.use(path, bodyLimit({ maxSize: 10_000, onError: (c) => c.json(failure("too_large"), 413) }));
+  }
+  const signUps = limited({ windowMs: 60 * minute, each: 10, all: 200, forgives: true });
+  // Of a password, wherever it is asked for.
+  const guesses = limited({ windowMs: 15 * minute, each: 20, all: 1000 });
+  const uses = limited({ windowMs: minute, each: 60, all: 1200 });
+
+  /** For whoever is signed in. */
+  const asCustomer = (c: Context, work: (customer: Customer) => Promise<object>) =>
+    answer(c, async () => {
+      const customer = await customerOf(accounts, c);
+      if (!customer) throw new AccountRefusal("signed_out");
+      return work(customer);
+    });
+
+  routes.post("/account/sign-up", signUps, async (c) => {
+    const body = await jsonBody(c);
+    return answer(
+      c,
+      async () => {
+        const { email, password } = await signUp(accounts, body);
+        await enter(accounts, c, email, password);
+        return {};
+      },
+      201,
+    );
+  });
+  routes.post("/account/sign-in", guesses, async (c) => {
+    const { email, password } = await jsonBody(c);
+    return answer(c, async () => {
+      const typed = typeof email === "string" && typeof password === "string";
+      if (!typed || !(await enter(accounts, c, email.trim(), password))) throw new AccountRefusal("wrong_login");
+      return {};
+    });
+  });
+  routes.post("/account/sign-out", uses, async (c) => {
+    await leave(accounts, c);
+    return c.json({});
+  });
+
+  routes.get("/account", uses, (c) =>
+    answer(c, async () => {
+      const customer = await customerOf(accounts, c);
+      return customer && readAccount(accounts, customer.id);
+    }),
+  );
+  routes.get("/account/orders", uses, (c) =>
+    asCustomer(c, (customer) => listOrders(accounts.database, customer, c.req.query("before"))),
+  );
+  return routes;
+}
+
+async function answer(c: Context, work: () => Promise<object | null>, status: 200 | 201 = 200) {
+  try {
+    return c.json(await work(), status);
+  } catch (error) {
+    if (!(error instanceof AccountRefusal)) throw error;
+    return c.json(failure(error.problem, error.fields && { fields: error.fields }), accountStatuses[error.problem]);
+  }
+}

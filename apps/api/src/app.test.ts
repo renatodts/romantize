@@ -98,7 +98,6 @@ test("health answers without the database", async () => {
 });
 
 test.each([
-  ["GET", "/api/account/orders"],
   ["POST", "/api/webhooks/melhor-envio"],
 ])("%s %s is only a placeholder", async (method, path) => {
   const response = await api.request(path, { method });

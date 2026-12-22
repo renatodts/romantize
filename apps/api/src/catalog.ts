@@ -32,7 +32,11 @@ type ProductRow = Omit<CatalogProduct, "sizes"> & {
 };
 
 /** What is published. `store` is null while the site does not sell online. */
-export async function readCatalog(database: Queries, store: Pick<Store, "test" | "cards"> | null = null): Promise<Catalog> {
+export async function readCatalog(
+  database: Queries,
+  store: Pick<Store, "test" | "cards"> | null = null,
+  accounts = false,
+): Promise<Catalog> {
   const selling = store !== null && (await storeIsReady(database));
   const products = await database.query<ProductRow>(
     `
@@ -90,6 +94,7 @@ export async function readCatalog(database: Queries, store: Pick<Store, "test" |
       selling,
       pickupDays: selling && row.pickup ? row.preparation_days : null,
       cards: selling ? store.cards : null,
+      accounts,
     },
     products: products.rows.map((product) => ({
       ...product,

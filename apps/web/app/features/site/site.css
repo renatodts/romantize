@@ -715,6 +715,13 @@ main:focus {
   }
 }
 
+/* The menu has it too. */
+@media (max-width: 63.99em) {
+  .header-links .account-link {
+    display: none;
+  }
+}
+
 @media (min-width: 48em) {
   .footer-main {
     grid-template-columns: repeat(5, 1fr);

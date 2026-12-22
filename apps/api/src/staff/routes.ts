@@ -1,8 +1,9 @@
+import { passwordLength } from "@romantize/core";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import type { Database } from "../database.ts";
 import { failure } from "../failure.ts";
 import type { Auth } from "./auth.ts";
-import { acceptInvite, passwordLength } from "./invites.ts";
+import { acceptInvite } from "./invites.ts";
 
 export interface Staff {
   auth: Auth;

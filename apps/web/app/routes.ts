@@ -10,6 +10,11 @@ export default [
   route("sacola", "routes/bag.tsx"),
   route("checkout", "routes/checkout.tsx"),
   route("pedidos/:number", "routes/order.tsx"),
+  route("conta", "routes/account/root.tsx", [
+    index("routes/account/orders.tsx"),
+    route("entrar", "routes/account/sign-in.tsx"),
+    route("criar", "routes/account/sign-up.tsx"),
+  ]),
   route("nossa-historia", "routes/story.tsx"),
   route("como-acender", "routes/lighting.tsx"),
   route("ajuda", "routes/help.tsx"),
