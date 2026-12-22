@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import type { Catalog, ShippingQuote } from "@romantize/core";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { createApi } from "../app.ts";
@@ -64,12 +64,13 @@ describe("what can be bought", () => {
 });
 
 describe("shipping", () => {
-  const quote = (cep: string) => shop.post("/shipping/quotes", { sizeId: shop.sizeId, cep });
+  const quote = (cep: string, items: unknown = [{ sizeId: shop.sizeId, quantity: 1 }]) =>
+    shop.post("/shipping/quotes", { items, cep });
 
   test("lists the options from the cheapest, with the preparation in the days", async () => {
     const answer = (await (await quote("01310-100")).json()) as ShippingQuote;
     expect(answer).toEqual({
-      priceCents: 6500,
+      itemsCents: 6500,
       options: [
         { id: "1", name: "Correios PAC", priceCents: 1890, days: 8 },
         { id: "2", name: "Correios SEDEX", priceCents: 3250, days: 5 },
@@ -119,8 +120,8 @@ describe("making an order", () => {
   });
 
   test.each([
-    ["a price that changed", { expected: { priceCents: 6000, shippingCents: 1890 } }],
-    ["a shipping price that changed", { expected: { priceCents: 6500, shippingCents: 1500 } }],
+    ["a price that changed", { expected: { itemsCents: 6000, shippingCents: 1890 } }],
+    ["a shipping price that changed", { expected: { itemsCents: 6500, shippingCents: 1500 } }],
     ["a service that is gone", { shippingId: "9" }],
     ["no prices at all", { expected: null }],
   ])("refuses %s, and makes no order", async (_, changes) => {
@@ -173,6 +174,100 @@ describe("making an order", () => {
     await past();
     await tendOrders(shop.store);
     expect((await calma()).sale).toBe("open");
+  });
+});
+
+describe("several candles", () => {
+  const two = async () => [
+    { sizeId: shop.sizeId, quantity: 2 },
+    { sizeId: await shop.size("clara-manha", "100 g"), quantity: 1 },
+  ];
+  const expected = { itemsCents: 18000, shippingCents: 1890 };
+
+  test("go in one quote and in one order, with the total of all", async () => {
+    const items = await two();
+    const answer = await shop.post("/shipping/quotes", { items, cep: "01310100" });
+    expect(await answer.json()).toMatchObject({ itemsCents: 18000 });
+    expect(shop.carriers.asked).toHaveLength(1);
+    expect(shop.carriers.asked[0]?.items).toHaveLength(2);
+    expect(shop.carriers.asked[0]?.items).toContainEqual(
+      expect.objectContaining({ sizeId: shop.sizeId, quantity: 2, priceCents: 6500, weightG: 400 }),
+    );
+    const order = await shop.show(await shop.order({ items, expected }));
+    expect(order.items).toEqual([
+      { name: "Calma", size: "170 g", priceCents: 6500, quantity: 2 },
+      { name: "Clara Manhã", size: "100 g", priceCents: 5000, quantity: 1 },
+    ]);
+    expect(order).toMatchObject({ itemsCents: 18000, totalCents: 19890 });
+  });
+
+  test("one size without enough units refuses all of them, and holds none", async () => {
+    const items = await two();
+    await shop.database.query("UPDATE product_sizes SET stock = 1 WHERE id = $1", [shop.sizeId]);
+    expect(await refusal(await shop.post("/orders", shop.form({ items, expected })))).toEqual([409, "sold_out"]);
+    expect(await refusal(await shop.post("/shipping/quotes", { items, cep: "01310100" }))).toEqual([409, "sold_out"]);
+    expect(await shop.count("orders")).toBe(0);
+    expect((await shop.post("/orders", shop.form())).status).toBe(201);
+  });
+
+  test("two orders of the last units, listed in opposite ways, make one order", async () => {
+    shop = await createTestStore({ stock: 1 });
+    const items = (await two()).map(({ sizeId }) => ({ sizeId, quantity: 1 }));
+    const changes = { items, expected: { itemsCents: 11500, shippingCents: 1890 } };
+    const answers = await Promise.all([
+      shop.post("/orders", shop.form(changes)),
+      shop.post("/orders", shop.form({ ...changes, items: [...items].reverse() })),
+    ]);
+    expect(answers.map(({ status }) => status).sort()).toEqual([201, 409]);
+  });
+
+  test("the same bag in another order is the same request", async () => {
+    const items = await two();
+    const form = shop.form({ items, expected });
+    const first = await (await shop.post("/orders", form)).json();
+    expect(await (await shop.post("/orders", { ...form, items: [...items].reverse() })).json()).toEqual(first);
+  });
+
+  test("the total is what counts, and the prices are those of today", async () => {
+    const items = (await two()).map(({ sizeId }) => ({ sizeId, quantity: 1 }));
+    await shop.database.query("UPDATE product_sizes SET price_cents = price_cents + 100 WHERE id = $1", [items[0]?.sizeId]);
+    await shop.database.query("UPDATE product_sizes SET price_cents = price_cents - 100 WHERE id = $1", [items[1]?.sizeId]);
+    const order = await shop.show(await shop.order({ items, expected: { itemsCents: 11500, shippingCents: 1890 } }));
+    expect(order.items.map(({ priceCents }) => priceCents)).toEqual([6600, 4900]);
+  });
+
+  test("the catalog says how many can be bought, up to 10, without the ones held", async () => {
+    const available = async () => {
+      const { products } = (await (await shop.api.request("/api/catalog")).json()) as Catalog;
+      return products.flatMap(({ sizes }) => sizes).find(({ id }) => id === shop.sizeId)?.available;
+    };
+    expect(await available()).toBe(2);
+    await shop.order();
+    expect(await available()).toBe(1);
+    await shop.database.query("UPDATE product_sizes SET stock = 50");
+    expect(await available()).toBe(10);
+    await shop.database.query("UPDATE store_settings SET cnpj = ''");
+    expect(await available()).toBe(0);
+  });
+
+  test.each([
+    ["no list", () => undefined],
+    ["an empty list", () => []],
+    ["something else", () => [null]],
+    ["a size twice", (id: string) => [{ sizeId: id, quantity: 1 }, { sizeId: id, quantity: 1 }]],
+    ["no unit", (id: string) => [{ sizeId: id, quantity: 0 }]],
+    ["11 units", (id: string) => [{ sizeId: id, quantity: 11 }]],
+    ["half a unit", (id: string) => [{ sizeId: id, quantity: 1.5 }]],
+    ["a quantity as text", (id: string) => [{ sizeId: id, quantity: "1" }]],
+    ["21 sizes", () => Array.from({ length: 21 }, () => ({ sizeId: randomUUID(), quantity: 1 }))],
+  ])("%s is not a bag", async (_, items) => {
+    const wrong = { items: items(shop.sizeId) };
+    expect(await refusal(await shop.post("/orders", shop.form(wrong)))).toEqual([400, "invalid", { items: "invalid" }]);
+    expect(await refusal(await shop.post("/shipping/quotes", { ...wrong, cep: "01310100" }))).toEqual([
+      400,
+      "invalid",
+      { items: "invalid" },
+    ]);
   });
 });
 
@@ -390,7 +485,7 @@ test("an order opens only with its key, and nothing personal is logged", async (
 
 test("one address cannot ask without end", async () => {
   const quote = (address: string) =>
-    shop.post("/shipping/quotes", { sizeId: shop.sizeId, cep: "01310100" }, { "x-forwarded-for": address });
+    shop.post("/shipping/quotes", { items: [{ sizeId: shop.sizeId, quantity: 1 }], cep: "01310100" }, { "x-forwarded-for": address });
   for (let i = 0; i < 30; i++) expect((await quote("1.1.1.1")).status).toBe(200);
   expect(await refusal(await quote("1.1.1.1"))).toEqual([429, "too_many"]);
   // What the visitor writes before the proxy's part does not give a new count.

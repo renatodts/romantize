@@ -34,9 +34,10 @@ const api = createApi(database, { staff: { auth, siteUrl }, store: STORE ? store
 const app = new Hono();
 // What the staff command does, for a test to begin with.
 app.post("/testing/invite/:email", async (c) => c.text(await inviteStaff(database, siteUrl, c.req.param("email"))));
-app.post("/testing/sell-out/:slug", async (c) => {
-  await database.query("UPDATE product_sizes SET stock = 0 FROM products WHERE products.id = product_id AND slug = $1", [
+app.post("/testing/stock/:slug/:units", async (c) => {
+  await database.query("UPDATE product_sizes SET stock = $2 FROM products WHERE products.id = product_id AND slug = $1", [
     c.req.param("slug"),
+    Number(c.req.param("units")),
   ]);
   return c.body(null, 204);
 });

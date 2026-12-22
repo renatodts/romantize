@@ -1,0 +1,193 @@
+/* The bag, beside a candle and on its own page, and what it shares with the checkout. */
+
+.field label {
+  display: block;
+  color: var(--soft);
+  font-size: 0.8125rem;
+}
+
+/* 16 px, so that phones do not zoom in when it is touched. */
+.field input {
+  width: 100%;
+  min-height: 2.75rem;
+  border: 0;
+  border-bottom: 1px solid var(--soft);
+  border-radius: 0;
+  padding: 0.25rem 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 1rem;
+}
+
+.field input:focus-visible {
+  outline-offset: 0;
+}
+
+.field input[aria-invalid="true"] {
+  border-color: var(--terracotta);
+}
+
+.field-hint,
+.field-problem {
+  margin-top: 0.375rem;
+  color: var(--soft);
+  font-size: 0.8125rem;
+}
+
+.field-problem,
+.line-note {
+  color: #96432b;
+}
+
+.line-note {
+  display: block;
+  font-size: 0.8125rem;
+}
+
+.test-notice {
+  margin: 1rem 0 0;
+  padding: 0.625rem 0.875rem;
+  background: var(--straw);
+  font-size: 0.875rem;
+}
+
+.test-notice strong {
+  font-weight: 600;
+}
+
+.bag {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.bag:focus {
+  outline: 0;
+}
+
+.bag-empty,
+.bag-summary {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+}
+
+.bag-lines li {
+  display: grid;
+  grid-template-columns: 5rem 1fr auto;
+  gap: 1rem;
+  border-top: 1px solid var(--line);
+  padding: 1rem 0;
+}
+
+.bag-lines li:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+.bag strong {
+  font-weight: 600;
+}
+
+.line-name a {
+  display: block;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.is-out .frame,
+.is-out .line-name {
+  opacity: 0.55;
+}
+
+.line-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1.25rem;
+}
+
+.quantity {
+  display: flex;
+  align-items: center;
+  margin-left: -0.875rem;
+}
+
+.quantity button {
+  width: 2.75rem;
+  height: 2.75rem;
+  font-size: 1.125rem;
+}
+
+.quantity button[aria-disabled="true"] {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.quantity span {
+  min-width: 1.5rem;
+  text-align: center;
+}
+
+.line-remove {
+  min-height: 2.75rem;
+  color: var(--soft);
+  font-size: 0.8125rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.bag-shipping {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.bag-shipping li,
+.bag-total {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.bag-shipping li {
+  padding: 0.25rem 0;
+}
+
+.bag-total {
+  border-top: 1px solid var(--line);
+  padding-top: 1rem;
+}
+
+.bag-page {
+  max-width: 66rem;
+  margin: 0 auto;
+  padding: 2rem var(--edge) 5rem;
+  font-size: 0.9375rem;
+}
+
+.bag-page h1 {
+  font-size: clamp(1.375rem, 1.1rem + 1.2vw, 1.875rem);
+  font-weight: 300;
+  line-height: 1.25;
+  text-transform: uppercase;
+}
+
+.bag-page .bag {
+  margin-top: 2rem;
+}
+
+.bag-page .bag-empty {
+  justify-items: start;
+}
+
+.bag-page .bag-summary {
+  background: var(--cream);
+  padding: 1.5rem 1.25rem;
+}
+
+@media (min-width: 60em) {
+  .bag-page .bag {
+    grid-template-columns: minmax(0, 1fr) 22rem;
+    align-items: start;
+    gap: 4rem;
+  }
+}

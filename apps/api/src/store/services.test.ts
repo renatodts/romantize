@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { createTestDatabase } from "../pglite.testing.ts";
 import { viaCep } from "./addresses.ts";
-import { melhorEnvio, type Parcel } from "./carriers.ts";
+import { melhorEnvio, type Parcel, simulatedCarriers } from "./carriers.ts";
 import { isSigned, mercadoPagoTest, simulatedGateway } from "./gateways.ts";
 import { resend } from "./outbox.ts";
 import { onlyTestAccount, readStore } from "./store.ts";
@@ -39,14 +39,12 @@ beforeEach(() => {
 });
 
 const parcel: Parcel = {
-  sizeId: "s",
   fromCep: "88010000",
   toCep: "01310100",
-  weightG: 410,
-  lengthCm: 10,
-  widthCm: 11,
-  heightCm: 12,
-  valueCents: 6990,
+  items: [
+    { sizeId: "s", quantity: 1, weightG: 410, lengthCm: 10, widthCm: 11, heightCm: 12, priceCents: 6990 },
+    { sizeId: "t", quantity: 3, weightG: 250, lengthCm: 8, widthCm: 8, heightCm: 9, priceCents: 5000 },
+  ],
   contact: "loja@romantize.test",
 };
 const quotes = "POST /api/v2/me/shipment/calculate";
@@ -68,7 +66,10 @@ test("Melhor Envio gets kilos and reais, and answers with the store's own prices
   expect(JSON.parse(received[0]?.body ?? "")).toMatchObject({
     from: { postal_code: "88010000" },
     to: { postal_code: "01310100" },
-    products: [{ width: 11, height: 12, length: 10, weight: 0.41, insurance_value: 69.9, quantity: 1 }],
+    products: [
+      { id: "s", width: 11, height: 12, length: 10, weight: 0.41, insurance_value: 69.9, quantity: 1 },
+      { id: "t", width: 8, height: 9, length: 8, weight: 0.25, insurance_value: 50, quantity: 3 },
+    ],
   });
 });
 
@@ -79,6 +80,13 @@ test("Melhor Envio may answer with one service instead of a list, or refuse", as
   await expect(melhorEnvio("t", base)(parcel)).rejects.toThrow("Melhor Envio answered 401");
   answers[quotes] = [200, "<html>"];
   await expect(melhorEnvio("t", base)(parcel)).rejects.toThrow("not_json");
+});
+
+test("the simulated carriers charge for the weight of everything", async () => {
+  const [one] = await simulatedCarriers({ ...parcel, items: parcel.items.slice(0, 1) });
+  const [all] = await simulatedCarriers(parcel);
+  // 410 g fill one step of 500 g, and 1160 g fill three.
+  expect((all?.priceCents ?? 0) - (one?.priceCents ?? 0)).toBe(300);
 });
 
 test("ViaCEP tells an address from a CEP that does not exist", async () => {

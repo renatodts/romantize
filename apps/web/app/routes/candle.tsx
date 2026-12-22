@@ -7,6 +7,7 @@ import { candlePath } from "../features/site/collections";
 import { siteLinks, siteMeta } from "../features/site/head";
 import { NotFoundNotice, UnavailableNotice } from "../features/site/notice";
 import { SitePage } from "../features/site/site-page";
+import bagStyles from "../features/store/bag.css?url";
 import type { Route } from "./+types/candle";
 
 export async function loader({ params }: Route.LoaderArgs) {
@@ -17,7 +18,7 @@ export async function loader({ params }: Route.LoaderArgs) {
   return data({ site, candle }, { status });
 }
 
-export const links = () => siteLinks(styles);
+export const links = () => siteLinks(styles, bagStyles);
 
 export const meta = ({ loaderData }: Route.MetaArgs) => {
   const { site, candle } = loaderData ?? {};

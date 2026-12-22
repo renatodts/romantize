@@ -3,7 +3,7 @@ import type { Order, OrderAccess } from "@romantize/core";
 import { createApi } from "../app.ts";
 import type { Database } from "../database.ts";
 import { createTestDatabase } from "../pglite.testing.ts";
-import type { CarrierOption } from "./carriers.ts";
+import type { CarrierOption, Parcel } from "./carriers.ts";
 import type { Gateway, GatewayPayment, PixRequest } from "./gateways.ts";
 import type { Message } from "./outbox.ts";
 import type { Store } from "./store.ts";
@@ -88,24 +88,32 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
   await fillStore(database, stock);
   const gateway = new FakeGateway();
   const sent: Message[] = [];
-  const carriers = { options: [sedex, pac] as CarrierOption[] };
+  const carriers = { options: [sedex, pac] as CarrierOption[], asked: [] as Parcel[] };
   const store: Store = {
     database,
     siteUrl: "https://loja.test",
     test,
     findAddress: async (cep) =>
       cep === "01310100" ? { street: "Avenida Paulista", district: "Bela Vista", city: "São Paulo", state: "SP" } : null,
-    quoteShipping: async () => carriers.options,
+    quoteShipping: async (parcel) => {
+      carriers.asked.push(parcel);
+      return carriers.options;
+    },
     gateway: async () => gateway,
     sendEmail: async (message) => void sent.push(message),
     webhookSecret: "segredo",
   };
   const api = createApi(database, { store });
-  const { rows } = await database.query<{ id: string }>(
-    `SELECT product_sizes.id FROM product_sizes JOIN products ON products.id = product_id
-     WHERE slug = 'calma' AND label = '170 g'`,
-  );
-  const sizeId = rows[0]?.id ?? "";
+  /** The size on sale in these tests, unless it is told which. */
+  const size = async (slug: string, label = "170 g") => {
+    const { rows } = await database.query<{ id: string }>(
+      `SELECT product_sizes.id FROM product_sizes JOIN products ON products.id = product_id
+       WHERE slug = $1 AND label = $2`,
+      [slug, label],
+    );
+    return rows[0]?.id ?? "";
+  };
+  const sizeId = await size("calma");
 
   const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
     api.request(`/api${path}`, {
@@ -116,9 +124,9 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
   const form = (changes: Record<string, unknown> = {}) => ({
     ...customer,
     requestKey: randomUUID(),
-    sizeId,
+    items: [{ sizeId, quantity: 1 }],
     shippingId: "1",
-    expected: { priceCents: 6500, shippingCents: 1890 },
+    expected: { itemsCents: 6500, shippingCents: 1890 },
     ...changes,
   });
   const order = async (changes?: Record<string, unknown>) => {
@@ -134,5 +142,5 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
   };
   const count = async (table: string) =>
     Number((await database.query<{ count: string }>(`SELECT count(*) FROM ${table}`)).rows[0]?.count);
-  return { api, store, database, gateway, sent, carriers, sizeId, post, form, order, show, count };
+  return { api, store, database, gateway, sent, carriers, size, sizeId, post, form, order, show, count };
 }

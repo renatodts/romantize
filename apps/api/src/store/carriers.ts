@@ -1,16 +1,21 @@
 import { callService, record } from "./outside.ts";
 
-/** One packed unit, with the measures typed in the panel. */
-export interface Parcel {
+/** What is sent of one size, with the measures typed in the panel for one packed unit. */
+export interface PackedItem {
   sizeId: string;
-  fromCep: string;
-  toCep: string;
+  quantity: number;
   weightG: number;
   lengthCm: number;
   widthCm: number;
   heightCm: number;
-  /** What is paid back if it is lost. */
-  valueCents: number;
+  /** Of one unit: what is paid back if it is lost. */
+  priceCents: number;
+}
+
+export interface Parcel {
+  fromCep: string;
+  toCep: string;
+  items: PackedItem[];
   /** Who is asking: the store's own email, which Melhor Envio requires. */
   contact: string;
 }
@@ -33,17 +38,15 @@ export function melhorEnvio(token: string, base = "https://sandbox.melhorenvio.c
       body: {
         from: { postal_code: parcel.fromCep },
         to: { postal_code: parcel.toCep },
-        products: [
-          {
-            id: parcel.sizeId,
-            width: parcel.widthCm,
-            height: parcel.heightCm,
-            length: parcel.lengthCm,
-            weight: parcel.weightG / 1000,
-            insurance_value: parcel.valueCents / 100,
-            quantity: 1,
-          },
-        ],
+        products: parcel.items.map((item) => ({
+          id: item.sizeId,
+          width: item.widthCm,
+          height: item.heightCm,
+          length: item.lengthCm,
+          weight: item.weightG / 1000,
+          insurance_value: item.priceCents / 100,
+          quantity: item.quantity,
+        })),
         options: { receipt: false, own_hand: false },
       },
     });
@@ -65,8 +68,9 @@ function readService(value: unknown): CarrierOption[] {
 }
 
 /** Prices made up from the weight and the distance between the first digits of each CEP. */
-export const simulatedCarriers: QuoteShipping = async ({ fromCep, toCep, weightG }) => {
+export const simulatedCarriers: QuoteShipping = async ({ fromCep, toCep, items }) => {
   const far = Math.abs(Number(fromCep[0]) - Number(toCep[0]));
+  const weightG = items.reduce((sum, item) => sum + item.weightG * item.quantity, 0);
   const base = 1690 + far * 310 + Math.ceil(weightG / 500) * 150;
   return [
     { id: "simulated-pac", name: "Correios PAC", priceCents: base, days: 4 + far },

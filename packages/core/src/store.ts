@@ -17,9 +17,17 @@ export interface ShippingOption {
   days: number;
 }
 
+/** The most a customer can buy at once: different sizes, and units of each. */
+export const bagLimits = { sizes: 20, units: 10 };
+
+export interface BagItem {
+  sizeId: string;
+  quantity: number;
+}
+
 /** Answer of `POST /api/shipping/quotes`, the cheapest option first. */
 export interface ShippingQuote {
-  priceCents: number;
+  itemsCents: number;
   options: ShippingOption[];
 }
 
@@ -46,10 +54,10 @@ export type CustomerForm = Record<CustomerField, string>;
 export interface OrderForm extends CustomerForm {
   /** A new UUID for each different order. The same one, sent again, answers with the same order. */
   requestKey: string;
-  sizeId: string;
+  items: BagItem[];
   shippingId: string;
   /** What the page showed. The order is refused when it is no longer so. */
-  expected: { priceCents: number; shippingCents: number };
+  expected: { itemsCents: number; shippingCents: number };
 }
 
 /** The way to an order: `/pedidos/<number>#<key>`. */

@@ -24,17 +24,6 @@
   text-transform: uppercase;
 }
 
-.test-notice {
-  margin: 1rem 0 0;
-  padding: 0.625rem 0.875rem;
-  background: var(--straw);
-  font-size: 0.875rem;
-}
-
-.test-notice strong {
-  font-weight: 600;
-}
-
 .checkout form,
 .order-parts {
   display: grid;
@@ -78,42 +67,6 @@
   grid-column: span 4;
 }
 
-.field label {
-  display: block;
-  color: var(--soft);
-  font-size: 0.8125rem;
-}
-
-/* 16 px, so that phones do not zoom in when it is touched. */
-.field input {
-  width: 100%;
-  min-height: 2.75rem;
-  border: 0;
-  border-bottom: 1px solid var(--soft);
-  border-radius: 0;
-  padding: 0.25rem 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  font-size: 1rem;
-}
-
-.field input:focus-visible {
-  outline-offset: 0;
-}
-
-.field input[aria-invalid="true"] {
-  border-color: var(--terracotta);
-}
-
-.field-hint,
-.field-problem {
-  margin-top: 0.375rem;
-  color: var(--soft);
-  font-size: 0.8125rem;
-}
-
-.field-problem,
 .checkout-failure {
   color: #96432b;
 }
@@ -178,7 +131,12 @@
 
 .bought {
   display: grid;
-  grid-template-columns: 5rem 1fr;
+  gap: 0.75rem;
+}
+
+.bought li {
+  display: grid;
+  grid-template-columns: 4rem 1fr;
   gap: 1rem;
   align-items: center;
 }
@@ -192,17 +150,9 @@
   text-transform: uppercase;
 }
 
-.bought a,
 .checkout-terms a {
   text-decoration: underline;
   text-underline-offset: 3px;
-}
-
-.bought a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 2.75rem;
-  font-size: 0.8125rem;
 }
 
 .checkout .totals {

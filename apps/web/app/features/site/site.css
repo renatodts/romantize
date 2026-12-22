@@ -329,6 +329,36 @@ main:focus {
   font-size: 0.8125rem;
 }
 
+.bag-link {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 2.75rem;
+  margin-left: 0.625rem;
+  font-size: 0.8125rem;
+  text-transform: uppercase;
+}
+
+.bag-link svg {
+  display: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.2;
+}
+
+/* As wide with one digit as with two, so that the links beside it do not move. */
+.bag-units {
+  min-width: 1.375rem;
+}
+
+.bag-units::before {
+  content: "(";
+}
+
+.bag-units::after {
+  content: ")";
+}
+
 /* Side panels */
 
 .panel {
@@ -490,6 +520,7 @@ main:focus {
   .card a:hover h2,
   .card a:hover h3,
   .header-links a:hover,
+  .bag-link:hover,
   .menu-links a:hover,
   .menu-more a:hover,
   .menu-contact a:hover,
@@ -633,6 +664,7 @@ main:focus {
   }
 
   .header-links,
+  .bag-word,
   .search-link span {
     display: none;
   }
@@ -644,8 +676,30 @@ main:focus {
     margin: 0 -0.625rem 0 auto;
   }
 
-  .search-link svg {
+  .search-link svg,
+  .bag-link svg {
     display: block;
+  }
+
+  .bag-link {
+    gap: 0;
+    min-width: 2.75rem;
+    margin: 0 -0.625rem 0 0;
+    justify-content: center;
+  }
+
+  .search-link:has(~ .bag-link) {
+    margin-right: 0;
+  }
+
+  .bag-units {
+    min-width: 1rem;
+    text-align: center;
+  }
+
+  .bag-units::before,
+  .bag-units::after {
+    content: none;
   }
 
   /* One row, so that the order button of a candle still shows above it. */

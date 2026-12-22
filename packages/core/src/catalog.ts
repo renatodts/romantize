@@ -23,6 +23,8 @@ export interface CatalogSize {
   burnHours: number | null;
   photo: Photo;
   sale: Sale;
+  /** How many units can be bought now, never more than the limit of one purchase. */
+  available: number;
 }
 
 export interface CatalogProduct {

@@ -35,6 +35,8 @@ export interface Item {
   widthCm: number;
   heightCm: number;
   sale: Sale;
+  /** Units nobody holds. */
+  free: number;
 }
 
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -44,7 +46,7 @@ export const isUuid = (value: unknown): value is string => typeof value === "str
 /** A size as the site sells it now, or null when it is not on the site. */
 export async function readItem(queries: Queries, sizeId: unknown, test: boolean): Promise<Item | null> {
   if (!isUuid(sizeId)) return null;
-  const { rows } = await queries.query<Item & { packed: boolean; free: number }>(
+  const { rows } = await queries.query<Item & { packed: boolean }>(
     `SELECT product_sizes.id AS "sizeId", products.name, product_sizes.label,
        product_sizes.price_cents AS "priceCents", product_sizes.weight_g AS "weightG",
        product_sizes.length_cm AS "lengthCm", product_sizes.width_cm AS "widthCm",

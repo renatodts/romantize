@@ -1,21 +1,15 @@
-import {
-  type CatalogProduct,
-  type CatalogSize,
-  type CepAddress,
-  type CustomerField,
-  type FieldProblem,
-  formatPrice,
-  type OrderAccess,
-  type ShippingQuote,
-} from "@romantize/core";
+import { type CepAddress, type CustomerField, type FieldProblem, formatPrice, type OrderAccess } from "@romantize/core";
 import { type FormEvent, useEffect, useRef, useState } from "react";
+import { useRevalidator } from "react-router";
 import { ApiError, api } from "../../components/api";
-import { purchaseQuestion } from "../../components/whatsapp";
+import { bagQuestion } from "../../components/whatsapp";
 import { WhatsappButton } from "../../components/whatsapp-button";
 import { CandlePhoto } from "../site/candle-photo";
 import type { SiteCatalog } from "../site/catalog-reader";
-import { candlePath } from "../site/collections";
+import { Notice } from "../site/notice";
 import { SitePage } from "../site/site-page";
+import { type BagLine, buyable, candles, removeFromBag, totalOf, unitsOf } from "./bag";
+import { LineNote } from "./bag-contents";
 import {
   clearAddress,
   createRequestKeys,
@@ -27,25 +21,17 @@ import {
   tidy,
   tidyForm,
   wholeCep,
+  workingDays,
 } from "./checkout";
 import { Field } from "./field";
 import { TestNotice } from "./test-notice";
+import { changeBag, useBag } from "./use-bag";
+import { codeOf, isStale, useShipping } from "./use-shipping";
 
-interface CheckoutPageProps {
-  site: SiteCatalog;
-  candle: CatalogProduct;
-  size: CatalogSize;
-}
-
-type Shipping = { state: "waiting" | "loading" } | { state: "ready"; quote: ShippingQuote } | { state: "failed"; code: string };
-
-const codeOf = (error: unknown) => (error instanceof ApiError ? error.code : "unknown");
-
-export function CheckoutPage({ site, candle, size }: CheckoutPageProps) {
+export function CheckoutPage({ site }: { site: SiteCatalog }) {
   const [form, setForm] = useState(emptyForm);
   const [problems, setProblems] = useState<Partial<Record<CustomerField, FieldProblem>>>({});
   const [cepNote, setCepNote] = useState<string>();
-  const [shipping, setShipping] = useState<Shipping>({ state: "waiting" });
   const [shippingId, setShippingId] = useState<string>();
   const [failure, setFailure] = useState<string>();
   const [sending, setSending] = useState(false);
@@ -61,22 +47,21 @@ export function CheckoutPage({ site, candle, size }: CheckoutPageProps) {
   const [keys] = useState(() => createRequestKeys(() => crypto.randomUUID()));
 
   const cep = wholeCep(form.cep);
+  const bag = useBag(site);
+  /** What was just ordered. It left the bag, and stays on the screen while the browser opens the order. */
+  const [ordered, setOrdered] = useState<BagLine[] | null>(null);
+  const lines = ordered ?? bag;
+  const bought = buyable(lines ?? []);
+  const items = bought.map(({ id, quantity }) => ({ sizeId: id, quantity }));
+  const itemsCents = totalOf(bought);
+  const { shipping, askAgain } = useShipping(items, itemsCents, cep);
+  const { revalidate } = useRevalidator();
   const quote = shipping.state === "ready" ? shipping.quote : null;
   const option = quote?.options.find(({ id }) => id === shippingId);
-  const priceCents = quote?.priceCents ?? size.priceCents;
-  const question = purchaseQuestion(candle.name, size.label);
+  const question = bagQuestion(bought);
 
-  // A new CEP brings its address and its shipping. An answer about an older one is dropped.
+  // A new CEP brings its address. An answer about an older one is dropped.
   const latest = useRef<string | null>(null);
-  async function readShipping(of: string) {
-    setShipping({ state: "loading" });
-    try {
-      const answer = await api.post<ShippingQuote>("/shipping/quotes", { sizeId: size.id, cep: of });
-      if (latest.current === of) setShipping({ state: "ready", quote: answer });
-    } catch (error) {
-      if (latest.current === of) setShipping({ state: "failed", code: codeOf(error) });
-    }
-  }
   async function readAddress(of: string) {
     try {
       const address = await api.get<CepAddress>(`/cep/${of}`);
@@ -103,9 +88,7 @@ export function CheckoutPage({ site, candle, size }: CheckoutPageProps) {
     if (old) setForm((current) => clearAddress(current, old));
     setCepNote(undefined);
     setShippingId(undefined);
-    if (!cep) return setShipping({ state: "waiting" });
-    void readAddress(cep);
-    void readShipping(cep);
+    if (cep) void readAddress(cep);
   }, [cep]);
 
   const field = (name: CustomerField) => ({
@@ -132,7 +115,7 @@ export function CheckoutPage({ site, candle, size }: CheckoutPageProps) {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (sending) return;
+    if (sending || bought.length === 0) return;
     if (!option) {
       if (!cep) setProblems((current) => ({ ...current, cep: form.cep.trim() ? "invalid" : "required" }));
       setFailure(cep ? "Escolha uma forma de entrega para continuar." : "Digite o CEP para ver as formas de entrega.");
@@ -146,19 +129,22 @@ export function CheckoutPage({ site, candle, size }: CheckoutPageProps) {
     setProblems({});
     const content: OrderContent = {
       ...tidyForm(form),
-      sizeId: size.id,
+      items,
       shippingId: option.id,
-      expected: { priceCents, shippingCents: option.priceCents },
+      expected: { itemsCents, shippingCents: option.priceCents },
     };
     try {
       const { number, key } = await makeOrder(content);
+      setOrdered(bought);
+      changeBag((stored) => removeFromBag(stored, items.map(({ sizeId }) => sizeId)));
       window.location.assign(`/pedidos/${number}#${key}`);
       // The button stays off while the browser leaves the page.
       return;
     } catch (error) {
       if (error instanceof ApiError) setProblems(error.fields as typeof problems);
       const code = codeOf(error);
-      if (["price_changed", "no_shipping", "sold_out"].includes(code) && cep) await readShipping(cep);
+      if (isStale(code)) await revalidate();
+      if (code === "price_changed" || code === "no_shipping") await askAgain();
       fail(code);
     }
     setSending(false);
@@ -177,10 +163,31 @@ export function CheckoutPage({ site, candle, size }: CheckoutPageProps) {
 
   // Coming back from the order, the browser may show this page as it was left.
   useEffect(() => {
-    const back = () => setSending(false);
+    const back = () => {
+      setSending(false);
+      setOrdered(null);
+    };
     window.addEventListener("pageshow", back);
     return () => window.removeEventListener("pageshow", back);
   }, []);
+
+  if (lines && bought.length === 0) {
+    return (
+      <SitePage site={site} isPurchase>
+        <Notice title={lines.length === 0 ? "Sua sacola está vazia" : "Nada na sacola pode ser comprado agora"}>
+          {failure && <p role="alert">{failure}</p>}
+          <a className="button" href="/velas">
+            Ver as velas
+          </a>
+          {lines.length > 0 && (
+            <a className="text-link" href="/sacola">
+              Abrir a sacola
+            </a>
+          )}
+        </Notice>
+      </SitePage>
+    );
+  }
 
   return (
     <SitePage site={site} isPurchase>
@@ -235,13 +242,9 @@ export function CheckoutPage({ site, candle, size }: CheckoutPageProps) {
                 {shipping.state === "loading" && <p>Buscando as formas de entrega…</p>}
                 {shipping.state === "failed" && (
                   <>
-                    <p>
-                      {shipping.code === "offline"
-                        ? "Sem resposta. Confira a internet e tente de novo."
-                        : orderProblem(shipping.code)}
-                    </p>
+                    <p>{orderProblem(shipping.code)}</p>
                     <div className="checkout-help">
-                      <button type="button" className="text-link" onClick={() => cep && void readShipping(cep)}>
+                      <button type="button" className="text-link" onClick={askAgain}>
                         Tentar de novo
                       </button>
                       <WhatsappButton className="text-link" message={question}>
@@ -261,7 +264,7 @@ export function CheckoutPage({ site, candle, size }: CheckoutPageProps) {
                     />
                     <span>
                       {name}
-                      <small>até {days === 1 ? "1 dia útil" : `${days} dias úteis`}</small>
+                      <small>até {workingDays(days)}</small>
                     </span>
                     <strong>{formatPrice(cents)}</strong>
                   </label>
@@ -272,28 +275,28 @@ export function CheckoutPage({ site, candle, size }: CheckoutPageProps) {
 
           <section className="checkout-summary" aria-labelledby="summary">
             <h2 id="summary">Resumo</h2>
-            <div className="bought">
-              <CandlePhoto photo={size.photo} eager />
-              <p>
-                <strong>{candle.name}</strong>
-                {size.label}
-                <a href={candlePath(candle)}>Voltar para a vela</a>
-              </p>
-            </div>
+            <ul className="bought">
+              {lines?.map((line) => (
+                <BoughtLine key={line.id} line={line} />
+              ))}
+            </ul>
+            <a className="text-link" href="/sacola">
+              Mudar a sacola
+            </a>
             <dl className="totals" aria-live="polite">
-              <dt>1 vela</dt>
-              <dd>{formatPrice(priceCents)}</dd>
+              <dt>{candles(unitsOf(bought))}</dt>
+              <dd>{formatPrice(itemsCents)}</dd>
               <dt>Entrega</dt>
               <dd>{option ? formatPrice(option.priceCents) : "a calcular"}</dd>
               <dt className="total">Total</dt>
-              <dd className="total">{option ? formatPrice(priceCents + option.priceCents) : "–"}</dd>
+              <dd className="total">{option ? formatPrice(itemsCents + option.priceCents) : "–"}</dd>
             </dl>
             {failure && (
               <p ref={failureElement} className="checkout-failure" role="alert" tabIndex={-1}>
                 {failure}
               </p>
             )}
-            <button type="submit" className="button" disabled={sending || !ready}>
+            <button type="submit" className="button" disabled={sending || !lines}>
               {sending ? "Preparando o Pix…" : "Pagar com Pix"}
             </button>
             <p className="checkout-terms">
@@ -307,5 +310,19 @@ export function CheckoutPage({ site, candle, size }: CheckoutPageProps) {
         </form>
       </div>
     </SitePage>
+  );
+}
+
+function BoughtLine({ line }: { line: BagLine }) {
+  const { candle, size } = line;
+  return (
+    <li>
+      {size ? <CandlePhoto photo={size.photo} eager /> : <span className="frame" />}
+      <p>
+        <strong>{candle?.name ?? "Vela que saiu do site"}</strong>
+        {"quantity" in line && `${line.quantity} × ${line.size.label}`}
+        <LineNote line={line} />
+      </p>
+    </li>
   );
 }

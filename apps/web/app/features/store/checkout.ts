@@ -23,6 +23,8 @@ export const emptyForm: CustomerForm = {
   state: "",
 };
 
+export const workingDays = (days: number) => (days === 1 ? "1 dia útil" : `${days} dias úteis`);
+
 const digits = (text: string) => text.replace(/\D/g, "");
 
 /** The CEP once all of it is typed. */
@@ -106,10 +108,11 @@ export function orderProblem(code: string) {
   const messages: Record<string, string> = {
     invalid: "Confira os campos marcados.",
     price_changed: "O preço ou o frete mudou agora há pouco. Confira o novo total antes de pagar.",
-    sold_out: "A última unidade deste tamanho acabou de ser reservada. Nada foi cobrado.",
-    not_for_sale: "Esta vela saiu da venda pelo site. Nada foi cobrado.",
+    sold_out: "Não há mais tantas unidades. Confira as novas quantidades antes de pagar. Nada foi cobrado.",
+    not_for_sale: "Uma das velas saiu da venda pelo site. Confira o que ficou antes de pagar. Nada foi cobrado.",
     no_shipping: "Nenhuma transportadora atende este CEP pelo site.",
     unavailable: "Não conseguimos confirmar o frete agora. Tente de novo em instantes.",
+    offline: "Sem resposta. Confira a internet e tente de novo: o mesmo pedido não é feito duas vezes.",
     store_off: "A venda pelo site está fechada agora. Nada foi cobrado.",
     too_many: "Foram muitas tentativas. Espere um pouco antes de tentar de novo.",
   };

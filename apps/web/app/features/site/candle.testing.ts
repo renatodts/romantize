@@ -3,10 +3,12 @@ import type { CatalogCollection, CatalogProduct } from "@romantize/core";
 interface Options extends Partial<Omit<CatalogProduct, "sizes">> {
   prices?: number[];
   labels?: string[];
+  /** Units of each size that can be bought. */
+  available?: number;
 }
 
 /** A candle for a test, with one size per price. */
-export function candle({ prices = [5000], labels = ["100 g", "170 g"], ...rest }: Options): CatalogProduct {
+export function candle({ prices = [5000], labels = ["100 g", "170 g"], available = 0, ...rest }: Options): CatalogProduct {
   const name = rest.name ?? "Calma";
   const slug = rest.slug ?? name.toLowerCase();
   return {
@@ -22,7 +24,8 @@ export function candle({ prices = [5000], labels = ["100 g", "170 g"], ...rest }
     ...rest,
     sizes: prices.map((priceCents, index) => ({
       id: `${slug}-${index}`,
-      sale: "off",
+      sale: available > 0 ? "open" : "off",
+      available,
       label: labels[index] ?? `${index}`,
       priceCents,
       burnHours: null,

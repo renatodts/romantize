@@ -5,9 +5,18 @@ test.use({ baseURL: "http://localhost:4179", cookies: null, locale: "pt-BR" });
 
 const field = (page: Page, name: string) => page.getByRole("textbox", { name });
 
-async function openCheckout(page: Page, slug = "calma") {
+const sideBag = (page: Page) => page.getByRole("dialog", { name: "Sua sacola" });
+
+async function addCandle(page: Page, slug: string, size?: string) {
   await page.goto(`/velas/${slug}`);
-  await page.getByRole("link", { name: "Comprar" }).first().click();
+  if (size) await page.getByRole("button", { name: size, exact: true }).click();
+  await page.getByRole("button", { name: "Adicionar" }).first().click();
+  await expect(sideBag(page)).toBeVisible();
+}
+
+async function openCheckout(page: Page, slug = "calma") {
+  await addCandle(page, slug);
+  await sideBag(page).getByRole("link", { name: "Finalizar compra" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sua compra");
 }
 
@@ -24,7 +33,7 @@ async function fillCustomer(page: Page) {
 const fitsScreen = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
-test("buys one candle, from its page to the confirmed payment", async ({ page }) => {
+test("buys two candles, from their pages to the confirmed payment", async ({ page }) => {
   test.setTimeout(60_000);
   const measured: string[] = [];
   page.on("request", (request) => {
@@ -33,8 +42,10 @@ test("buys one candle, from its page to the confirmed payment", async ({ page })
   // Someone who accepted cookies is not measured here either.
   await page.addInitScript(() => localStorage.setItem("romantize-cookies", "yes"));
   await page.setViewportSize({ width: 390, height: 812 });
-  await openCheckout(page);
+  await addCandle(page, "calma", "100 g");
+  await openCheckout(page, "doce-entardecer");
   await expect(page.getByText("Loja em teste.")).toBeVisible();
+  await expect(page.getByText("2 velas", { exact: true })).toBeVisible();
   await fillCustomer(page);
   await expect(field(page, "CPF")).toHaveValue("529.982.247-25");
   await expect(field(page, "CEP")).toHaveValue("01310-100");
@@ -53,6 +64,10 @@ test("buys one candle, from its page to the confirmed payment", async ({ page })
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Falta só o Pix");
   await expect(page.getByRole("img", { name: "QR code do Pix" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Seu pedido" })).toContainText(total);
+  await expect(page.getByRole("region", { name: "Seu pedido" })).toContainText("1 × Calma, 100 g");
+  await expect(page.getByRole("region", { name: "Seu pedido" })).toContainText("1 × Doce Entardecer, 170 g");
+  // What was bought left the bag.
+  await expect(page.getByRole("link", { name: "Sacola, 0 velas" })).toBeVisible();
   expect(await fitsScreen(page)).toBe(true);
   // Without its key the order stays closed.
   const url = page.url();
@@ -90,14 +105,62 @@ test("a field that is wrong is named and gets the focus", async ({ page }) => {
   await expect(field(page, "Nome completo")).toHaveValue("Ana Souza");
 });
 
-test("the fields wait for the page, so that nothing typed early is lost", async ({ browser }) => {
+test("nothing can be pressed or typed before the page is ready, so nothing is lost", async ({ browser }) => {
   const context = await browser.newContext({ javaScriptEnabled: false });
   const page = await context.newPage();
   await page.goto("http://localhost:4179/velas/calma");
-  const href = await page.getByRole("link", { name: "Comprar" }).first().getAttribute("href");
-  await page.goto(`http://localhost:4179${href}`);
+  await expect(page.getByRole("button", { name: "Adicionar" }).first()).toBeDisabled();
+  await page.goto("http://localhost:4179/checkout");
   await expect(field(page, "Nome completo")).toBeDisabled();
   await context.close();
+});
+
+test("the bag changes quantities, quotes by CEP, and stays in the browser", async ({ page, context }) => {
+  await addCandle(page, "calma", "170 g");
+  const button = page.locator(".candle-buy").getByText("Adicionado");
+  await expect(button).toBeVisible();
+  await expect(page.locator(".candle-buy").getByText("Adicionar")).toBeVisible();
+  const bag = sideBag(page);
+  await expect(bag.getByText("Calma 170 g")).toBeVisible();
+  await expect(bag.locator(".bag-total")).toHaveText(/R\$\s65$/);
+  await bag.getByRole("link", { name: "Abrir a sacola" }).click();
+
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sua sacola");
+  const quantity = page.getByRole("group", { name: "Quantidade de Calma, 170 g" });
+  await expect(quantity.getByRole("button", { name: "Menos uma" })).toHaveAttribute("aria-disabled", "true");
+  await quantity.getByRole("button", { name: "Mais uma" }).click();
+  await expect(quantity).toContainText("2");
+  await expect(page.locator(".bag-total")).toHaveText(/R\$\s130$/);
+  await expect(page.getByRole("link", { name: "Sacola, 2 velas" })).toBeVisible();
+  await field(page, "CEP, para saber o frete").fill("01310100");
+  await expect(page.getByText("Correios SEDEX, até")).toBeVisible();
+
+  // Another tab sees the change, and the first one sees what the other does.
+  const other = await context.newPage();
+  await other.goto("/sacola");
+  await other.getByRole("button", { name: "Remover Calma, 170 g" }).click();
+  await expect(other.getByText("Sua sacola está vazia.")).toBeVisible();
+  await expect(page.getByText("Sua sacola está vazia.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Ver as velas" })).toHaveAttribute("href", "/velas");
+  await page.goto("/checkout");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sua sacola está vazia");
+});
+
+test("units that ended bring the quantity down before anything is ordered", async ({ page }) => {
+  await addCandle(page, "belem");
+  await sideBag(page).getByRole("button", { name: "Mais uma" }).click();
+  await sideBag(page).getByRole("link", { name: "Finalizar compra" }).click();
+  await fillCustomer(page);
+  await page.getByRole("radio").first().check();
+  await page.request.post("/testing/stock/belem/1");
+  await page.getByRole("button", { name: "Pagar com Pix" }).click();
+  await expect(page.getByRole("alert")).toContainText("Não há mais tantas unidades.");
+  await expect(page.getByText("Só resta 1 agora")).toBeVisible();
+  await expect(page.getByText("1 vela", { exact: true })).toBeVisible();
+  await expect(field(page, "Nome completo")).toHaveValue("Ana Souza");
+  await page.getByRole("radio").first().check();
+  await page.getByRole("button", { name: "Pagar com Pix" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Falta só o Pix");
 });
 
 test("a CEP nobody knows leaves the address to be typed", async ({ page }) => {
@@ -159,20 +222,17 @@ test("an answer lost on the way does not make a second order", async ({ page }) 
   expect(requests[0]).toBe(requests[1]);
 });
 
-test("a sold out candle cannot be bought, and WhatsApp stays", async ({ page }) => {
-  await page.goto("/velas/clara-manha");
-  const checkout = await page.getByRole("link", { name: "Comprar" }).first().getAttribute("href");
-  await page.request.post("/testing/sell-out/clara-manha");
-  // The page may show for a few seconds what it read before. The checkout and the API never sell it.
-  await expect(async () => {
-    await page.reload();
-    await expect(page.getByText("Esgotada neste tamanho")).toBeVisible({ timeout: 500 });
-  }).toPass({ timeout: 25_000 });
-  await expect(page.getByRole("link", { name: "Comprar" })).toHaveCount(0);
+test("a sold out candle leaves the order, and WhatsApp stays", async ({ page }) => {
+  await addCandle(page, "clara-manha");
+  await page.request.post("/testing/stock/clara-manha/0");
+  await page.reload();
+  await expect(page.getByText("Esgotada neste tamanho").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Adicionar" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Falar no WhatsApp" })).toBeVisible();
-  const response = await page.goto(checkout ?? "");
-  expect(response?.status()).toBe(404);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Esta vela esgotou");
+  await page.goto("/sacola");
+  await expect(page.getByRole("listitem").getByText("Esgotada neste tamanho")).toBeVisible();
+  await expect(page.getByText("Nada na sacola pode ser comprado agora.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Finalizar compra" })).toHaveCount(0);
 });
 
 test("an order link without its last part explains itself", async ({ page }) => {
