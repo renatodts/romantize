@@ -74,9 +74,10 @@ export function storeRoutes(store: Store | null) {
     answer(c, () => restartPix(store, c.req.param("number"), c.req.header("x-order-key") ?? "")),
   );
 
-  routes.post("/orders/:number/cancel", lookups, (c) =>
-    answer(c, () => cancelOrder(store, c.req.param("number"), c.req.header("x-order-key") ?? "")),
-  );
+  routes.post("/orders/:number/cancel", lookups, async (c) => {
+    const { paid } = await jsonBody(c);
+    return answer(c, () => cancelOrder(store, c.req.param("number"), c.req.header("x-order-key") ?? "", paid === true));
+  });
   // Someone with a list of stolen cards finds out little here.
   const charges = limited({ windowMs: 60 * minute, each: 10, all: 100 });
   routes.post("/orders/:number/card", charges, async (c) => {

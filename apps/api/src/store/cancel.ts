@@ -10,13 +10,15 @@ import type { Store } from "./store.ts";
 /**
  * Calls off an order. One that waits ends its payment first, so that nothing is paid afterwards. A paid one
  * leaves its refund written, and the money goes back even if the gateway is silent now.
+ * `paid` is what the customer was told: whoever agreed to lose nothing sees first that the payment arrived.
  */
-export async function cancelOrder(store: Store, number: string, key: string): Promise<Order> {
+export async function cancelOrder(store: Store, number: string, key: string, paid: boolean): Promise<Order> {
   const id = await openOrder(store.database, number, key);
   const { rows } = await store.database.query<{ status: OrderStatus }>("SELECT status FROM orders WHERE id = $1", [id]);
   if (rows[0]?.status === "awaiting_payment") await cancelWaiting(store, id);
-  // A card or a Pix may have paid it just now. Then the customer sees that, and decides again.
-  else if (rows[0]?.status === "paid") await cancelPaid(store, id);
+  else if (rows[0]?.status === "paid") {
+    if (paid) await cancelPaid(store, id);
+  }
   else if (rows[0]?.status !== "canceled") throw new Refusal("not_cancelable");
   return (await readOrder(store.database, id)).order;
 }

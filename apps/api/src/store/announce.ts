@@ -30,7 +30,8 @@ export async function announce(store: Store, queries: Queries, orderId: string) 
     if (company.email) await queueEmail(queries, name, company.email, order.test, email);
   };
   return {
-    received: () => customer(`order-received:${orderId}`, receivedEmail(letter)),
+    /** Once for the order, and once more with the code when it changes from card to Pix. */
+    received: () => customer(`order-received${order.pix ? "" : "-card"}:${orderId}`, receivedEmail(letter)),
     async paid(stockShort: boolean) {
       await customer(`order-paid:${orderId}`, paidEmail(letter));
       await team(`order-paid-team:${orderId}`, teamEmail(letter, stockShort));

@@ -31,7 +31,7 @@ export function PrivacyPage({ site }: { site: SiteCatalog }) {
             <p>
               Os dados do cartão são digitados em um formulário do Mercado Pago, dentro da página do pedido, e vão direto
               para ele. Nós não vemos nem guardamos o número. Recebemos só um código que serve para uma cobrança, e guardamos
-              o tipo do cartão e as parcelas. Para evitar fraudes, esse formulário também coleta dados do seu aparelho e
+              o número de parcelas e o valor cobrado. Para evitar fraudes, esse formulário também coleta dados do seu aparelho e
               pode guardar cookies. Ele só abre se você escolher pagar com cartão.
             </p>
           )}

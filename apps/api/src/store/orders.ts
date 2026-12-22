@@ -68,10 +68,11 @@ export async function readOrder(queries: Queries, id: string) {
      WHERE order_id = $1 ORDER BY id = $2 DESC NULLS LAST, status = 'paid' DESC, created_at DESC`,
     [id, row.paid_by],
   );
+  // One that was paid twice had the other payment returned before, which is not part of canceling it.
   const refunds = await queries.query<{ waiting: boolean; cents: number }>(
     `SELECT refunds.status = 'waiting' AS waiting, COALESCE(payments.charged_cents, orders.total_cents) AS cents
      FROM refunds JOIN payments ON payments.id = refunds.payment_id JOIN orders ON orders.id = payments.order_id
-     WHERE orders.id = $1`,
+     WHERE orders.id = $1 AND payments.id = COALESCE(orders.paid_by, payments.id)`,
     [id],
   );
   const card = tries.rows.find(({ method }) => method === "card");

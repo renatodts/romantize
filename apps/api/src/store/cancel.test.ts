@@ -53,6 +53,15 @@ describe("an order that waits", () => {
     expect(await refunds()).toEqual([]);
   });
 
+  test("that was paid before the customer asked, unknown to them, stays paid until they agree again", async () => {
+    const access = await shop.order();
+    shop.gateway.last.payment.state = "paid";
+    await shop.notice(shop.gateway.last.id);
+    expect(await answer(shop.cancel(access, false))).toMatchObject({ status: "paid", refund: null, canCancel: true });
+    expect(await refunds()).toEqual([]);
+    expect((await answer(shop.cancel(access))).status).toBe("canceled");
+  });
+
   test("stays as it is while the gateway is silent", async () => {
     const access = await shop.order();
     shop.gateway.error = silence();
@@ -86,7 +95,13 @@ describe("a paid order", () => {
       status: "canceled",
       refund: { state: "waiting", cents: 8590 },
     });
-    expect(await emails()).toEqual(["order-canceled", "order-canceled-team", "order-paid", "order-paid-team"]);
+    expect(await emails()).toEqual([
+      "order-canceled",
+      "order-canceled-team",
+      "order-paid",
+      "order-paid-team",
+      "order-received-card",
+    ]);
     await soon();
     await returnMoney(shop.store);
     expect((await shop.show(access)).refund?.state).toBe("waiting");
@@ -251,7 +266,9 @@ describe("money that should not stay", () => {
     // Its own notice says the same again, and changes nothing.
     await shop.notice("ORD-LATE", { requestId: "r-2" });
     expect(await status()).toBe("paid");
-    expect((await answer(shop.cancel(access))).refund?.state).toBe("done");
+    // Canceling it then gives back one payment, not the two.
+    shop.gateway.keeps = true;
+    expect((await answer(shop.cancel(access))).refund).toEqual({ state: "waiting", cents: 8590 });
   });
 
   test("the same payment read as paid twice is not returned", async () => {
@@ -269,6 +286,15 @@ describe("money that should not stay", () => {
     expect(await shop.show(access)).toMatchObject({ status: "canceled", refund: { state: "done" } });
     expect(await stocks()).toBe(1);
     expect(await emails()).toEqual(expect.arrayContaining(["order-canceled", "order-canceled-team", "payment-returned"]));
+  });
+
+  test("a payment made and returned before the store heard of it ends the order", async () => {
+    const access = await shop.order();
+    shop.gateway.last.payment.state = "refunded";
+    await shop.notice(shop.gateway.last.id);
+    expect(await shop.show(access)).toMatchObject({ status: "canceled", refund: { state: "done", cents: 8390 } });
+    const [email] = await rowsOf("SELECT text FROM outbox_emails WHERE key LIKE 'payment-returned%'");
+    expect(email?.text).not.toContain("repetido");
   });
 
   test("a dispute changes nothing, and is logged", async () => {

@@ -10,6 +10,7 @@ import {
 import { Fields, parseCep } from "../admin/fields.ts";
 import { readSettings } from "../admin/settings.ts";
 import type { Queries } from "../database.ts";
+import { announce } from "./announce.ts";
 import { readCustomer } from "./customer.ts";
 import { pixMinutes } from "./gateways.ts";
 import { startPix } from "./payments.ts";
@@ -160,6 +161,8 @@ export async function createOrder(store: Store, body: Record<string, unknown>): 
         [id, item.sizeId, item.name, item.label, item.priceCents, item.quantity],
       );
     }
+    // With a Pix the email waits for its code.
+    if (payment === "card") await (await announce(store, queries, id)).received();
     return { access: { number, key }, id };
   });
 

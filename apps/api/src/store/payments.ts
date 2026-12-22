@@ -234,6 +234,7 @@ async function markReturned(store: Store, payment: Charged, chargedCents: number
          ORDER BY created_at LIMIT 1)) AS paid_by FROM orders WHERE id = $1 FOR UPDATE`,
       [payment.order_id],
     );
+    const { rows: before } = await queries.query<{ status: string }>("SELECT status FROM payments WHERE id = $1", [payment.id]);
     await queries.query("UPDATE payments SET status = 'paid', charged_cents = COALESCE(charged_cents, $2) WHERE id = $1", [
       payment.id,
       chargedCents,
@@ -245,9 +246,14 @@ async function markReturned(store: Store, payment: Charged, chargedCents: number
     );
     if (!news[0]) return;
     const order = rows[0];
-    const outside = order?.status === "paid" && order.paid_by === payment.id;
+    // Or it was paid and returned there before the store heard of either. One given up long ago changes nothing.
+    const unseen = ["awaiting_payment", "expired"].includes(order?.status ?? "") && before[0]?.status !== "closed";
+    const outside = unseen || (order?.status === "paid" && order.paid_by === payment.id);
     if (outside) {
-      await queries.query("UPDATE orders SET status = 'canceled', canceled_at = now() WHERE id = $1", [payment.order_id]);
+      await queries.query("UPDATE orders SET status = 'canceled', canceled_at = now(), paid_by = $2 WHERE id = $1", [
+        payment.order_id,
+        payment.id,
+      ]);
     }
     const emails = await announce(store, queries, payment.order_id);
     if (outside) await emails.canceled("outside");

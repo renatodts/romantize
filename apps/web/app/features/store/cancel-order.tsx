@@ -36,9 +36,9 @@ export function CancelOrder({ order, onOrder, onReload }: CancelOrderProps) {
     setState("sending");
     setFailure(undefined);
     try {
-      const after = await api.post<Order>(`/orders/${order.number}/cancel`, {}, readKey());
+      const after = await api.post<Order>(`/orders/${order.number}/cancel`, { paid }, readKey());
       // It was paid at the same moment, so what the customer agreed to is no longer what would happen.
-      if (after.status === "paid") setFailure("O pagamento acabou de chegar, então o pedido não foi cancelado.");
+      if (after.status === "paid" && !paid) setFailure("O pagamento acabou de chegar, então o pedido não foi cancelado.");
       onOrder(after);
     } catch (error) {
       setFailure(problems[codeOf(error)] ?? "Não conseguimos cancelar agora. Tente de novo em instantes.");

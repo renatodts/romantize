@@ -88,8 +88,14 @@ export const receivedEmail = (letter: Letter) =>
   write(letter.order, `Recebemos seu pedido ${letter.order.number}`, [
     { title: `Recebemos seu pedido ${letter.order.number}` },
     { text: summary(letter.order) },
-    { text: "Para concluir, pague com o Pix copia e cola. Ele vale por uma hora, e as velas ficam reservadas enquanto isso." },
-    { code: letter.order.pix?.code ?? "" },
+    ...(letter.order.pix
+      ? [
+          {
+            text: "Para concluir, pague com o Pix copia e cola. Ele vale por uma hora, e as velas ficam reservadas enquanto isso.",
+          },
+          { code: letter.order.pix.code },
+        ]
+      : [{ text: "As velas ficam reservadas por uma hora. Na página do pedido você paga e acompanha." }]),
     { link: "Ver o pedido", url: letter.link },
     ...contact(letter),
   ]);
@@ -136,9 +142,9 @@ export const returnedEmail = (letter: Letter, cents: number) =>
   write(letter.order, `Dinheiro devolvido, pedido ${letter.order.number}`, [
     { title: "Dinheiro devolvido" },
     { text: `Devolvemos ${formatPrice(cents)} do pedido ${letter.order.number}, pelo mesmo meio do pagamento. ${refundTime()}` },
-    ...(letter.order.status === "canceled"
-      ? []
-      : [{ text: "Era um pagamento repetido. O seu pedido continua valendo, e nada muda nele." }]),
+    ...(letter.order.status === "paid"
+      ? [{ text: "Era um pagamento repetido. O seu pedido continua valendo, e nada muda nele." }]
+      : []),
     { link: "Ver o pedido", url: letter.link },
     ...contact(letter),
   ]);

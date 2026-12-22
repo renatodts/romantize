@@ -38,7 +38,7 @@ test("an approved card pays the order, with its installments and interest", asyn
     card: { state: "paid", installments: 3, chargedCents: 8590 },
   });
   expect(shop.gateway.charges).toMatchObject([{ cents: 8390, method: "visa", type: "credit_card", installments: 3 }]);
-  const { rows } = await shop.database.query<{ text: string }>("SELECT text FROM outbox_emails");
+  const { rows } = await shop.database.query<{ text: string }>("SELECT text FROM outbox_emails WHERE key LIKE 'order-paid%'");
   expect(rows).toHaveLength(2);
   for (const { text } of rows) expect(text).toContain("cartão em 3 vezes, R$ 85,90 no total");
 });
@@ -247,4 +247,14 @@ test("the same request with another way to pay is the same order", async () => {
   const form = shop.form();
   const first = await (await shop.post("/orders", form)).json();
   expect(await (await shop.post("/orders", { ...form, payment: "card" })).json()).toEqual(first);
+});
+
+test("an order by card gets an email with its link at once, and the code if it changes to Pix", async () => {
+  const access = await shop.order({ payment: "card" });
+  const emails = async () =>
+    (await shop.database.query("SELECT split_part(key, ':', 1) AS key, text FROM outbox_emails ORDER BY key")).rows;
+  expect(await emails()).toEqual([{ key: "order-received-card", text: expect.stringContaining(`#${access.key}`) }]);
+  await shop.post(`/orders/${access.number}/payment`, {}, { "x-order-key": access.key });
+  const [pix] = await emails();
+  expect(pix).toEqual({ key: "order-received", text: expect.stringContaining("copia e cola") });
 });
