@@ -16,10 +16,15 @@ export interface Taken {
  */
 export async function takeMessage(store: Store, body: unknown, came: { direction: "in" | "read"; id: string }): Promise<Taken> {
   const { type, data } = record(body);
-  const { id, version } = record(data);
-  const about = { ...came, type: String(type ?? ""), subject: String(id ?? "") };
+  const { id, version, requestId } = record(data);
+  const about = { ...came, type: String(type ?? ""), subject: String(id ?? (type === "message.changed" ? requestId : "") ?? "") };
   try {
     const message = readMessage(body);
+    if (message.type === "message.changed") {
+      // The store asked for no message yet, so it knows none of them.
+      await noteMessage(store.database, { ...about, subject: message.data.requestId, result: "ignored" });
+      return { applied: false };
+    }
     const taken: Taken = isAboutContact(message)
       ? { applied: await takeContact(store, message.data) }
       : await takeSale(store, message.data);

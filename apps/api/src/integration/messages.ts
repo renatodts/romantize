@@ -11,12 +11,25 @@ export type Message =
   | { type: "contact.changed"; data: ChangedContact }
   | { type: "contact.deleted"; data: DeletedContact }
   | { type: "sale.won"; data: WonSale }
-  | { type: "sale.lost"; data: LostSale };
+  | { type: "sale.lost"; data: LostSale }
+  | { type: "message.changed"; data: ChangedMessage };
+
+/** How a WhatsApp message that the store asked for ended. */
+export interface ChangedMessage {
+  requestId: string;
+  status: "sent" | "failed";
+}
 
 /** Reads the body of a message. Throws a `WrongField` at the first thing it cannot understand. */
 export function readMessage(body: unknown): Message {
   const { type, data: given } = record(body);
   const data = record(given);
+  if (type === "message.changed") {
+    const { requestId, status } = data;
+    if (!isUuid(requestId)) throw new WrongField("data.requestId");
+    if (status !== "sent" && status !== "failed") throw new WrongField("data.status");
+    return { type, data: { requestId, status } };
+  }
   if (type !== "contact.changed" && type !== "contact.deleted" && type !== "sale.won" && type !== "sale.lost") {
     throw new WrongField("type");
   }
@@ -24,7 +37,7 @@ export function readMessage(body: unknown): Message {
   const { version } = data;
   if (typeof version !== "number" || !Number.isSafeInteger(version) || version < 1) throw new WrongField("data.version");
   if (type === "contact.deleted") return { type, data: { id, version, deleted: true } };
-  if (type === "contact.changed") return { type, data: { ...readContact(data, "data"), version } };
+  if (type === "contact.changed") return { type, data: { ...readContact(data, "data"), version, conversationUrl: readAddress(data.conversationUrl) } };
   if (type === "sale.lost") return { type, data: { id, version, lost: true } };
   const discountCents = readCents(data.discountCents, "data.discountCents") ?? 0;
   const shippingCents = readCents(data.shippingCents, "data.shippingCents");
@@ -62,6 +75,12 @@ function readTime(value: unknown, field: string) {
   const time = new Date(isTime ? value : Number.NaN);
   if (Number.isNaN(time.getTime())) throw new WrongField(field);
   return time;
+}
+
+/** An address in https, or empty. */
+function readAddress(value: unknown) {
+  if (typeof value !== "string" || value.length > 1000 || value.includes("\0") || !URL.canParse(value)) return "";
+  return new URL(value).protocol === "https:" ? value : "";
 }
 
 /** What is not a phone number or an email is left empty, because the customer can still correct it. */

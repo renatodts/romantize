@@ -47,6 +47,7 @@ const types: Record<string, string> = {
   "sale.won": "Venda ganha",
   "sale.lost": "Venda perdida",
   "order.changed": "Pedido",
+  "message.changed": "Envio de mensagem",
 };
 
 const results: Record<IntegrationMessage["result"], string> = {
