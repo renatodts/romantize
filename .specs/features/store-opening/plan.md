@@ -3,7 +3,7 @@
 **Approved**: 2026-12-22 - user: "Quero que você assuma esse projeto como a minha software factory. Só me chame quando precisar resolver questões que você não pode ser proativo por motivos importantes." (standing mandate of 2026-12-21, given before this plan was written; he has not read this plan. He approved the stage in the architecture document. It does not cover opening the store, the live site, the domain, credentials, real charges or spending)
 **Settled mid-build:** none
 **Review:** sent at 2032bfc
-**Fix pass:** pending
+**Fix pass:** done - the guide names the three real Christmas addresses; a wrong SITE_URL no longer hides the orders that were paid; an account that does not say whose it is makes no payment; a label begun in test is not paid by the real store; "Sacola" ends at the edge of the header; how long an address is kept is true in the privacy page
 **Break the plan:** round 1 - critical: 1, high: 5 - a store that turned off over a setting left paid customers without their order page, refund or parcel, so "sells nothing new" is now apart from "serves the orders it has"; selling also needs the panel; test credentials that look real are told apart as far as possible, and the rest is said; the team is warned before Melhor Envio's access ends; a backup of production blocks the opening; the texts no longer promise an erasure that nothing does
 
 ## Problem

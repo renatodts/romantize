@@ -44,8 +44,9 @@ export async function checkStore(env: NodeJS.ProcessEnv, database: Database): Pr
 async function mercadoPagoAccount(token?: string): Promise<Finding[]> {
   if (!token) return [];
   try {
-    const { test, name } = await accountOf(token);
+    const { known, test, name } = await accountOf(token);
     if (test) return [missing(`Mercado Pago: the token is of a test account, ${name}`)];
+    if (!known) return [unchecked("Mercado Pago did not say whose the token is, and the store refuses it while it does not")];
     return [
       ready(`Mercado Pago: the money goes to the account ${name}`),
       note("Mercado Pago: confirm there that both keys come from \"Credenciais de produção\". Nothing here can tell"),

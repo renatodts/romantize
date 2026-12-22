@@ -128,7 +128,7 @@ export function PrivacyPage({ site }: { site: SiteCatalog }) {
       <h2>Como protegemos</h2>
       <p>
         O site só funciona com conexão segura, e a equipe entra no painel com senha e um código que muda a cada 30
-        segundos. Usamos por alguns minutos o endereço de internet do seu aparelho para barrar quem abusa do site. Nenhum sistema é infalível. Se acontecer algo com os seus dados que possa prejudicar você, avisamos
+        segundos. Usamos por até uma hora o endereço de internet do seu aparelho para barrar quem abusa do site. Nenhum sistema é infalível. Se acontecer algo com os seus dados que possa prejudicar você, avisamos
         você e a Autoridade Nacional de Proteção de Dados, a ANPD.
       </p>
 

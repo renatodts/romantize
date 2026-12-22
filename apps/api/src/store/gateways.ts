@@ -216,14 +216,15 @@ function firstPayment(order: unknown) {
 
 /**
  * Whose the credential is, and whether that is a test account. A real one looks the same and would charge
- * real money, so anything but a clear yes is a no.
+ * real money, so anything but a clear yes is a no. `known` is false when the answer does not say.
  */
 export async function accountOf(token: string, base = "https://api.mercadopago.com") {
   const answer = await callService("Mercado Pago", `${base}/users/me`, {
     headers: { authorization: `Bearer ${token}` },
   });
   const { tags, nickname, id } = record(answer);
-  return { test: Array.isArray(tags) && tags.includes("test_user"), name: `${nickname ?? "no name"} (${id ?? "no id"})` };
+  const known = Array.isArray(tags) && id !== undefined && id !== null;
+  return { known, test: Array.isArray(tags) && tags.includes("test_user"), name: `${nickname ?? "no name"} (${id ?? "no id"})` };
 }
 
 /** Checks the signature Mercado Pago puts on a notice about `dataId`. */

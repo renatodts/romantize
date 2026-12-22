@@ -75,6 +75,8 @@ export async function buyLabel(store: Store, author: Author, number: string, bod
   if (invoiceKey === null) fields.refuse("invoiceKey", "required");
   if (!fields.valid || !agreed) throw new Refusal("invalid", fields.problems);
 
+  // Also when one was begun before the store changed its kind.
+  if (order.test !== store.test) throw new Refusal("no_label");
   const before = await store.database.transaction((queries) => liveParcel(queries, order.id));
   // Another can be bought once the carrier confirms that this one is no longer good.
   if (before?.canceling) throw new Refusal("not_now");

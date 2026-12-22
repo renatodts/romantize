@@ -379,10 +379,6 @@ main:focus {
 }
 
 /* As wide with one digit as with two, so that the links beside it do not move. */
-.bag-units {
-  min-width: 1.375rem;
-}
-
 .bag-units::before {
   content: "(";
 }

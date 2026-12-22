@@ -5,7 +5,7 @@ import { type FindAddress, viaCep } from "./addresses.ts";
 import { type Labels, melhorEnvioLabels, simulatedLabels } from "./carrier-labels.ts";
 import { melhorEnvio, production, type QuoteShipping, sandbox, simulatedCarriers } from "./carriers.ts";
 import { accountOf, type Gateway, mercadoPago, simulatedGateway } from "./gateways.ts";
-import { isHome, isTestToken, liveGaps, type OrderKinds, tokenEnd } from "./opening.ts";
+import { home, isHome, isTestToken, liveGaps, type OrderKinds, tokenEnd } from "./opening.ts";
 import { type Mailer, resend } from "./outbox.ts";
 import { ServiceError } from "./outside.ts";
 
@@ -51,17 +51,18 @@ export function readStore(env: NodeJS.ProcessEnv, database: Database, kinds: Ord
   const mode = env.STORE_MODE;
   if (mode && mode !== "test" && mode !== "live") console.warn("STORE_MODE only knows the values test and live");
   if (mode !== "live" && !kinds.real && mode !== "test") return null;
+  if (mode === "live" || kinds.real) return liveStore(env, database, kinds);
   if (!env.SITE_URL || !URL.canParse(env.SITE_URL)) {
     console.warn("the store is off: SITE_URL is not an address");
     return null;
   }
-  return mode === "live" || kinds.real ? liveStore(env, database, kinds) : testStore(env, database);
+  return testStore(env, database, new URL(env.SITE_URL).origin);
 }
 
-function common(env: NodeJS.ProcessEnv, database: Database) {
+function common(env: NodeJS.ProcessEnv, database: Database, siteUrl: string) {
   return {
     database,
-    siteUrl: new URL(env.SITE_URL ?? "").origin,
+    siteUrl,
     findAddress: viaCep(),
     simulation: simulatedGateway(database),
     simulatedLabels: simulatedLabels(database),
@@ -72,11 +73,11 @@ function common(env: NodeJS.ProcessEnv, database: Database) {
 
 const contactOf = (database: Database) => async () => (await readSettings(database)).company.email;
 
-function testStore(env: NodeJS.ProcessEnv, database: Database): Store {
+function testStore(env: NodeJS.ProcessEnv, database: Database, siteUrl: string): Store {
   const { MERCADO_PAGO_TOKEN, MERCADO_PAGO_PUBLIC_KEY, MELHOR_ENVIO_TOKEN, RESEND_KEY, EMAIL_FROM } = env;
   const missing = Object.entries({ MERCADO_PAGO_TOKEN, MELHOR_ENVIO_TOKEN, RESEND_KEY }).filter(([, key]) => !key);
   console.log(`the store is on, in test. Simulated: ${missing.map(([name]) => name).join(", ") || "nothing"}`);
-  const parts = common(env, database);
+  const parts = common(env, database, siteUrl);
   const { simulation } = parts;
   return {
     ...parts,
@@ -101,9 +102,11 @@ function liveStore(env: NodeJS.ProcessEnv, database: Database, kinds: OrderKinds
   // A copy of the store at another address must not act on real orders.
   const { MERCADO_PAGO_TOKEN = "", MERCADO_PAGO_PUBLIC_KEY, MELHOR_ENVIO_TOKEN, RESEND_KEY, EMAIL_FROM }: NodeJS.ProcessEnv =
     isHome(env) ? env : {};
+  // Whoever paid still opens the order, even when the address in the settings is wrong.
+  const siteUrl = env.SITE_URL && URL.canParse(env.SITE_URL) ? new URL(env.SITE_URL).origin : home;
   const token = isTestToken(MERCADO_PAGO_TOKEN) ? "" : MERCADO_PAGO_TOKEN;
   return {
-    ...common(env, database),
+    ...common(env, database, siteUrl),
     test: false,
     sells: gaps.length === 0,
     quoteShipping: MELHOR_ENVIO_TOKEN ? melhorEnvio(MELHOR_ENVIO_TOKEN, production) : async () => noCredential("Melhor Envio"),
@@ -154,17 +157,17 @@ export const onlyTestAccount = (token: string, simulation: Gateway, base?: strin
 
 /** Mercado Pago when its account is not a test one. With any other answer, no payment is made or ended. */
 export const onlyRealAccount = (token: string, base?: string) =>
-  byAccount(token, base, (test) => {
-    if (!test) return mercadoPago(token, { test, base });
-    throw new ServiceError("Mercado Pago", 0, "test_account");
+  byAccount(token, base, (test, known) => {
+    if (test || !known) throw new ServiceError("Mercado Pago", 0, test ? "test_account" : "unknown_account");
+    return mercadoPago(token, { test, base });
   });
 
 /** Asks once whose the credential is. An answer that did not come is asked for again at the next payment. */
-function byAccount(token: string, base: string | undefined, choose: (test: boolean) => Gateway) {
+function byAccount(token: string, base: string | undefined, choose: (test: boolean, known: boolean) => Gateway) {
   let answer: Promise<Gateway> | undefined;
   return () => {
     answer ??= accountOf(token, base)
-      .then(({ test }) => choose(test))
+      .then(({ test, known }) => choose(test, known))
       .catch((error: Error) => {
         console.error(`no payment works for now, because of the account of MERCADO_PAGO_TOKEN: ${error.message}`);
         answer = undefined;

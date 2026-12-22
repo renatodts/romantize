@@ -24,7 +24,7 @@ Do not move `romantize.com`, set `STORE_MODE=live` or buy anything without his e
 ## 3. Moving the domain
 
 1. Copy the Christmas contacts (see "Copying the Natal contacts" in [development.md](development.md)).
-2. Check on production, before the move, that `/natal-2026/belem`, `/natal-2026/estrela` and `/natal-2026/redencao` answer. They are printed in QR codes.
+2. Check on production, before the move, that `/natal-2026/belem/`, `/natal-2026/grande-alegria/` and `/natal-2026/tesouros/` answer. They are printed in QR codes.
 3. **Owner's go-ahead**: point `romantize.com` and `www` to the server. On Cloudflare the records must be **DNS only** (grey cloud). Behind its proxy every visitor would share a few addresses, and the limits by address would lock out customers.
 4. Copy the contacts again, open the three Christmas pages on a phone, and invite the team.
 

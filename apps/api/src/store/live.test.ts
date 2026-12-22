@@ -106,6 +106,26 @@ describe("one kind of orders", () => {
     expect(readStore(env, database, kinds)).toMatchObject({ test: false, sells: false });
   });
 
+  test.each([undefined, "", "romantize.com"])("a real order is served even with SITE_URL as %j", async (SITE_URL) => {
+    const { database } = await createTestStore();
+    const store = readStore({ ...complete, SITE_URL }, database, real);
+    expect(store).toMatchObject({ test: false, sells: false, siteUrl: "https://romantize.com", sendEmail: null });
+  });
+
+  test("a label begun in test is not paid by the real store", async () => {
+    const shop = await createTestStore();
+    const { number } = await shop.paidOrder();
+    const { priceCents } = (await (await shop.team(number, "label")).json()) as { priceCents: number };
+    shop.labels.refuses.pay = "sem saldo";
+    await shop.team(number, "label", { priceCents });
+    shop.labels.refuses = {};
+    expect(await shop.count("shipments")).toBe(1);
+    shop.store.test = false;
+    expect((await shop.team(number, "label", { priceCents })).status).toBe(409);
+    expect(shop.labels.paid).toEqual([]);
+    shop.store.test = true;
+  });
+
   test("the database says which ones it has", async () => {
     const shop = await createTestStore({ test: false });
     expect(await orderKinds(shop.database)).toEqual(none);
@@ -146,7 +166,7 @@ describe("a payment for real", () => {
   const request = { reference: "ref", cents: 8390, key: "k", payer: { name: " Ana Maria Souza ", email: "a@b.c", cpf: "52998224725" } };
 
   test("goes with the customer's name, email and CPF", async () => {
-    answers = { [me]: [200, { tags: [] }], [orders]: [201, pix("https://www.mercadopago.com.br/t")] };
+    answers = { [me]: [200, { id: 1, tags: [] }], [orders]: [201, pix("https://www.mercadopago.com.br/t")] };
     const gateway = await (await store())?.gateway();
     await gateway?.createPix(request);
     const identification = { type: "CPF", number: "52998224725" };
@@ -160,17 +180,18 @@ describe("a payment for real", () => {
   test.each([
     ["a test account", [200, { tags: ["test_user"] }], "test_account"],
     ["an account that cannot be read", [500, {}], "500"],
+    ["an answer that does not say whose it is", [200, {}], "unknown_account"],
   ] as const)("is refused with %s, and nothing is simulated", async (_, answer, why) => {
     answers = { [me]: [...answer] };
     const live = await store();
     await expect(live?.gateway()).rejects.toThrow(why);
     // It is asked again, so putting it right does not need a restart.
-    answers = { [me]: [200, { tags: [] }] };
+    answers = { [me]: [200, { id: 1, tags: [] }] };
     expect((await live?.gateway())?.name).toBe("mercado-pago");
   });
 
   test("is refused when the Pix is of the sandbox", async () => {
-    answers = { [me]: [200, {}], [orders]: [201, pix("https://www.mercadopago.com.br/sandbox/payments/1")] };
+    answers = { [me]: [200, { id: 1, tags: [] }], [orders]: [201, pix("https://www.mercadopago.com.br/sandbox/payments/1")] };
     const gateway = await (await store())?.gateway();
     await expect(gateway?.createPix(request)).rejects.toThrow("sandbox_pix");
   });
