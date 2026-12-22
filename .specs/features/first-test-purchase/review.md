@@ -1,4 +1,5 @@
 verified_sha: c9409f715f29ab6e6668fd97d8b4393fca1dcc0b
+fix_pass_sha: 9f395487d0ca5c2883dd5e6ec41d363c7425b468
 
 # Review: first purchase, in the test store
 
