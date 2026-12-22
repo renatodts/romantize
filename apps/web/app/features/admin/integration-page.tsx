@@ -80,6 +80,7 @@ export function IntegrationPage({ first, contacts, q }: IntegrationPageProps) {
               ["Receber contatos e vendas", status.receives ? "Ligado" : "Desligado"],
               ["Deixar o CRM ler a loja", status.isRead ? "Ligado" : "Desligado"],
               ["Avisar dos pedidos", sending],
+              ...(status.writes ? [["Enviar mensagens pelo CRM", "Ligado"] as const] : []),
               ["Reler o que mudou lá", status.feeds ? "Ligado, a cada 10 minutos" : "Desligado"],
             ]}
           />

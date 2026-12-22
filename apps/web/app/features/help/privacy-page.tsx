@@ -36,7 +36,7 @@ export function PrivacyPage({ site }: { site: SiteCatalog }) {
           </p>
           <p>
             O nosso sistema de atendimento pelo WhatsApp também recebe o seu nome, WhatsApp e email, as velas, o valor e o
-            andamento do pedido, para quem conversa com você saber do que se trata. O CPF e o endereço não vão para ele. Quando
+            andamento do pedido, para quem conversa com você saber do que se trata, e envia as mensagens que escrevemos para você. O CPF e o endereço não vão para ele. Quando
             você combina uma compra pelo WhatsApp, ele manda para cá o seu contato e o que foi combinado.
           </p>
           <p>

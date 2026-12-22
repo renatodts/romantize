@@ -3,7 +3,7 @@ import { Ellipsis } from "lucide-react";
 import { CardMenu } from "./card-menu";
 import { type Act, cardName, mainOf, type Panel, writePanelOf } from "./card-words";
 import { menuItems } from "./purchase-menu";
-import { TalkButton, Ways } from "./send-button";
+import { chatOf, TalkButton, Ways } from "./send-button";
 import { Button } from "./ui/button";
 import { useActs } from "./use-acts";
 import { useOpen } from "./use-open";
@@ -34,7 +34,7 @@ export function CardActions({ card, onDone }: { card: BoardCard; onDone: () => P
           <Ways
             card={card}
             link={card.whatsapp ? messageLink(card, messageKind(card)) : null}
-            channel={card.whatsapp ? "whatsapp" : "email"}
+            channel={card.whatsapp ? chatOf(card) : "email"}
             onChoose={(channel) => opens(card, main.panel, channel)}
           >
             {mainButton}

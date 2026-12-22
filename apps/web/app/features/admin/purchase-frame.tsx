@@ -1,11 +1,11 @@
 import type { BoardCard, BoardColumn } from "@romantize/core";
-import { ArrowLeft, ArrowRightLeft, Copy, Ellipsis, X } from "lucide-react";
+import { ArrowLeft, ArrowRightLeft, Copy, Ellipsis, ExternalLink, X } from "lucide-react";
 import { createContext, type ReactNode, useContext, useId, useState } from "react";
 import { createPortal } from "react-dom";
 import { CardMenu, type MenuItem } from "./card-menu";
 import { cardName, whenTime } from "./card-words";
 import type { Moment } from "./purchase-history";
-import { copyText, TalkButton } from "./send-button";
+import { ConversationLink, copyText, TalkButton } from "./send-button";
 import { Alert, AlertDescription, AlertTitle } from "./ui/alert";
 import { Button } from "./ui/button";
 import { cn } from "./ui/cn";
@@ -285,7 +285,16 @@ export function Customer({ card, whatsapp, email, cpf, address = [], onWrite }: 
     <section className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:gap-2.5">
       <h3 className="text-[15px] font-semibold max-lg:sr-only lg:mb-1.5">Cliente</h3>
       <div className={cn("grid gap-2.5 text-[14.5px]", phoneBox)}>
-        {whatsapp && <p>{whatsapp}</p>}
+        {whatsapp && (
+          <p className="flex items-center justify-between gap-3">
+            {whatsapp}
+            {card.conversationUrl && (
+              <a href={card.conversationUrl} target="_blank" rel="noreferrer" className="-my-3 flex min-h-11 items-center gap-2 underline-offset-4 hover:underline lg:hidden">
+                Ver conversa <ExternalLink className="size-[18px]" aria-hidden="true" />
+              </a>
+            )}
+          </p>
+        )}
         {email && <p className="break-all">{email}</p>}
         {cpf && <p>CPF {cpf}</p>}
       </div>
@@ -306,7 +315,10 @@ export function Customer({ card, whatsapp, email, cpf, address = [], onWrite }: 
             </Button>
           </div>
         )}
-      {onWrite && <TalkButton card={card} onWrite={onWrite} label="Escrever" className="max-lg:hidden" />}
+      <div className="flex flex-wrap gap-2 max-lg:hidden">
+        {onWrite && <TalkButton card={card} onWrite={onWrite} label="Escrever" className="flex-1" />}
+        {card.conversationUrl && <ConversationLink url={card.conversationUrl} label={onWrite ? "Ver conversa" : "Ver conversa no CRM"} className="flex-1" />}
+      </div>
     </section>
   );
 }

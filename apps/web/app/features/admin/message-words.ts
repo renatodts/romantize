@@ -33,13 +33,10 @@ export function messageOf(card: BoardCard, kind: MessageKind = messageKind(card)
   return { kind, text: `${hello} ${textOf(card, kind)}`, link: messageLink(card, kind) };
 }
 
-/** The text and the link, as they go to WhatsApp. */
-export const wholeText = (text: string, link: string | null) => (link ? `${text.trim()}\n${link}` : text.trim());
-
 /** `loja.com/venda/…`: the id and the key say nothing to a person. */
 export const shortLink = (link: string) => link.replace(/^https?:\/\/([^/\s]+\/[^/\s]+\/)\S+$/, "$1…");
 
-export const channelNames = { whatsapp: "WhatsApp", email: "email" } as const;
+export const channelNames = { whatsapp: "WhatsApp", crm: "WhatsApp", email: "email" } as const;
 
 const names: Record<MessageKind, [name: string, sent: string]> = {
   link: ["Link", "enviado"],
@@ -61,12 +58,75 @@ export function describeSent({ kind, channel, state }: Pick<TeamMessage, "kind" 
     failed: `${by} não saiu`,
     held: `${by} não saiu: a loja em teste só escreve para a equipe`,
     dropped: `${by} não precisou sair`,
+    unsure: `${by}: não sabemos se saiu`,
   };
   return `${name} ${ends[state]}`;
 }
 
-/** When the same message last went, for whoever is about to send it again. */
-export function lastSent(messages: TeamMessage[], kind: MessageKind, now: Date) {
+/** When the same message last went, for whoever is about to send it again. The CRM may have sent the link by itself. */
+export function lastSent(card: BoardCard, messages: TeamMessage[], kind: MessageKind, now: Date) {
   const last = messages.find((message) => message.kind === kind && (message.state === "sent" || message.state === "waiting"));
+  const byCrm = kind === "link" && card.kind === "sale" ? card.crmSentAt : null;
+  if (byCrm && (!last || byCrm > last.at)) return `Já enviada ${whenTime(byCrm, now)}, pelo CRM.`;
   return last ? `Já enviada ${whenTime(last.at, now)}, por ${channelNames[last.channel]}.` : null;
+}
+
+/** Whether a link that the CRM says that it sent is one that the store asked for, which is told already. */
+export const isOwnLink = (sentAt: string, messages: TeamMessage[]) =>
+  messages.some(({ channel, kind, state, at }) => {
+    const after = Date.parse(sentAt) - Date.parse(at);
+    // The clocks may differ, and the message waits for a while in the queue.
+    return channel === "crm" && kind === "link" && state !== "failed" && Math.abs(after) < 16 * 60_000;
+  });
+
+const reasons = new Map(Object.entries({
+  not_ready: "O CRM ainda não envia mensagens pela loja.",
+  busy: "O CRM recebeu pedidos demais. Espere um minuto e tente de novo.",
+  unavailable: "O CRM está fora do ar agora.",
+  store_off: "A loja está desligada no CRM.",
+  whatsapp_disconnected: "O WhatsApp da loja está desconectado no CRM.",
+  no_whatsapp: "O CRM não achou o WhatsApp do cliente.",
+  not_on_whatsapp: "Este número não tem WhatsApp.",
+  lookup_limit: "O CRM já consultou todos os números novos que podia hoje.",
+  lookup_failed: "O CRM não conseguiu conferir este número agora.",
+  test_number_only: "Em teste, o CRM só escreve para os números da lista dele.",
+  ambiguous_contact: "Mais de um contato tem este número no CRM. Junte os dois por lá.",
+  expired: "Ela ficou 10 minutos na fila do CRM, e passou do prazo.",
+  send_error: "O WhatsApp não aceitou a mensagem.",
+}));
+
+/** Why a message by the CRM did not leave: what the CRM wrote about it, or what its code means. */
+export function whyFailed({ problem, said }: Pick<TeamMessage, "problem" | "said">) {
+  const status = /^status_(\d+)$/.exec(problem)?.[1];
+  if (status) return `O CRM não aceitou o pedido da loja (resposta ${status}). Veja a página Integração.`;
+  return said || (reasons.get(problem) ?? "O CRM não disse por quê.");
+}
+
+export interface Held {
+  title: string;
+  text: string;
+  /** Whether another one can be written, by whoever looked at the conversation. */
+  free: boolean;
+}
+
+/** What to do about the last message while nobody knows if it left. Null when it holds nothing. */
+export function heldBy(messages: TeamMessage[], hasConversation: boolean, now: Date): Held | null {
+  const last = messages[0];
+  if (!last?.freeAt) return null;
+  const free = Date.parse(last.freeAt) <= now.getTime();
+  const look = hasConversation ? "Veja na conversa" : "Veja no CRM";
+  if (last.state === "waiting") {
+    return {
+      title: "A mensagem ainda está saindo",
+      text: free ? `${look} se ela chegou, antes de enviar outra.` : `Ela está na fila do CRM. Se não sair, dá para enviar outra a partir das ${timeOf(new Date(last.freeAt))}.`,
+      free,
+    };
+  }
+  return {
+    title: "Não sabemos se a mensagem saiu",
+    text: free
+      ? `O CRM não confirmou. ${look} antes de enviar outra, para o cliente não receber duas.`
+      : `O CRM não respondeu, e a loja está perguntando de novo. Ela ainda pode sair: outra, só a partir das ${timeOf(new Date(last.freeAt))}.`,
+    free,
+  };
 }

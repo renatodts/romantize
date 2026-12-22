@@ -18,6 +18,7 @@ const types: Record<string, string> = {
   "sale.won": "Venda ganha",
   "sale.lost": "Venda perdida",
   "order.changed": "Pedido",
+  "message.requested": "Pedido de mensagem",
   "message.changed": "Envio de mensagem",
 };
 

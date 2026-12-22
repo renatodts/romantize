@@ -78,8 +78,8 @@ export function SaleDialog({ found }: { found: TeamSaleDetail }) {
   );
 }
 
-const Write = ({ current, now, channel, done, fail, reload }: Dialog) => (
-  <WriteBox current={current} now={now} channel={channel} onDone={done} onFail={fail} reload={reload} />
+const Write = ({ current, now, channel, done, update, fail, reload }: Dialog) => (
+  <WriteBox current={current} now={now} channel={channel} onDone={done} onUpdate={update} onFail={fail} reload={reload} />
 );
 
 function Talk(dialog: Dialog) {

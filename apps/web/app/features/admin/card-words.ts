@@ -172,6 +172,12 @@ function orderLine(order: BoardOrder, now: Date): Line {
 /** The line of a card that says how the purchase is. */
 export const statusOf = (card: BoardCard, now: Date) => (card.kind === "sale" ? saleLine(card, now) : orderLine(card, now));
 
+/** What a card says of its last message, when it went by the CRM. */
+export const troubles: Record<NonNullable<BoardCard["crmTrouble"]>, string> = {
+  failed: "A última mensagem não saiu",
+  unsure: "Não sabemos se a mensagem saiu",
+};
+
 /** Whether a card is drawn as one that needs someone to look at it. */
 export const isRed = (card: BoardCard) => card.alert || card.column === "canceling";
 

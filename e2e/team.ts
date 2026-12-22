@@ -3,12 +3,14 @@ import { totp } from "../apps/api/src/totp.testing";
 import { expect } from "./test";
 
 export const teamSite = "http://localhost:4179";
+/** Where the CRM sends the messages. */
+export const crmSite = "http://localhost:4181";
 
 /** A browser of someone of the team, inside the panel. */
-export async function joinTeam(browser: Browser, email: string) {
+export async function joinTeam(browser: Browser, email: string, site = teamSite) {
   const password = "uma senha longa";
   const context = await browser.newContext({
-    baseURL: teamSite,
+    baseURL: site,
     locale: "pt-BR",
     extraHTTPHeaders: { "x-forwarded-for": `team-${email}` },
   });
@@ -16,7 +18,7 @@ export async function joinTeam(browser: Browser, email: string) {
   await context.addInitScript(() => localStorage.setItem("romantize-cookies", "no"));
   const page = await context.newPage();
   const send = async (path: string, data: object) => {
-    const response = await context.request.post(`/api${path}`, { data, headers: { origin: teamSite } });
+    const response = await context.request.post(`/api${path}`, { data, headers: { origin: site } });
     expect(response.ok(), path).toBe(true);
     return response.json();
   };
