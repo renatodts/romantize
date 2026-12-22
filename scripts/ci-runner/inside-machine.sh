@@ -3,6 +3,8 @@
 set -euo pipefail
 
 MACHINE=$1
+# A job starts only with this much memory free, in MB, among all of OrbStack's machines.
+FREE=$2
 
 # The runner updates itself after this first version.
 VERSION=2.339.1
@@ -45,7 +47,8 @@ ExecStart=/usr/sbin/nft -f /etc/block-local-network.nft
 WantedBy=multi-user.target
 UNIT
 
-# When a test runs out of memory, only that test fails: the runner stays, or comes back.
+# When a test runs out of memory, only that test fails: the runner stays, or comes back. When all of
+# OrbStack runs out, the kernel ends a job of this repository before one of the other project.
 unit=/etc/systemd/system/actions.runner.renatodts-romantize.$MACHINE.service.d
 mkdir -p "$unit"
 cat > "$unit/survive.conf" <<'UNIT'
@@ -53,6 +56,7 @@ cat > "$unit/survive.conf" <<'UNIT'
 OOMPolicy=continue
 Restart=always
 RestartSec=10
+OOMScoreAdjust=900
 UNIT
 
 export DEBIAN_FRONTEND=noninteractive
@@ -94,9 +98,28 @@ rm -f "$HOME/.docker/config.json"
 exit 0
 CLEAN
 chmod 755 /usr/local/bin/clean-docker.sh
+# The memory seen here is the one that all of OrbStack's machines share, so a job waits for the other
+# project's to end, without asking that project anything. It gives up after an hour rather than take its memory.
+cat > /usr/local/bin/before-job.sh <<WAIT
+#!/usr/bin/env bash
+/usr/local/bin/clean-docker.sh
+calm=0
+for ((i = 0; i < 360; i++)); do
+  free=\$(awk '/^MemAvailable/ { print int(\$2 / 1024) }' /proc/meminfo)
+  if ((free >= $FREE)); then ((++calm >= 3)) && exit 0; else calm=0; fi
+  ((i % 6)) || echo "\$free MB free on the Mac mini, and this job waits for $FREE"
+  sleep 10
+done
+echo "::error::The Mac mini had no memory for this job in an hour. Run it again when the other project's jobs end"
+exit 1
+WAIT
+chmod 755 /usr/local/bin/before-job.sh
 cat > "$HOME_DIR/.env" <<'ENV'
 LANG=C.UTF-8
-ACTIONS_RUNNER_HOOK_JOB_STARTED=/usr/local/bin/clean-docker.sh
+PIPELINE_JOB_OOMSCOREADJ=900
+ACTIONS_RUNNER_HOOK_JOB_STARTED=/usr/local/bin/before-job.sh
 ACTIONS_RUNNER_HOOK_JOB_COMPLETED=/usr/local/bin/clean-docker.sh
 ENV
 chown runner:runner "$HOME_DIR/.env"
+# A runner that is already registered reads the lines above only when it starts.
+systemctl try-restart "actions.runner.renatodts-romantize.$MACHINE.service" 2>/dev/null || true

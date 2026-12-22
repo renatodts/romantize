@@ -6,8 +6,8 @@ set -euo pipefail
 
 # The browser tests need the 3 GB: with 2.5 GB they fail.
 case "${1:-}" in
-  checks) MACHINE=romantize-ci MEMORY=3G DISK=25G ;;
-  publish) MACHINE=romantize-deploy MEMORY=1536M DISK=15G ;;
+  checks) MACHINE=romantize-ci MEMORY=3G DISK=25G FREE=2800 ;;
+  publish) MACHINE=romantize-deploy MEMORY=1536M DISK=15G FREE=2000 ;;
   *) echo "Say which machine: $0 checks | publish" >&2; exit 1 ;;
 esac
 
@@ -18,5 +18,5 @@ else
   orb create --isolated --isolate-network --cpus 4 --memory "$MEMORY" --disk "$DISK" \
     --user runner ubuntu:noble "$MACHINE"
 fi
-orb -m "$MACHINE" -u root bash -s -- "$MACHINE" < "$(dirname "$0")/inside-machine.sh"
+orb -m "$MACHINE" -u root bash -s -- "$MACHINE" "$FREE" < "$(dirname "$0")/inside-machine.sh"
 echo "Ready. Now register it: scripts/ci-runner/register.sh $1"

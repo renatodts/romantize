@@ -14,12 +14,13 @@ concurrency:
   cancel-in-progress: true
 
 # These run on the owner's Mac mini, in machines with little memory: see "The runners on the Mac mini" in
-# docs/development.md. No other job may use romantize-deploy, where the secrets of the test address pass.
+# docs/development.md. Up to an hour of each time limit is for waiting until the Mac has memory free.
+# No other job may use romantize-deploy, where the secrets of the test address pass.
 jobs:
   # Every pull request, whatever branch it targets, and main.
   check:
     runs-on: [self-hosted, romantize-ci]
-    timeout-minutes: 15
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -37,7 +38,7 @@ jobs:
     needs: check
     if: github.event_name == 'push'
     runs-on: [self-hosted, romantize-ci]
-    timeout-minutes: 15
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -53,7 +54,7 @@ jobs:
     needs: check
     if: github.event_name == 'push'
     runs-on: [self-hosted, romantize-ci]
-    timeout-minutes: 15
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v7
       - run: docker compose up --build --detach --wait --wait-timeout 120
@@ -71,7 +72,7 @@ jobs:
     needs: [check, e2e, containers]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: [self-hosted, romantize-deploy]
-    timeout-minutes: 30
+    timeout-minutes: 90
     # One at a time, and none is dropped from the queue.
     concurrency:
       group: publish-test-address
