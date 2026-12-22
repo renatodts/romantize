@@ -40,6 +40,8 @@ for (const width of [390, 1280]) {
     await expect(dialog().getByRole("link", { name: "Ver conversa" })).toBeVisible();
     await dialog().getByRole("button", { name: "Enviar de outro jeito" }).click();
     await expect(page.getByText("Copiar o link")).toBeVisible();
+    // Before the menu has the focus, Escape is still of the dialog under it.
+    await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest("[data-slot=sheet-content], [role=menu]")))).toBe(true);
     await page.keyboard.press("Escape");
     await sendButton().click();
     await expect(page.getByText("Mensagem enviada.")).toBeVisible();
