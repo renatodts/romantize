@@ -1,5 +1,7 @@
 # Build from the repository root: docker build -f apps/web/Dockerfile .
-FROM node:22-alpine AS manifests
+# The site is built on the machine's own processor, because its files are the same for all of them. Only the last
+# stage is of the server's, which matters when an ARM machine builds for an x64 server.
+FROM --platform=$BUILDPLATFORM node:22-alpine AS manifests
 WORKDIR /repo
 COPY package.json package-lock.json ./
 COPY apps/web/package.json apps/web/
@@ -13,7 +15,9 @@ COPY packages packages
 COPY apps/web apps/web
 RUN npm run build -w @romantize/web
 
-FROM manifests
+FROM node:22-alpine
+WORKDIR /repo
+COPY --from=manifests /repo ./
 ENV NODE_ENV=production
 RUN npm ci --omit=dev -w @romantize/web && npm cache clean --force
 COPY --from=build /repo/apps/web/build apps/web/build

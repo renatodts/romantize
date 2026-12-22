@@ -2,6 +2,8 @@
 # Runs as root inside the machine, sent by create.sh. Installs Docker and GitHub's runner. Safe to repeat.
 set -euo pipefail
 
+MACHINE=$1
+
 # The runner updates itself after this first version.
 VERSION=2.339.1
 SHA256=e281e58381a03c67a5f4387b0323ac57c879e24872a46e14570b1ef0690f49d0
@@ -44,7 +46,7 @@ WantedBy=multi-user.target
 UNIT
 
 # When a test runs out of memory, only that test fails: the runner stays, or comes back.
-unit=/etc/systemd/system/actions.runner.renatodts-romantize.romantize-ci.service.d
+unit=/etc/systemd/system/actions.runner.renatodts-romantize.$MACHINE.service.d
 mkdir -p "$unit"
 cat > "$unit/survive.conf" <<'UNIT'
 [Service]
@@ -80,7 +82,7 @@ if [ ! -x "$HOME_DIR/config.sh" ]; then
 fi
 
 # GitHub's machines are new for each job. This one is kept, so what a job leaves in Docker is
-# removed before the next: a container would hold its port, and a volume its data.
+# removed before the next: a container would hold its port, a volume its data, and a login its token.
 cat > /usr/local/bin/clean-docker.sh <<'CLEAN'
 #!/usr/bin/env bash
 docker ps --all --quiet | xargs --no-run-if-empty docker rm --force --volumes >/dev/null
@@ -88,6 +90,7 @@ docker volume prune --all --force >/dev/null
 docker network prune --force >/dev/null
 docker image prune --all --force --filter until=168h >/dev/null
 docker builder prune --all --force --filter until=168h >/dev/null
+rm -f "$HOME/.docker/config.json"
 exit 0
 CLEAN
 chmod 755 /usr/local/bin/clean-docker.sh

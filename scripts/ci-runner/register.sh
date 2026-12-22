@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
-# Connects the machine to this repository, with the gh login of whoever runs it on the Mac.
+# Connects a machine, "checks" or "publish", to this repository, with the gh login of whoever runs it on the Mac.
 # The registration token goes straight from GitHub to the machine: it is never printed or saved
 # on the Mac, and is worth nothing after an hour. The gh login itself never enters the machine.
 set -euo pipefail
 
 REPOSITORY=renatodts/romantize
-MACHINE=romantize-ci
+case "${1:-}" in
+  checks) MACHINE=romantize-ci ;;
+  publish) MACHINE=romantize-deploy ;;
+  *) echo "Say which machine: $0 checks | publish" >&2; exit 1 ;;
+esac
 
 if [ "$(gh api "repos/$REPOSITORY" --jq .private)" != true ]; then
   echo "$REPOSITORY is not private: anyone could run code here with a pull request. Nothing was done." >&2

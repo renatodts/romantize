@@ -13,8 +13,8 @@ concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
-# check, e2e and containers run on the owner's Mac mini, in a machine with little memory: see
-# "The runner on the Mac mini" in docs/development.md. publish uses secrets, so it stays on GitHub's machines.
+# These run on the owner's Mac mini, in machines with little memory: see "The runners on the Mac mini" in
+# docs/development.md. No other job may use romantize-deploy, where the secrets of the test address pass.
 jobs:
   # Every pull request, whatever branch it targets, and main.
   check:
@@ -66,11 +66,11 @@ jobs:
       - if: failure()
         run: docker compose logs
 
-  # Publishes main to the test address only. See "Publishing" in docs/development.md.
+  # Publishes main to the test address only. The server is x64 and the Mac is not. See "Publishing" in docs/development.md.
   publish:
     needs: [check, e2e, containers]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, romantize-deploy]
     timeout-minutes: 30
     # One at a time, and none is dropped from the queue.
     concurrency:
@@ -95,7 +95,7 @@ jobs:
         run: |
           echo "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           for app in web api; do
-            docker build --file "apps/$app/Dockerfile" --build-arg "VERSION=$GITHUB_SHA" \
+            docker build --platform linux/amd64 --file "apps/$app/Dockerfile" --build-arg "VERSION=$GITHUB_SHA" \
               --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
               --tag "$REGISTRY/romantize-$app:$GITHUB_SHA" --tag "$REGISTRY/romantize-$app:main" .
             docker push "$REGISTRY/romantize-$app:$GITHUB_SHA"

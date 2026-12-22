@@ -37,45 +37,50 @@ Import `test` from `e2e/test.ts` in every browser test. It blocks the Google tag
 
 The browser tests and the containers do not run on a pull request, because they cost more. Before merging, run `npm run e2e`, and `docker compose up --build` if a Dockerfile or `compose.yaml` changed, so that a failure does not reach `main`.
 
-### The runner on the Mac mini
+### The runners on the Mac mini
 
-`check`, `e2e` and `containers` run on the owner's Mac mini, not on GitHub's paid machines. They run in `romantize-ci`, an OrbStack Linux machine that serves only this repository, under the label `romantize-ci`. `publish` uses secrets and stays on GitHub's machines.
+The jobs run on the owner's Mac mini, not on GitHub's paid machines, in two OrbStack Linux machines that serve only this repository. Each has its own label, equal to its name:
+
+| Machine | Runs | Memory |
+| --- | --- | --- |
+| `romantize-ci` | `check`, `e2e` and `containers`: the code of any pull request | 3 GB |
+| `romantize-deploy` | `publish`: only what is on `main`, with the secrets of the test address | 1.5 GB |
+
+They are apart so that nothing a pull request leaves in a machine is there when the secrets pass. A pull request that changes the workflow itself can still ask for the secrets, so read those changes before you let them run, and give write access to nobody who should not have them. A production deploy does not run here: it stays on GitHub's machines.
 
 | Job | Docker | Services | Browser | Architecture |
 | --- | --- | --- | --- | --- |
 | `check` | no | none: each test file starts its own in-process database (PGlite) | no | any |
 | `e2e` | no | the sites and APIs that Playwright starts, on ports 4173 to 4180 | Chromium | any |
 | `containers` | yes, with Compose | Postgres and Caddy, on port 8080 | no | any. Here it tests ARM images |
-| `publish` | yes | `ghcr.io` and Coolify, with secrets | no | x64: it builds the images that the server runs |
+| `publish` | yes | `ghcr.io` and Coolify, with secrets | no | builds x64 images, for the server. On the Mac, the x64 steps are emulated |
 
-The machine is isolated: it sees no file, login or SSH key of the Mac. Its own firewall lets the jobs reach the internet only, not the Mac, the house's network or the other OrbStack machines. A job can administer the machine, which Docker needs, so the firewall stops mistakes and not an attacker.
+The machines are isolated: they see no file, login or SSH key of the Mac. Their own firewall lets the jobs reach the internet only, not the Mac, the house's network or the other OrbStack machines. A job can administer its machine, which Docker needs, so the firewall stops mistakes and not an attacker.
 
 While the tests run, their servers (ports 4173 to 4180, and 8080) also answer at the Mac's address in the house's network, with made-up data only. That comes from OrbStack's "Expose ports to LAN", a setting that the other project shares.
 
 The other machines on that Mac belong to another project: do not use, change, restart or delete them. Restarting OrbStack restarts them too.
 
-Code from a pull request runs in this machine, so the repository must stay private.
+Code from a pull request runs here, so the repository must stay private.
 
-Run these on the Mac, from the repository:
+Run these on the Mac, from the repository. The scripts take `checks` for `romantize-ci`, or `publish` for `romantize-deploy`:
 
 | To | Run |
 | --- | --- |
-| Create the machine, or repair its programs | `scripts/ci-runner/create.sh` |
-| Connect it to GitHub, with your own `gh` login | `scripts/ci-runner/register.sh` |
-| Turn it off. Jobs wait | `orb stop romantize-ci` |
+| Create a machine, or repair its programs | `scripts/ci-runner/create.sh checks` |
+| Connect it to GitHub, with your own `gh` login | `scripts/ci-runner/register.sh checks` |
+| Turn it off. Its jobs wait | `orb stop romantize-ci` |
 | Turn it on. The runner starts with it | `orb start romantize-ci` |
-| See whether GitHub reaches it | `gh api repos/renatodts/romantize/actions/runners --jq '.runners[] \| [.name, .status]'` |
-| Remove it for good, from GitHub and from the Mac | `scripts/ci-runner/remove.sh`, after returning `runs-on` to `ubuntu-latest` |
+| See whether GitHub reaches both | `gh api repos/renatodts/romantize/actions/runners --jq '.runners[] \| [.name, .status]'` |
+| Remove it for good, from GitHub and from the Mac | `scripts/ci-runner/remove.sh checks`, after returning `runs-on` to `ubuntu-latest` |
 
-When the Mac sleeps or is off, the runner is offline:
+When the Mac sleeps or is off, the runners are offline:
 
 - A job that has not started waits, and GitHub cancels it after 24 hours. A job that was running fails: run it again.
-- After sleep, the runner connects again by itself. After a restart it needs someone to sign in to the Mac, because FileVault is on and OrbStack opens at sign-in. After a power cut the Mac also has to be turned on by hand.
+- After sleep, the runners connect again by themselves. After a restart someone has to sign in to the Mac, because FileVault is on and OrbStack opens at sign-in. After a power cut the Mac also has to be turned on by hand. If the machines do not come back with OrbStack, turn them on with the command above.
 - GitHub forgets a runner that stays offline for 14 days. Run `register.sh` again.
 
-While GitHub's paid machines are blocked by a payment, `publish` does not start, and what is merged to `main` does not reach the test address.
-
-The machine runs one job at a time, so `e2e` and `containers` run one after the other. It may use 3 GB of the 4 GB that OrbStack gives to all of its machines, so the workflow limits the workers of the tests. When the other project runs a heavy job at the same time, the memory can run out and a job of either project can fail: run it again when the other ends. The runner itself comes back by itself. Before each job and after it, a hook removes the containers and volumes that the last one left.
+Each machine runs one job at a time, so `e2e` and `containers` run one after the other. OrbStack gives 4 GB to all of its machines together, so the workflow limits the workers of the tests. When the other project runs a heavy job at the same time, the memory can run out and a job of either project can fail: run it again when the other ends. The runner itself comes back by itself. Before each job and after it, a hook removes the containers, volumes and logins that the last one left.
 
 ## API
 
@@ -207,7 +212,7 @@ An account is optional: buying never needs one. Its rules live in `apps/api/src/
 
 A push to `main` that passes the checks is published to the **test address**, https://beta.romantize.com, by the `publish` job in `.github/workflows/ci.yml`:
 
-1. GitHub builds both images and pushes them to `ghcr.io/renatodts/romantize-web` and `romantize-api`, tagged with the commit and `main`. The server never builds: its disk is shared with another project.
+1. The job builds both images, on the Mac mini, and pushes them to `ghcr.io/renatodts/romantize-web` and `romantize-api`, tagged with the commit and `main`. The server never builds: its disk is shared with another project.
 2. The job asks Coolify to deploy, with the `DEVOPS_TOKEN` repository secret, and passes only when the site and the API both answer with that commit and the home shows the products.
 
 On Coolify, the project is `Romantize` and the environment is `teste`: `romantize-web-teste` (port 3000), `romantize-api-teste` (port 3001, on `/api`, with the path prefix kept), and `romantize-db-teste`. Keep the health check of both applications on, set in Coolify itself. Without it, Coolify replaces a working version with one that does not start. The server downloads the private images with its own login to `ghcr.io`.
