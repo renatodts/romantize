@@ -7,6 +7,7 @@ import { logged, ServiceError } from "./outside.ts";
 import { dropLabel } from "./parcels.ts";
 import { Refusal, unavailable } from "./refusal.ts";
 import { freeUnits } from "./sale.ts";
+import { tieOrder } from "./sales.ts";
 import type { Store } from "./store.ts";
 
 /** SQL: a payment by card whose charge had no answer, or that the gateway says it never saw. */
@@ -232,7 +233,7 @@ async function payOrder(store: Store, queries: Queries, orderId: string, payment
     [orderId, short, paymentId],
   );
   if (!rows[0]?.test) await takeUnits(queries, orderId, items);
-  if (rows[0]?.sale_id) await queries.query("UPDATE won_sales SET order_id = $2 WHERE id = $1", [rows[0].sale_id, orderId]);
+  if (rows[0]?.sale_id) await tieOrder(store, queries, rows[0].sale_id, orderId);
   await (await announce(store, queries, orderId)).paid(short);
 }
 

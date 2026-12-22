@@ -191,6 +191,39 @@ async function settle(store: Store, queries: Queries, row: SaleRow, version: Ver
   );
 }
 
+/**
+ * Ties a sale to the order that paid it. A Pix can arrive after its hour, when the sale already has other terms:
+ * the order stays as it was paid, the last terms are kept beside it, and a person looks at the difference.
+ */
+export async function tieOrder(store: Store, queries: Queries, saleId: string, orderId: string) {
+  const { rows } = await queries.query<SaleRow>(`SELECT ${saleColumns} FROM won_sales WHERE id = $1 FOR UPDATE`, [saleId]);
+  const { rows: bought } = await queries.query<{ items: AgreedItem[]; discount: number; shipping: number; pickup: boolean }>(
+    `SELECT discount_cents AS discount, shipping_cents AS shipping, pickup,
+       (SELECT json_agg(json_build_object('sizeId', size_id, 'name', product_name, 'size', size_label,
+          'priceCents', price_cents, 'quantity', quantity)) FROM order_items WHERE order_id = orders.id) AS items
+     FROM orders WHERE id = $1`,
+    [orderId],
+  );
+  const [row, order] = [rows[0], bought[0]];
+  if (!row || !order) return;
+  const now = inForce(row);
+  // A pickup is free, and without an agreement the customer chose the shipping, so neither says what was agreed.
+  const keepsShipping = order.pickup || now.shippingCents === null || now.shippingCents === order.shipping;
+  const paid: Terms = {
+    ...now,
+    items: order.items,
+    discountCents: order.discount,
+    shippingCents: keepsShipping ? now.shippingCents : null,
+  };
+  const late = commercialOf(paid, row) !== commercialOf(now, row);
+  await queries.query(
+    `UPDATE won_sales SET order_id = $2, items = $3, discount_cents = $4, shipping_cents = $5,
+       late_at = CASE WHEN $6 THEN now() END, latest = CASE WHEN $6 THEN $7::jsonb ELSE latest END WHERE id = $1`,
+    [saleId, orderId, JSON.stringify(paid.items), paid.discountCents, paid.shippingCents, late, JSON.stringify(now)],
+  );
+  if (late) await warnOfSale(store, queries, row, "changed_after_order");
+}
+
 const termsIn = ({ items, discountCents, shippingCents, received, at }: Terms): Terms => ({
   items,
   discountCents,

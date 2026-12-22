@@ -231,6 +231,25 @@ describe("a sale that was won", () => {
     expect(await open(shop, sale.link)).toMatchObject({ state: "ordered", order: access });
   });
 
+  it("asks for a person when the Pix came late and the sale already had other terms", async () => {
+    const shop = await createTestStore();
+    const { sale } = await shop.taken(shop.event("sale.won", shop.won()));
+    const access = await confirmed(shop, sale.link);
+    await shop.expire();
+    await tendOrders(shop.store);
+    const two = { items: [{ variantId: shop.sizeId, quantity: 2 }] };
+    await shop.taken(shop.event("sale.won", shop.won({ version: 4, ...two })));
+    shop.gateway.last.payment.state = "paid";
+    await shop.notice(shop.gateway.last.id);
+    expect((await shop.show(access)).status).toBe("paid");
+    const says = async (version: number, changes = {}) =>
+      (await shop.taken(shop.event("sale.won", shop.won({ version, ...changes })))).sale;
+    expect(await says(5, two)).toMatchObject({ state: "ordered", itemsCents: 6500, problem: "changed_after_order" });
+    const { rows } = await shop.database.query("SELECT 1 FROM outbox_emails WHERE key LIKE 'sale-changed_after_order%'");
+    expect(rows).toHaveLength(1);
+    expect(await says(6)).toMatchObject({ state: "ordered", problem: null });
+  });
+
   it("is kept when a candle ended or left the site, and says why it cannot be bought", async () => {
     const shop = await createTestStore({ stock: 1 });
     const two = shop.won({ items: [{ variantId: shop.sizeId, quantity: 2 }] });
