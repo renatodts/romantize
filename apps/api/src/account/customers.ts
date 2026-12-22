@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { type Account, formatCpf, formatWhatsapp, passwordLength } from "@romantize/core";
+import type { Context } from "hono";
 import { Fields, parseEmail } from "../admin/fields.ts";
 import type { Queries } from "../database.ts";
 import { readPerson } from "../store/customer.ts";
-import type { Accounts } from "./auth.ts";
+import { type Accounts, changeLogin, isPassword, leave } from "./auth.ts";
 import { listAddresses } from "./addresses.ts";
 import { sendLink } from "./links.ts";
 import { AccountRefusal } from "./refusal.ts";
@@ -74,6 +75,25 @@ export async function readAccount({ database, test }: Pick<Accounts, "database" 
     cpf: formatCpf(row.cpf),
     addresses: await listAddresses(database, id),
   };
+}
+
+const wrongPassword = () => new AccountRefusal("wrong_password", { current: "invalid" });
+const asText = (value: unknown) => (typeof value === "string" ? value : "");
+
+export async function changePassword(accounts: Accounts, c: Context, id: string, body: Record<string, unknown>) {
+  const fields = new Fields();
+  const password = readPassword(fields, body.password);
+  if (!asText(body.current)) fields.refuse("current", "required");
+  if (!fields.valid) throw new AccountRefusal("invalid", fields.problems);
+  if (!(await changeLogin(accounts, c, asText(body.current), password))) throw wrongPassword();
+  await accounts.database.query("DELETE FROM customer_links WHERE customer_id = $1 AND kind = 'reset'", [id]);
+}
+
+/** Erases the account and all that is only in it. The orders stay, without the tie, and open by their links. */
+export async function eraseAccount(accounts: Accounts, c: Context, id: string, body: Record<string, unknown>) {
+  if (!(await isPassword(accounts, id, asText(body.current)))) throw wrongPassword();
+  await accounts.database.query(`DELETE FROM customers WHERE "id" = $1`, [id]);
+  await leave(accounts, c);
 }
 
 export async function changeDetails(queries: Queries, id: string, body: Record<string, unknown>) {

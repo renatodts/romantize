@@ -3,7 +3,7 @@ import { useLocation } from "react-router";
 import { api } from "../../components/api";
 import { AccountForm, FormField } from "./account-form";
 import { readAccount, useForm } from "./use-account";
-import { afterSignIn, recoverPath } from "./words";
+import { afterSignIn, erased, recoverPath } from "./words";
 
 export const passwordHint = "Pelo menos 8 caracteres. Use uma que você não usa em outro lugar.";
 
@@ -66,6 +66,9 @@ export function SignInPage() {
   const { search, go } = useWayIn();
   return (
     <Entrance title="Entrar">
+      {search === erased && (
+        <p role="status">A sua conta foi apagada. Os pedidos continuam abrindo pelos links que você recebeu.</p>
+      )}
       <SignInForm onDone={go} />
       <section>
         <h2>Ainda não tem conta?</h2>

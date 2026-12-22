@@ -63,14 +63,8 @@ test("what the team typed before the collections became records stays as it was"
   ).rejects.toThrow();
 });
 
-test("orders of the version before cards and refunds open as they were", async () => {
-  const connection = connect(new PGlite());
-  const dir = await folder({});
-  for (const file of await readdir(migrationsDir)) {
-    if (file < "20261222200000") await cp(new URL(file, migrationsDir), new URL(file, dir));
-  }
-  await migrate(connection, dir);
-  const order = (key: string, status: string) => `
+/** The statements that made an order before there was a pickup. */
+const order = (key: string, status: string) => `
     INSERT INTO orders (access_key, request_key, request_hash, test, status, name, email, whatsapp, cpf, cep, street,
       street_number, complement, district, city, state, items_cents, shipping_cents, total_cents, shipping_service,
       shipping_name, shipping_days, expires_at, paid_at)
@@ -80,6 +74,14 @@ test("orders of the version before cards and refunds open as they were", async (
       FROM orders, (SELECT id FROM product_sizes LIMIT 1) AS product_sizes WHERE access_key = '${key}';
     INSERT INTO payments (order_id, provider, status, gateway_id)
       SELECT id, 'simulation', '${status === "paid" ? "paid" : "open"}', '${key}' FROM orders WHERE access_key = '${key}';`;
+
+test("orders of the version before cards and refunds open as they were", async () => {
+  const connection = connect(new PGlite());
+  const dir = await folder({});
+  for (const file of await readdir(migrationsDir)) {
+    if (file < "20261222200000") await cp(new URL(file, migrationsDir), new URL(file, dir));
+  }
+  await migrate(connection, dir);
   await connection.query("UPDATE store_settings SET pickup = true, preparation_days = 4");
   await connection.query("UPDATE product_sizes SET stock = 7");
   for (const statement of (order("a", "paid") + order("b", "awaiting_payment")).split(";")) {
@@ -106,4 +108,33 @@ test("orders of the version before cards and refunds open as they were", async (
   ]);
   // The version still running keeps making orders as it did.
   for (const statement of order("c", "expired").split(";")) if (statement.trim()) await connection.query(statement);
+});
+
+test("orders, products and staff stay as they were when customers get accounts", async () => {
+  const connection = connect(new PGlite());
+  const dir = await folder({});
+  for (const file of await readdir(migrationsDir)) {
+    if (file < "20261223000000") await cp(new URL(file, migrationsDir), new URL(file, dir));
+  }
+  await migrate(connection, dir);
+  const run = async (text: string) => {
+    for (const statement of text.split(";")) if (statement.trim()) await connection.query(statement);
+  };
+  await run(`UPDATE products SET mood = 'Noite', version = 4;
+    INSERT INTO "user" ("id", "name", "email", "emailVerified", "role") VALUES ('u', 'Ana', 'ana@example.com', true, 'staff');
+    INSERT INTO "session" ("id", "expiresAt", "token", "updatedAt", "userId") VALUES ('s', now(), 't', now(), 'u');
+    INSERT INTO outbox_emails (key, recipient, subject, html, text, test) VALUES ('k', 'a@example.com', 's', 'h', 't', true);
+    ${order("a", "paid")}`);
+  const read = () => {
+    const tables = ["orders", "order_items", "payments", "products", "product_sizes", '"user"', '"session"', "outbox_emails"];
+    return Promise.all(tables.map(async (name) => (await connection.query(`SELECT * FROM ${name}`)).rows));
+  };
+  const before = await read();
+  expect(before.every((rows) => rows.length > 0)).toBe(true);
+  await migrate(connection);
+  const [orders = [], ...others] = await read();
+  expect(orders).toEqual(before[0]?.map((row) => ({ ...row, customer_id: null })));
+  expect(others).toEqual(before.slice(1));
+  // The version still running keeps making orders as it did.
+  await run(order("b", "expired"));
 });

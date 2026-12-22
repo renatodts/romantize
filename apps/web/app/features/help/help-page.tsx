@@ -9,7 +9,7 @@ interface Question {
   answer: ReactNode;
 }
 
-const subjectsFor = (selling: boolean, pickup: boolean, cards: boolean): { title: string; questions: Question[] }[] => [
+const subjectsFor = (selling: boolean, pickup: boolean, cards: boolean, accounts: boolean): { title: string; questions: Question[] }[] => [
   {
     title: "Pedidos",
     questions: [
@@ -31,6 +31,28 @@ const subjectsFor = (selling: boolean, pickup: boolean, cards: boolean): { title
               question: "Posso cancelar?",
               answer:
                 "Sim, na página do pedido, que chega no seu email. Antes de pagar, nada é cobrado. Depois de pagar, você tem 7 dias para cancelar por lá, e devolvemos todo o valor pelo mesmo meio do pagamento. Passado esse prazo, fale com a gente.",
+            },
+          ]
+        : []),
+      ...(accounts
+        ? [
+            {
+              question: "Preciso criar uma conta?",
+              answer: (
+                <>
+                  Não. Com uma <a href="/conta">conta</a>, os seus pedidos ficam em um só lugar e os seus endereços já vêm
+                  preenchidos. Para ver nela também as compras feitas antes, confirme o seu email pelo link que mandamos.
+                </>
+              ),
+            },
+            {
+              question: "Esqueci a senha. E agora?",
+              answer: (
+                <>
+                  Peça um link em <a href="/conta/recuperar">Esqueci a senha</a>. Ele chega no email da conta e vale por 1
+                  hora.
+                </>
+              ),
             },
           ]
         : []),
@@ -110,7 +132,7 @@ export function HelpPage({ site }: { site: SiteCatalog }) {
             </a>
           ))}
         </nav>
-        {subjectsFor(site.store?.selling ?? false, site.store?.pickupDays != null, site.store?.cards != null).map(({ title, questions }) => (
+        {subjectsFor(site.store?.selling ?? false, site.store?.pickupDays != null, site.store?.cards != null, site.store?.accounts ?? false).map(({ title, questions }) => (
           <section key={title}>
             <h2>{title}</h2>
             {questions.map(({ question, answer }) => (

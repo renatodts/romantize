@@ -35,6 +35,15 @@ export function TermsPage({ site }: { site: SiteCatalog }) {
       <p>
         Veja também <a href="/envio-e-trocas">Envio e trocas</a>.
       </p>
+      {site.store?.accounts && (
+        <>
+          <h2>Conta</h2>
+          <p>
+            Você pode comprar com ou sem conta. Se criar uma, use o seu próprio email e não conte a senha a ninguém. Você
+            pode apagar a conta quando quiser, e isso não cancela os pedidos já feitos.
+          </p>
+        </>
+      )}
       <h2>Uso das velas</h2>
       <p>
         Velas têm chama e pedem cuidado. Antes de usar, leia <a href="/como-acender">Como acender</a>.

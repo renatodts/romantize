@@ -81,6 +81,28 @@ export async function enter({ auth, database }: Accounts, c: Context, email: str
   return true;
 }
 
+/** Changes the password and ends every other session. This one goes on, with a new cookie. False when it is wrong. */
+export async function changeLogin({ auth }: Accounts, c: Context, currentPassword: string, newPassword: string) {
+  const response = await auth.api.changePassword({
+    body: { currentPassword, newPassword, revokeOtherSessions: true },
+    headers: c.req.raw.headers,
+    asResponse: true,
+  });
+  if (response.status === 400) return false;
+  if (!response.ok) throw new Error("the password was not changed");
+  giveCookies(c, response.headers);
+  return true;
+}
+
+export async function isPassword({ auth, database }: Accounts, id: string, password: string) {
+  const { rows } = await database.query<{ hash: string }>(
+    `SELECT "password" AS hash FROM customer_logins WHERE "userId" = $1`,
+    [id],
+  );
+  const hash = rows[0]?.hash;
+  return Boolean(hash && (await (await auth.$context).password.verify({ hash, password })));
+}
+
 export async function leave({ auth }: Accounts, c: Context) {
   giveCookies(c, (await auth.api.signOut({ headers: c.req.raw.headers, asResponse: true })).headers);
 }

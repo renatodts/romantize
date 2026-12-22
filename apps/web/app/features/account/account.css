@@ -176,3 +176,13 @@
 .account-form fieldset > [role="status"] {
   grid-column: 1 / -1;
 }
+
+.account-sections {
+  display: grid;
+  gap: 2.5rem;
+}
+
+.account-sections section + section {
+  border-top: 1px solid var(--line);
+  padding-top: 1.5rem;
+}

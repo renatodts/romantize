@@ -337,6 +337,60 @@ test("the purchase saves its address in the account, and leaves it out without t
   await expect(saved(page)).toHaveCount(0);
 });
 
+test("changes the password, and then erases the account", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 812 });
+  await join(page, "tchau@example.com");
+  await page.goto("/conta/dados");
+  await field(page, "Senha atual").fill("senha errada");
+  await field(page, "Nova senha").fill("outra senha longa");
+  await page.getByRole("button", { name: "Trocar a senha" }).click();
+  await expect(field(page, "Senha atual")).toBeFocused();
+  await expect(field(page, "Senha atual")).toHaveAccessibleDescription("A senha não está certa.");
+  await field(page, "Senha atual").fill(password);
+  await page.getByRole("button", { name: "Trocar a senha" }).click();
+  await expect(page.getByRole("status")).toHaveText("Senha trocada.");
+  await page.reload();
+
+  await expect(page.getByText("Os pedidos já feitos continuam conosco")).toBeVisible();
+  await page.getByRole("button", { name: "Apagar minha conta" }).click();
+  await expect(field(page, "Sua senha")).toBeFocused();
+  await page.getByRole("button", { name: "Manter a conta" }).click();
+  await expect(page.getByRole("button", { name: "Apagar minha conta" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await field(page, "Sua senha").fill(password);
+  await page.keyboard.press("Enter");
+  await expect(field(page, "Sua senha")).toHaveAccessibleDescription("A senha não está certa.");
+  expect(await fitsScreen(page)).toBe(true);
+  await field(page, "Sua senha").fill("outra senha longa");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("status")).toContainText("A sua conta foi apagada.");
+  await page.goto("/conta");
+  await expect(title(page)).toHaveText("Entrar");
+});
+
+test("the pages of the account are private, and the policies describe it", async ({ page }) => {
+  const outside: string[] = [];
+  page.on("request", (request) => {
+    if (!request.url().startsWith("http://localhost:4179/")) outside.push(request.url());
+  });
+  for (const path of ["", "/entrar", "/criar", "/confirmar", "/recuperar", "/nova-senha", "/dados", "/enderecos"]) {
+    const headers = (await page.request.get(`/conta${path}`)).headers();
+    expect(headers["cache-control"]).toContain("no-store");
+    expect(headers["x-robots-tag"]).toContain("noindex");
+    expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
+    await page.goto(`/conta${path}`);
+    // Signed out, some of them go on to another page.
+    await page.waitForLoadState("networkidle");
+  }
+  expect(outside).toEqual([]);
+  await page.goto("/privacidade");
+  await expect(page.getByRole("heading", { name: "Quando você cria uma conta" })).toBeVisible();
+  await page.goto("/termos");
+  await expect(page.getByRole("heading", { name: "Conta", exact: true })).toBeVisible();
+  await page.goto("/ajuda");
+  await expect(page.getByText("Preciso criar uma conta?")).toBeVisible();
+});
+
 test("without accounts there is no way in, and the pages say so", async ({ page }) => {
   await page.goto("http://localhost:4173/");
   await expect(page.getByRole("link", { name: "Conta", exact: true })).toHaveCount(0);

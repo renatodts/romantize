@@ -8,17 +8,22 @@ const backToCheckout = "?volta=checkout";
 /** Signs in, and comes back to the purchase. */
 export const signInToBuy = signInPath + backToCheckout;
 
+/** Where the page says that the account was erased. */
+export const erased = "?conta=apagada";
+
 /** Where someone goes after signing in: only ever a page of this site. */
 export const afterSignIn = (search: string) => (search === backToCheckout ? "/checkout" : "/conta");
 
 export function fieldText(field: string, problem: FieldProblem | undefined) {
   if (field === "password" && problem === "invalid") return "Use pelo menos 8 caracteres.";
+  if (field === "current" && problem === "invalid") return "A senha não está certa.";
   return checkoutText(field as CustomerField, problem);
 }
 
 const problems: Record<string, string> = {
   invalid: "Confira os campos marcados.",
   wrong_login: "O email ou a senha não estão certos.",
+  wrong_password: "Nada mudou. Confira a sua senha.",
   email_taken: "Este email já tem uma conta.",
   not_found: "Este endereço não existe mais.",
   too_many_addresses: "A conta já tem 10 endereços. Remova um para guardar outro.",

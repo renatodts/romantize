@@ -4,6 +4,7 @@ export const accountStatuses = {
   invalid: 400,
   signed_out: 401,
   wrong_login: 401,
+  wrong_password: 403,
   email_taken: 409,
   not_found: 404,
   too_many_addresses: 409,

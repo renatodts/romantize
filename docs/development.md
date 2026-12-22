@@ -41,7 +41,7 @@ The browser tests and the containers do not run on a pull request, because they 
 
 Every route is under `/api`. Errors are `{ "error": { "code": "not_found" } }`, except `/api/natal-contact`, which keeps the answer the readings already expect: `{ "ok": false }`.
 
-The store routes are placeholders. They answer 501 and have no logic.
+The routes of a later stage are placeholders. They answer 501 and have no logic.
 
 The API reads `DATABASE_URL`. `/api/health` and the site's `X-Version` header name the commit that is running. Without a database, `/api/health` still answers, and saving a contact answers 500. The home reads `GET /api/catalog` through the site's `API_URL` on each visit. If the API is down, it shows the last products it read for up to ten minutes, and then no products; its `X-Catalog` header says `fresh`, `kept` or `none`. Database changes are the SQL files in `apps/api/migrations`, applied in name order. The API applies the ones a database does not have yet when it starts, before it answers, and stops if one fails. While a new version starts, the old one still runs on the changed database, so a migration only adds: remove a column in a later change, once nothing reads it.
 
@@ -101,6 +101,17 @@ Money follows these rules, in `payments.ts`, `cards.ts`, `cancel.ts` and `refund
 - Money that arrives for an order that is over, or already paid, goes back by itself. So does the money of a canceled order: a row in `refunds` is retried until the gateway says it is done, and the team gets an email after a day.
 - A customer cancels on the order page until 7 days after paying. Before real sending exists (stage 7), this must also depend on the parcel.
 - Canceling returns to the stock only what the order took from it. A refund made at Mercado Pago itself cancels the order and leaves the stock for the team to count.
+
+## Customer accounts
+
+An account is optional: buying never needs one. Its rules live in `apps/api/src/account`, and its pages in `apps/web/app/features/account`. It is on when the panel's variables and `STORE_MODE` are set; otherwise its routes answer 503.
+
+- Customers and the team never mix: other tables, another cookie, another secret derived from `AUTH_SECRET`.
+- An order made while signed in is tied to the account, and must have its email. Orders made without it show there by their email, only once a link sent to that email was opened inside the account. Never list an order by an email that is not confirmed: anyone can sign up with someone else's.
+- A new password made by the emailed link confirms the email too. If it was not confirmed before, what the account had is erased, because someone else may have made it.
+- Only hashes of passwords and links are stored. The text of an account email is erased from `outbox_emails` once it is done.
+- At most 5 account emails a day are written for one address, and 50 in all, so that nobody uses up the quota that the emails of orders need.
+- Erasing an account keeps its orders. Data of the customer kept in a new table must go with the account: reference `customers` with `ON DELETE CASCADE`, and erase it in `forgetStranger` too.
 
 ## Publishing
 

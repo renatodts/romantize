@@ -5,7 +5,7 @@ import { jsonBody, onlyAt } from "../staff/routes.ts";
 import { limited } from "../store/limits.ts";
 import { addAddress, changeAddress, removeAddress } from "./addresses.ts";
 import { type Accounts, type Customer, customerOf, enter, leave } from "./auth.ts";
-import { changeDetails, readAccount, signUp } from "./customers.ts";
+import { changeDetails, changePassword, eraseAccount, readAccount, signUp } from "./customers.ts";
 import { askConfirmation, confirmEmail, resetPassword, sendRecovery } from "./links.ts";
 import { listOrders } from "./orders.ts";
 import { AccountRefusal, accountStatuses } from "./refusal.ts";
@@ -103,6 +103,17 @@ export function accountRoutes(accounts: Accounts | null) {
   routes.put("/account/details", uses, async (c) => {
     const body = await jsonBody(c);
     return change(c, (id) => changeDetails(database, id, body));
+  });
+  routes.post("/account/password", guesses, async (c) => {
+    const body = await jsonBody(c);
+    return change(c, (id) => changePassword(accounts, c, id, body));
+  });
+  routes.post("/account/delete", guesses, async (c) => {
+    const body = await jsonBody(c);
+    return asCustomer(c, async ({ id }) => {
+      await eraseAccount(accounts, c, id, body);
+      return {};
+    });
   });
   routes.post("/account/addresses", uses, async (c) => {
     const body = await jsonBody(c);
