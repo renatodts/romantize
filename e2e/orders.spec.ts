@@ -117,6 +117,33 @@ test("the team follows an order over the board, from the payment to the delivery
   await (await customerSees(access, "Pedido entregue")).close();
 });
 
+test("a message goes by email, only once it says something, and stays in the history", async ({ request }) => {
+  await buy(request, "Dora Lins");
+  await page.setViewportSize(wide);
+  await page.goto("/admin/pedidos");
+  await cardOf("Dora Lins", column("A preparar")).getByRole("button", { name: "Escrever para o cliente" }).click();
+  const text = dialog().getByRole("textbox", { name: "Mensagem" });
+  await expect(text).toHaveValue(/^Olá, Dora! Sobre o seu pedido \d+ na Romantize:$/);
+  await button("Enviar de outro jeito").click();
+  await page.getByRole("menuitem", { name: /^Email/ }).click();
+  await expect(button("Enviar para ana@example.com")).toBeDisabled();
+  await text.fill("Olá, Dora! Qual cor de fita você prefere?");
+  // What was typed stays while the board is read again, and in the other way.
+  await button("Enviar de outro jeito").click();
+  await page.getByRole("menuitem", { name: /^WhatsApp/ }).click();
+  await expect(button("Enviar para (48) 93618-2576")).toBeEnabled();
+  await button("Enviar de outro jeito").click();
+  await page.getByRole("menuitem", { name: /^Email/ }).click();
+  await fits();
+  await button("Enviar para ana@example.com").click();
+  await expect(page.getByText("O email sai em instantes.")).toBeVisible();
+  await expect(dialog()).toHaveCount(0);
+  await page.getByRole("link", { name: "Dora Lins" }).click();
+  await expect(dialog()).toContainText(/Mensagem (saindo|enviada) por email/);
+  await dialog().getByRole("button", { name: "Escrever", exact: true }).click();
+  await expect(dialog()).toContainText(/Já enviada hoje, \d\d:\d\d, por email/);
+});
+
 test("a search finds an order in any state, and stays when its dialog closes", async ({ request }) => {
   const access = await buy(request, "Bárbara Antunes");
   await page.setViewportSize(wide);

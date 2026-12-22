@@ -1,4 +1,4 @@
-import type { BoardCard } from "@romantize/core";
+import type { BoardCard, MessageChannel } from "@romantize/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useOutletContext } from "react-router";
 import { toast } from "sonner";
@@ -18,6 +18,8 @@ export interface BoardTools {
 export interface OpenedBy {
   fromBoard?: boolean;
   panel?: Panel;
+  /** How its message goes, when that was chosen too. */
+  channel?: MessageChannel;
 }
 
 /**
@@ -28,7 +30,7 @@ export function useDialog<T extends { card: BoardCard }>(path: string, found: T)
   const { refresh, tick, now } = useOutletContext<BoardTools>();
   const navigate = useNavigate();
   const { state, search } = useLocation();
-  const { fromBoard, panel: start } = (state ?? {}) as OpenedBy;
+  const { fromBoard, panel: start, channel } = (state ?? {}) as OpenedBy;
   const [current, setCurrent] = useState(found);
   const [asked, setAsked] = useState<Panel | undefined>(start);
   /** Goes up with each thing learned, so that an older answer is let go. */
@@ -84,6 +86,7 @@ export function useDialog<T extends { card: BoardCard }>(path: string, found: T)
   return {
     current,
     panel,
+    channel,
     now,
     close,
     done,

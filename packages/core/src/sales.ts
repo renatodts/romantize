@@ -1,4 +1,5 @@
 import type { BoardSale } from "./board.ts";
+import type { TeamMessage } from "./messages.ts";
 import type { LogEntry } from "./panel.ts";
 import type { Order, OrderAccess } from "./store.ts";
 
@@ -78,4 +79,5 @@ export interface TeamSale extends Omit<SaleAnswer, "id" | "version"> {
 export interface TeamSaleDetail {
   card: BoardSale;
   history: LogEntry[];
+  messages: TeamMessage[];
 }

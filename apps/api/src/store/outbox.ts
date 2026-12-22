@@ -22,12 +22,15 @@ export function resend(apiKey: string, from: string, base = "https://api.resend.
   };
 }
 
-/** Call it in the transaction of what the email tells, so neither exists without the other. */
-export async function queueEmail(queries: Queries, key: string, recipient: string, test: boolean, email: Email) {
+/**
+ * Call it in the transaction of what the email tells, so neither exists without the other. After `until` it does not
+ * leave any more.
+ */
+export async function queueEmail(queries: Queries, key: string, recipient: string, test: boolean, email: Email, until: Date | null = null) {
   await queries.query(
-    `INSERT INTO outbox_emails (key, recipient, subject, html, text, test)
-     VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (key) DO NOTHING`,
-    [key, recipient, email.subject, email.html, email.text, test],
+    `INSERT INTO outbox_emails (key, recipient, subject, html, text, test, send_until)
+     VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (key) DO NOTHING`,
+    [key, recipient, email.subject, email.html, email.text, test, until],
   );
 }
 
@@ -37,7 +40,17 @@ interface Waiting extends Email {
   reply_to: string;
   late: boolean;
   allowed: boolean;
+  done: boolean;
 }
+
+/**
+ * SQL: whether what a message of the team asks for was done, or ended, before it left. It is looked at in each try,
+ * because the payment may have come since it was written.
+ */
+const isDone = `EXISTS (SELECT 1 FROM purchase_messages AS message LEFT JOIN orders ON orders.id = message.order_id
+  LEFT JOIN won_sales ON won_sales.id = message.sale_id
+  WHERE outbox_emails.key = 'message:' || message.id AND ((message.kind = 'pay' AND orders.status <> 'awaiting_payment')
+    OR (message.kind = 'link' AND (won_sales.order_id IS NOT NULL OR won_sales.lost_at IS NOT NULL)) OR won_sales.erased_at IS NOT NULL))`;
 
 /**
  * Sends the emails whose time has come, those of orders before those of accounts. A failure waits 1, 2, 4...
@@ -49,18 +62,21 @@ export async function sendEmails({ database, sendEmail, test }: { database: Data
   // Resend forgets a key after 24 hours. Before that, the same email can be sent again without a copy.
   const { rows } = await database.query<Waiting>(
     `UPDATE outbox_emails SET attempts = attempts + 1, first_attempt_at = COALESCE(first_attempt_at, now()),
-       next_at = now() + least(60, power(2, least(attempts, 6))) * interval '1 minute'
+       next_at = CASE WHEN send_until > now()
+         THEN least(send_until, now() + least(60, power(2, least(attempts, 6))) * interval '1 minute')
+         ELSE now() + least(60, power(2, least(attempts, 6))) * interval '1 minute' END
      WHERE id IN (
        SELECT id FROM outbox_emails WHERE outcome IS NULL AND next_at <= now()
        ORDER BY key LIKE 'account-%', next_at LIMIT 20 FOR UPDATE SKIP LOCKED)
      RETURNING id, recipient, subject, html, text, (SELECT email FROM store_settings) AS reply_to,
-       first_attempt_at < now() - interval '23 hours' AS late,
+       first_attempt_at < now() - interval '23 hours' OR COALESCE(send_until <= now(), false) AS late, ${isDone} AS done,
        (NOT test OR lower(recipient) IN (
          SELECT lower(email) FROM store_settings UNION SELECT lower(email) FROM "user" WHERE role = 'staff')) AS allowed`,
   );
-  for (const { id, recipient, reply_to: replyTo, late, allowed, ...email } of rows) {
+  for (const { id, recipient, reply_to: replyTo, late, allowed, done, ...email } of rows) {
     let outcome = "sent";
-    if (!allowed) outcome = "held_back";
+    if (done) outcome = "dropped";
+    else if (!allowed) outcome = "held_back";
     else if (late) outcome = "given_up";
     else if (!sendEmail) outcome = "simulated";
     else {
@@ -71,7 +87,7 @@ export async function sendEmails({ database, sendEmail, test }: { database: Data
         continue;
       }
     }
-    if (outcome === "given_up") console.error(`email ${id} given up after 23 hours`);
+    if (outcome === "given_up") console.error(`email ${id} given up: it did not leave in time`);
     // The email of an account has a link that opens it, so its text does not stay.
     await database.query(
       `UPDATE outbox_emails SET outcome = $2, done_at = now(),

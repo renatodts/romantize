@@ -1,3 +1,4 @@
+import type { TeamMessage } from "./messages.ts";
 import type { BoardOrder } from "./board.ts";
 import type { Order, Payer } from "./store.ts";
 
@@ -251,6 +252,8 @@ export interface TeamOrder {
   parcelOut: boolean;
   shipment: TeamShipment | null;
   history: LogEntry[];
+  /** What was written about it, and about the sale it came from. */
+  messages: TeamMessage[];
 }
 
 /** Answer of `GET /api/admin/orders/:number/label`. */

@@ -75,11 +75,13 @@ interface FrameProps {
   children: ReactNode;
   side: ReactNode;
   footer?: ReactNode;
+  /** Opens the message to the customer. Absent while it is what the dialog shows. */
+  onWrite?: () => void;
   onClose: () => void;
 }
 
 /** The purchase, over the board on a computer and in the whole screen of a phone. */
-export function PurchaseFrame({ card, about, isCrm, column, menu, moves, children, side, footer, onClose }: FrameProps) {
+export function PurchaseFrame({ card, about, isCrm, column, menu, moves, children, side, footer, onWrite, onClose }: FrameProps) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const isWide = useIsWide();
   const number = card.kind === "order" ? card.number : "Venda";
@@ -123,7 +125,7 @@ export function PurchaseFrame({ card, about, isCrm, column, menu, moves, childre
           </div>
         </SlotContext>
         <footer className="flex gap-2.5 border-t bg-card px-4 pt-3 pb-5 lg:hidden">
-          <TalkButton card={card} className="size-11 shrink-0 has-[>svg]:px-0" />
+          {onWrite && <TalkButton card={card} onWrite={onWrite} className="size-11 shrink-0 has-[>svg]:px-0" />}
           <div ref={setSlot} className="flex min-w-0 flex-1" />
           {!isWide && menu.length > 0 && (
             <CardMenu title={`${cardName(card)} · ${number}`} items={menu}>
@@ -274,10 +276,10 @@ interface CustomerProps {
   email: string;
   cpf?: string;
   address?: string[];
-  talk?: boolean;
+  onWrite?: () => void;
 }
 
-export function Customer({ card, whatsapp, email, cpf, address = [], talk }: CustomerProps) {
+export function Customer({ card, whatsapp, email, cpf, address = [], onWrite }: CustomerProps) {
   return (
     <section className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:gap-2.5">
       <h3 className="text-[15px] font-semibold max-lg:sr-only">Cliente</h3>
@@ -303,7 +305,7 @@ export function Customer({ card, whatsapp, email, cpf, address = [], talk }: Cus
             </Button>
           </div>
         )}
-      {talk && <TalkButton card={card} label="Escrever" className="max-lg:hidden" />}
+      {onWrite && <TalkButton card={card} onWrite={onWrite} label="Escrever" className="max-lg:hidden" />}
     </section>
   );
 }

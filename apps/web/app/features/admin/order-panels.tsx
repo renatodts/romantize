@@ -1,14 +1,15 @@
-import { formatPrice, type LabelOffer, type SentForm, type TeamOrder, type TeamSaleDetail } from "@romantize/core";
+import { formatPrice, type LabelOffer, type MessageChannel, type SentForm, type TeamOrder, type TeamSaleDetail } from "@romantize/core";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { ApiError, api } from "./api";
-import { type Act, askOf, columnNames, hasReadyLabel, moveOf, type OrderPanel, othersOf, shortDay, whenDay } from "./card-words";
-import { Box, Choice, Hint, InvoiceSwitch, MainButton, MainPlace, Notice } from "./purchase-frame";
+import { type Act, columnNames, hasReadyLabel, moveOf, type OrderPanel, othersOf, shortDay, whenDay, writePanelOf } from "./card-words";
+import { Box, Choice, Hint, InvoiceSwitch, MainButton, Notice } from "./purchase-frame";
 import { SaveError, useSave } from "./save";
-import { SendButton, TalkButton } from "./send-button";
+import { TalkButton } from "./send-button";
 import { TextField } from "./text-field";
 import { Button } from "./ui/button";
 import { useRefund } from "./use-refund";
+import { WriteBox } from "./write-box";
 
 export interface PanelProps {
   current: TeamOrder;
@@ -19,6 +20,9 @@ export interface PanelProps {
   onUpdate: (after: TeamOrder) => void;
   /** Reads the order again, because a step was refused or stopped half way. */
   onFail: (error: unknown) => Promise<void>;
+  /** How a message goes, when that was chosen on the card. */
+  channel?: MessageChannel;
+  reload: () => Promise<void>;
   /** The money of its sale came, so this order is over and the sale waits again. */
   onReceived: () => void;
   open: (panel: OrderPanel) => void;
@@ -133,19 +137,11 @@ export function Invoice(props: Pick<PanelProps, "current" | "onUpdate" | "onFail
 
 function Pay(props: PanelProps) {
   const { card } = props.current;
-  const message = askOf(card);
   return (
     <>
       <Box title={card.checking ? "o cartão está em análise" : "o cliente paga"} now>
         {card.checking && <Hint>A resposta chega sozinha, e o pedido vai para “{columnNames.paid}” se for aprovado. Até lá, nada mais pode ser pago.</Hint>}
-        {message && (
-          <>
-            <Preview text={message.text} />
-            <MainPlace>
-              <SendButton card={card} message={message} label="Lembrar" large />
-            </MainPlace>
-          </>
-        )}
+        {card.payLink && <WriteBox {...props} />}
       </Box>
       {moveOf(card, "paid").panel === "received" && (
         <Box title="O dinheiro já entrou por fora?">
@@ -157,11 +153,6 @@ function Pay(props: PanelProps) {
       )}
     </>
   );
-}
-
-export function Preview({ text }: { text: string }) {
-  // What says nothing to a person stays out: the id and the key.
-  return <p className="rounded-[10px] bg-[#e9f1e6] px-[13px] py-[11px] text-sm break-words">{text.replace(/https?:\/\/([^/\s]+\/[^/\s]+\/)\S+/, "$1…")}</p>;
 }
 
 function Received({ current: { card }, onFail, onReceived, onBack }: PanelProps) {
@@ -193,19 +184,20 @@ function Received({ current: { card }, onFail, onReceived, onBack }: PanelProps)
   );
 }
 
-function Expired({ current: { card } }: PanelProps) {
-  const message = askOf(card);
+function Expired(props: PanelProps) {
   return (
     <Box title="o pedido não foi pago a tempo" now>
       <Hint>As velas deixaram de ficar reservadas. Se o cliente ainda quiser, ele faz a compra de novo pelo site.</Hint>
-      {message && card.column && (
-        <>
-          <Preview text={message.text} />
-          <MainPlace>
-            <SendButton card={card} message={message} label="Escrever para" large />
-          </MainPlace>
-        </>
-      )}
+      {props.current.card.column && <WriteBox {...props} />}
+    </Box>
+  );
+}
+
+function Write(props: PanelProps) {
+  return (
+    <Box title="Escrever para o cliente">
+      <WriteBox {...props} />
+      <Back onBack={props.onBack} />
     </Box>
   );
 }
@@ -583,7 +575,7 @@ function Solve(props: PanelProps) {
       <Parcel {...props} />
       <MainButton onClick={() => props.open("returned")}>O pacote voltou</MainButton>
       <Others>
-        <TalkButton card={card} label="Escrever" className="flex-1" />
+        <TalkButton card={card} onWrite={() => props.open(writePanelOf(card) as OrderPanel)} label="Escrever" />
         <Button variant="outline" onClick={() => props.open("delivered")}>
           Já chegou
         </Button>
@@ -796,5 +788,6 @@ export const orderPanels: Record<OrderPanel, (props: PanelProps) => ReactNode> =
   cancel: Cancel,
   refund: RefundByHand,
   parcel: ParcelOut,
+  message: Write,
   over: Over,
 };

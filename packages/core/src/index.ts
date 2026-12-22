@@ -18,3 +18,4 @@ export * from "./panel.ts";
 export * from "./store.ts";
 export * from "./sales.ts";
 export * from "./integration.ts";
+export * from "./messages.ts";

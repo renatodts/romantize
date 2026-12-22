@@ -1,6 +1,7 @@
 import { type BoardOrder, formatCpf, type TeamOrder } from "@romantize/core";
 import { readLog } from "../admin/log.ts";
 import type { Queries } from "../database.ts";
+import { lastFailed, readMessages } from "./messages.ts";
 import { addressLines, gaveUp, inPeriod, orderLink, paidBy, paidCents, readOrder, stageOf, zone } from "./orders.ts";
 import { orderNumber } from "./progress.ts";
 import { Refusal } from "./refusal.ts";
@@ -76,13 +77,14 @@ export function dueDay(paidOn: string, days: number) {
   return day.toISOString().slice(0, 10);
 }
 
-type CardRow = Omit<BoardOrder, "kind" | "address" | "createdAt" | "askedAt" | "deliveredAt" | "expiresAt" | "dueDay" | "late" | "payLink"> & {
+type CardRow = Omit<BoardOrder, "kind" | "address" | "createdAt" | "askedAt" | "deliveredAt" | "expiresAt" | "dueDay" | "late" | "payLink" | "trackLink" | "emailFailedAt"> & {
   key: string;
   place: Omit<Parameters<typeof addressLines>[0], "pickup">;
   createdAt: Date;
   askedAt: Date | null;
   deliveredAt: Date | null;
   expiresAt: Date;
+  emailFailedAt: Date | null;
   /** Only while it waits to leave. */
   paidOn: string | null;
   today: string;
@@ -109,6 +111,7 @@ export async function readOrderCards(store: Store, queries: Queries, chosen: str
          AND status IN ('creating', 'open')) AS checking,
        status = 'awaiting_payment' AND expires_at > now()
          AND NOT EXISTS (SELECT 1 FROM won_sales WHERE id = orders.sale_id AND ${isOver}) AS payable,
+       ${lastFailed("order_id = orders.id OR sale_id = orders.sale_id")} AS "emailFailedAt",
        (SELECT json_agg(json_build_object('name', product_name, 'size', size_label, 'quantity', quantity)
           ORDER BY product_name, size_label) FROM order_items WHERE order_id = orders.id) AS items,
        (SELECT json_build_object('provider', provider, 'status', status, 'service', service, 'tracking', tracking,
@@ -133,6 +136,8 @@ export async function readOrderCards(store: Store, queries: Queries, chosen: str
       dueDay: due,
       late: due !== null && due < today,
       payLink: payable && !row.checking ? orderLink(store, { number: row.number, key }) : null,
+      trackLink: row.stage === "sent" ? orderLink(store, { number: row.number, key }) : null,
+      emailFailedAt: row.emailFailedAt?.toISOString() ?? null,
     };
   });
 }
@@ -174,5 +179,6 @@ export async function readTeamOrder(store: Store, number: string): Promise<TeamO
     parcelOut: card.parcelOut,
     shipment: card.shipment,
     history: await readLog(database, 100, { area: "order", subject: String(order.number) }),
+    messages: await readMessages(database, { orderId: row.id, saleId: card.sale?.id }),
   };
 }

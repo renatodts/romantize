@@ -3,7 +3,9 @@ import { Hono } from "hono";
 import { readLog } from "../admin/log.ts";
 import type { Queries } from "../database.ts";
 import { failure } from "../failure.ts";
-import type { StaffEnv } from "../staff/routes.ts";
+import { jsonBody, type StaffEnv } from "../staff/routes.ts";
+import { lastFailed, linkSent, readMessages } from "./messages.ts";
+import { writeAboutSale } from "./writing.ts";
 import { Refusal } from "./refusal.ts";
 import { answer } from "./routes.ts";
 import { isUuid } from "./sale.ts";
@@ -24,8 +26,8 @@ export const isOnBoard = `(${isAlone} AND (${moneyBack} OR (lost_at IS NULL AND 
 
 /** The sales that `chosen` selects, as SQL that comes after `FROM won_sales`. */
 export async function readSaleCards(store: Store, queries: Queries, chosen: string, params: unknown[]): Promise<BoardSale[]> {
-  const { rows } = await queries.query<Sale & { test: boolean; created_at: Date; on_board: boolean }>(
-    `SELECT ${saleColumns}, test, created_at, ${isOnBoard} AS on_board,
+  const { rows } = await queries.query<Sale & { test: boolean; created_at: Date; on_board: boolean; link_sent: Date | null; email_failed: Date | null }>(
+    `SELECT ${saleColumns}, test, created_at, ${isOnBoard} AS on_board, ${linkSent} AS link_sent, ${lastFailed("sale_id = won_sales.id")} AS email_failed,
        (SELECT json_build_object('id', id, 'number', number, 'key', access_key) FROM orders
         WHERE id = won_sales.order_id
           OR (won_sales.order_id IS NULL AND sale_id = won_sales.id AND status = 'awaiting_payment')) AS "order"
@@ -60,6 +62,8 @@ export async function readSaleCards(store: Store, queries: Queries, chosen: stri
       email: sale.email,
       items: sale.items,
       erased: sale.erased,
+      linkSentAt: sale.link_sent?.toISOString() ?? null,
+      emailFailedAt: sale.email_failed?.toISOString() ?? null,
     });
   }
   return cards;
@@ -69,7 +73,11 @@ async function readTeamSale(store: Store, id: string): Promise<TeamSaleDetail> {
   const { database } = store;
   const [card] = isUuid(id) ? await readSaleCards(store, database, "WHERE version > 0 AND id = $1", [id]) : [];
   if (!card) throw new Refusal("not_found");
-  return { card, history: await readLog(database, 100, { area: "sale", subject: card.externalId }) };
+  return {
+    card,
+    history: await readLog(database, 100, { area: "sale", subject: card.externalId }),
+    messages: await readMessages(database, { saleId: card.id }),
+  };
 }
 
 /** The won sales for the team, for `/api/admin/sales`, behind the panel's guard. */
@@ -80,14 +88,16 @@ export function teamSaleRoutes(store: Store | null) {
     return routes;
   }
   routes.get("/:id", (c) => answer(c, () => readTeamSale(store, c.req.param("id"))));
-  for (const [name, work] of Object.entries({ received: markReceived, returned: markSaleReturned })) {
-    routes.post(`/:id/${name}`, (c) =>
-      answer(c, async () => {
+  const steps = { received: markReceived, returned: markSaleReturned, messages: writeAboutSale };
+  for (const [name, work] of Object.entries(steps)) {
+    routes.post(`/:id/${name}`, async (c) => {
+      const body = await jsonBody(c);
+      return answer(c, async () => {
         const id = c.req.param("id");
-        await work(store, c.get("staff"), id);
+        await work(store, c.get("staff"), id, body);
         return readTeamSale(store, id);
-      }),
-    );
+      });
+    });
   }
   return routes;
 }

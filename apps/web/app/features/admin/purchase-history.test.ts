@@ -10,7 +10,7 @@ const entry = (at: string, field: string, from: LogEntry["changes"][number]["fro
   changes: [{ field, from, to }],
 });
 const order = (changes: object, history: LogEntry[] = []) =>
-  ({ card: { sale: null, pickup: false, askedAt: null }, createdAt: "2026-12-20T10:00:00.000Z", paidAt: null, sentAt: null, deliveredAt: null, history, ...changes }) as TeamOrder;
+  ({ card: { sale: null, pickup: false, askedAt: null }, createdAt: "2026-12-20T10:00:00.000Z", paidAt: null, sentAt: null, deliveredAt: null, history, messages: [], ...changes }) as unknown as TeamOrder;
 const texts = (found: TeamOrder) => orderMoments(found).map(({ text, by }) => (by ? `${text}, ${by}` : text));
 
 test("the history has what came by itself among what the team did", () => {
@@ -29,5 +29,5 @@ test("what the team did is not told twice", () => {
 });
 
 test("a sale begins in the CRM", () => {
-  expect(saleMoments({ card: { createdAt: "2026-12-20T10:00:00.000Z" }, history: [] } as never)).toMatchObject([{ text: "Venda ganha no CRM", by: null }]);
+  expect(saleMoments({ card: { createdAt: "2026-12-20T10:00:00.000Z" }, history: [], messages: [] } as never)).toMatchObject([{ text: "Venda ganha no CRM", by: null }]);
 });

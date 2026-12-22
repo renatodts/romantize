@@ -1,13 +1,11 @@
 import type { BoardOrder, BoardSale, TeamShipment } from "@romantize/core";
 import { describe, expect, test } from "vitest";
 import {
-  askOf,
   contactText,
   doings,
   dropOf,
   firstColumn,
   isPanelFor,
-  mailUrl,
   mainOf,
   moveOf,
   movesOf,
@@ -17,7 +15,9 @@ import {
   shortDay,
   statusOf,
   whenTime,
+  writePanelOf,
 } from "./card-words.ts";
+import { describeSent, lastSent, messageOf, shortLink, wholeText } from "./message-words.ts";
 
 const now = new Date("2026-12-22T15:00:00Z");
 
@@ -52,6 +52,8 @@ const order = (changes: Partial<BoardOrder> = {}): BoardOrder => ({
   deliveredAt: null,
   expiresAt: "2026-12-22T15:42:00Z",
   payLink: null,
+  trackLink: null,
+  emailFailedAt: null,
   checking: false,
   shipment: null,
   sale: null,
@@ -92,6 +94,8 @@ const sale = (changes: Partial<BoardSale> = {}): BoardSale => ({
   email: "ana@example.com",
   items: [],
   erased: false,
+  linkSentAt: null,
+  emailFailedAt: null,
   ...changes,
 });
 const waiting = (changes: Partial<BoardOrder> = {}) =>
@@ -273,19 +277,57 @@ test("the dialog opens on what comes next, and leaves a step that no longer fits
 
 describe("a message", () => {
   test("takes the link only while it can be used", () => {
-    expect(askOf(sale())).toMatchObject({ link: "https://loja.test/venda/2#k", text: expect.stringContaining("Olá, Ana!") });
-    expect(askOf(sale({ problem: "link_expired" }))).toBeNull();
-    expect(askOf(waiting())?.text).toBe(
-      "Olá, Bruno! Seu pedido 1052 está reservado até as 12h42. Para pagar, é só abrir este link: https://loja.test/pedidos/1052#k",
-    );
-    expect(askOf(waiting({ payLink: null, checking: true }))).toBeNull();
-    expect(askOf(waiting({ payLink: null, status: "expired" }))).toMatchObject({ link: null, text: expect.stringContaining("Ainda quer as velas?") });
-    expect(askOf(order())).toBeNull();
+    expect(messageOf(sale())).toEqual({
+      kind: "link",
+      link: "https://loja.test/venda/2#k",
+      text: "Olá, Ana! Aqui está a sua compra na Romantize. Confira, complete os seus dados e pague por aqui:",
+    });
+    expect(messageOf(sale({ problem: "link_expired" }))).toMatchObject({ kind: "talk", link: null });
+    expect(messageOf(waiting())).toMatchObject({
+      link: "https://loja.test/pedidos/1052#k",
+      text: "Olá, Bruno! Seu pedido 1052 está reservado até as 12h42. Para pagar, é só abrir este link:",
+    });
+    expect(messageOf(waiting({ payLink: null, checking: true })).kind).toBe("talk");
+    expect(messageOf(waiting({ payLink: null, status: "expired" }))).toMatchObject({ link: null, text: expect.stringContaining("Ainda quer as velas?") });
+  });
+  test("starts from what fits the purchase", () => {
+    const at = (card: BoardOrder | BoardSale) => messageOf(card).text;
+    expect(at(sale({ received: true }))).toBe("Olá, Ana! Recebemos o seu pagamento. Complete os dados da entrega por aqui:");
+    expect(at(preparing({ pickup: true }))).toBe("Olá, Bruno! Seu pedido 1052 está pronto. Qual dia e horário ficam bons para retirar?");
+    expect(messageOf(sent({ trackLink: "https://loja.test/pedidos/1052#k" }))).toMatchObject({ kind: "sent", link: "https://loja.test/pedidos/1052#k" });
+    expect(at(sent({ stage: "undelivered" }))).toBe("Olá, Bruno! A transportadora não conseguiu entregar o seu pedido 1052. Podemos conferir o endereço?");
+    for (const card of [order(), preparing(), order(asked), delivered({ name: "" })]) expect(messageOf(card)).toMatchObject({ kind: "talk", link: null });
+    expect(at(delivered({ name: "" }))).toBe("Olá! Sobre o seu pedido 1052 na Romantize:");
+  });
+  test("is written in the step that waits for the customer, or in one of its own", () => {
+    expect([sale(), waiting(), order(), sale({ problem: "sold_out" })].map(writePanelOf)).toEqual(["complete", "pay", "message", "message"]);
+    expect(isPanelFor(order(), "message")).toBe(true);
+    expect(isPanelFor(waiting(), "message")).toBe(false);
+    expect(isPanelFor(order({ whatsapp: "", email: "" }), "message")).toBe(false);
+  });
+  test("goes whole to WhatsApp, and is shown without the key", () => {
+    expect(wholeText("Olá! ", "https://loja.test/venda/2#k")).toBe("Olá!\nhttps://loja.test/venda/2#k");
+    expect(shortLink("https://loja.test/venda/2#k")).toBe("loja.test/venda/…");
+  });
+  test("tells how it went, and when the same one last did", () => {
+    const one = { id: "m", kind: "link", channel: "email", state: "sent", at: "2026-12-22T13:32:00Z", by: "Bia" } as const;
+    expect((["sent", "waiting", "failed", "held", "dropped"] as const).map((state) => describeSent({ ...one, state }))).toEqual([
+      "Link enviado por email",
+      "Link saindo por email",
+      "Link por email não saiu",
+      "Link por email não saiu: a loja em teste só escreve para a equipe",
+      "Link por email não precisou sair",
+    ]);
+    expect(describeSent({ kind: "talk", channel: "whatsapp", state: "sent" })).toBe("Mensagem enviada por WhatsApp");
+    expect(lastSent([{ ...one, state: "failed" }, one], "link", now)).toBe("Já enviada hoje, 10:32, por email.");
+    expect(lastSent([{ ...one, state: "failed" }], "link", now)).toBeNull();
+    expect(lastSent([one], "talk", now)).toBeNull();
+    expect(statusOf(sale({ linkSentAt: one.at }), now)).toEqual({ icon: "send", text: "Link enviado hoje, 10:32", bad: false });
+    expect(statusOf(sale({ linkSentAt: one.at, problem: "link_expired" }), now).text).toBe("O link venceu");
   });
   test("goes to the WhatsApp, or to the email of who has none", () => {
     expect(contactText(sale())).toBe("(48) 99999-0010");
     expect(contactText(sale({ whatsapp: "" }))).toBe("ana@example.com");
-    expect(mailUrl("a+b@x.com", { subject: "Oi & tal", text: "Um\ndois", link: null })).toBe("mailto:a%2Bb%40x.com?subject=Oi%20%26%20tal&body=Um%0Adois");
   });
 });
 

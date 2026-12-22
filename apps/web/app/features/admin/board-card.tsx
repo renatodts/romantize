@@ -7,6 +7,7 @@ import {
   CreditCard,
   Mail,
   Phone,
+  Send,
   Store,
   Tag,
   TriangleAlert,
@@ -30,6 +31,7 @@ const icons: Record<LineIcon, typeof Clock> = {
   alert: TriangleAlert,
   off: CircleSlash,
   card: CreditCard,
+  send: Send,
 };
 
 /** The address of the dialog of a purchase. */
@@ -38,14 +40,24 @@ export const pathOf = (card: BoardCard) =>
 
 export const isFromCrm = (card: BoardCard) => card.kind === "sale" || card.sale !== null;
 
+const lineLook = "flex items-start gap-1.5 lg:text-[13.5px]";
+
 export function StatusLine({ card, now }: { card: BoardCard; now: Date }) {
   const { icon, text, bad } = statusOf(card, now);
   const Icon = icons[icon];
   return (
-    <p className={cn("flex items-start gap-1.5 lg:text-[13.5px]", bad && "font-semibold text-destructive")}>
-      <Icon className="mt-[3px] size-[15px] lg:mt-0.5 shrink-0" aria-hidden="true" />
-      <span className="min-w-0 break-words">{text}</span>
-    </p>
+    <>
+      <p className={cn(lineLook, bad && "font-semibold text-destructive")}>
+        <Icon className="mt-[3px] size-[15px] lg:mt-0.5 shrink-0" aria-hidden="true" />
+        <span className="min-w-0 break-words">{text}</span>
+      </p>
+      {card.emailFailedAt && (
+        <p className={cn(lineLook, "font-semibold text-destructive")}>
+          <Mail className="mt-[3px] size-[15px] lg:mt-0.5 shrink-0" aria-hidden="true" />
+          <span className="min-w-0 break-words">O último email não saiu</span>
+        </p>
+      )}
+    </>
   );
 }
 

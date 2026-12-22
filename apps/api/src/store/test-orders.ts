@@ -25,6 +25,10 @@ export function eraseTestOrders(database: Database) {
       [ids],
     );
     await queries.query(`DELETE FROM refunds WHERE payment_id IN (${payments})`, [ids]);
+    await queries.query(
+      "DELETE FROM purchase_messages WHERE order_id = ANY($1::uuid[]) OR sale_id IN (SELECT id FROM won_sales WHERE test)",
+      [ids],
+    );
     for (const table of ["shipments", "order_items", "payments"]) {
       await queries.query(`DELETE FROM ${table} WHERE order_id = ANY($1::uuid[])`, [ids]);
     }
