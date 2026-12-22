@@ -1,9 +1,9 @@
 # Orders and sales asked from the panel
 
 **Approved**: not given for this plan, which the owner has not read. He approved the design it builds ("Ficou muito bom", 2026-12-22) and its construction in phases ("Se você aprovar tudo, comece a construir com a TLC Spec Lean em fases, bem planejado"). It is built under that and his standing mandate, quoted in Sources
-**Settled mid-build:** none
-**Review:** 
-**Fix pass:** 
+**Settled mid-build:** no words of the owner. By the builder: the API of all slices was built first and its screens after, against "slice by slice", so there are two commits and not six; `held` of door 2 is who was typed, `{ name, whatsapp, email }`, and not `true`, with `until`, when to stop trying; "Novo pedido" is also over the list; the discount has a line to type on, where the source draws only its value
+**Review:** sent at 6e8a71b
+**Fix pass:** done - a purchase is not changed while nobody said who it belongs to; one being given up makes no order by itself, and none at all once the CRM accepted it; erasing a person also takes what was typed for somebody else's sale; a paid order empties what was asked before; the 12 measures of the screens; two sentences of the notes that promised too much. By the builder: a customer who completes the purchase while the CRM did not answer the loss yet still buys it
 **Break the plan:** round 1, 2026-12-22 - critical: 3, high: 3, all taken - a retry that is not told `422` never frees a request that may have been applied (11, 12); the contact that the CRM has instead of the typed one stops the link and the paid order until somebody confirms (13, 7, 21); `buyer` goes when the sale becomes of another person (9); the same id with another form is refused, and the paid order is made by a request of its own (4, 7); a pending loss ends when the sale changes, and can be called off (17, 19); "Editar venda" has no payment, which is "Já recebi", at once and here (15)
 
 ## Problem
@@ -25,7 +25,7 @@ When this is turned on, a purchase is made, changed and given up in "Pedidos", w
 | CPF is shown to whoever has the link | the page gets only its middle digits, and the API fills it in when the field comes empty | 8 |
 | A change overwrites what somebody else did in the CRM | `saleVersion` is the version that was on the screen, and superbaileys refuses `sale_changed` | 15 |
 | A customer who is paying, or paid, has the sale changed or given up by a retry | a retry first looks for an order of the sale, and with one it ends without asking | 17 |
-| An order is born paid when nobody received money | only a sale that somebody said was received, in the form, is completed by itself, and once: its order has the id of the request as `request_key` | 7 |
+| An order is born paid when nobody received money | only a sale that somebody said was received, in the form, is completed by itself, and once: its order has the id of the sale as `request_key` | 7 |
 | A loss that waits ends a sale that was agreed again meanwhile | a `sale.won` that changes the terms ends it without asking, and anybody can call it off | 19 |
 | Something changes for the team before superbaileys is ready | `INTEGRATION_SALES=on` is the only thing that turns it on, by itself, and without it no route asks and no button is there | 1 |
 
@@ -138,7 +138,7 @@ What superbaileys can do to a sale meanwhile: change it (`sale.won`), lose it (`
 | One-way door | Literal shape | Alternative rejected |
 | --- | --- | --- |
 | 1. What was asked of the CRM about a sale | `sale_requests(id uuid primary key, kind text in ('create','change','lose'), sale_id uuid null references won_sales, user_id text, test boolean, state text in ('asking','told','refused','done'), in_doubt boolean, form_hash text, request jsonb, agreed jsonb, buyer jsonb, problem text, said text, attempts integer, next_at timestamptz, created_at timestamptz)`. `request` is exactly the `data` that is sent; `agreed` the items with their prices; `buyer` what stays in the store. All three are null once it is `done`, and the row stays 30 days, so that a repeated click finds it | a row of `won_sales` with an invented `external_id` until the real one comes - every reader of sales would have to know it, and the older version, which runs beside, does not |
-| 2. What the team knows of who buys, before the order | `won_sales.buyer jsonb`: `{ cpf, pickup, cep, street, number, complement, district, city, state, shippingId }`, texts, empty where unknown, and `held: true` while nobody said that the contact of the CRM is who was typed; and `won_sales.complete_at timestamptz`, when to try next to make its paid order by itself, null for never | columns, as in `orders` - ten more that only one page reads, in a table that is read on every board. Name, WhatsApp and email are not in it: they are the CRM's |
+| 2. What the team knows of who buys, before the order | `won_sales.buyer jsonb`: `{ cpf, pickup, cep, street, number, complement, district, city, state, shippingId }`, texts, empty where unknown, `until`, when to stop trying to make its paid order, and `held: { name, whatsapp, email }`, who was typed, while nobody said that the contact of the CRM is that person; and `won_sales.complete_at timestamptz`, when to try next to make its paid order by itself, null for never | columns, as in `orders` - ten more that only one page reads, in a table that is read on every board. Name, WhatsApp and email are not in it: they are the CRM's |
 | 3. The switch | `INTEGRATION_SALES=on`, in the API, needing `INTEGRATION_URL` and `INTEGRATION_SEND_SECRET`; it makes `Store.crmSales`, apart from `Store.crm`, which is the one of the messages | one switch for both - superbaileys delivered the messages first |
 
 - Nothing else in this change is hard to reverse
@@ -159,7 +159,7 @@ Somebody types what was agreed, and the sale is in the CRM and on the board.
 4. WHEN the same `id` comes twice, also at the same time, THEN one request SHALL be recorded and superbaileys SHALL be asked once by the page; the second answer says how the first is
    - with anything else in the form → 409 `request_reused`, and the page says that the first one was sent and leads to the board
 5. IF the form is wrong THEN nothing SHALL be recorded or sent, and each field SHALL say why
-   - no candle; neither WhatsApp nor email; a WhatsApp, email, CPF, CEP or UF that does not exist; more than 20 units or sizes than `bagLimits`; a discount over half of the candles; a total that is not the one of the prices of now → 409 `price_changed`, and the form shows the new prices
+   - no candle; neither WhatsApp nor email; a WhatsApp, email, CPF, CEP or UF that does not exist; more units or sizes than `bagLimits`; a discount over half of the candles; a total that is not the one of the prices of now → 409 `price_changed`, and the form shows the new prices
    - not received: a candle that is off or without enough units → `not_for_sale`, `sold_out`; received: the stock is not looked at
    - everything but the candles and one contact may be empty, and part of an address too
 6. WHEN the sale comes, by the answer or by the queue, THEN it SHALL have the prices that were on the form, also if they changed meanwhile, for the 30 days of today; and the request SHALL be finished once, whichever came first, with "Venda criada no painel" and who did it in the history

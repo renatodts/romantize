@@ -1,4 +1,5 @@
 import type { TeamShipment } from "./panel.ts";
+import type { RequestCard, SaleRequest } from "./sale-requests.ts";
 import type { TeamSale } from "./sales.ts";
 import type { Order, OrderStage, OrderStatus } from "./store.ts";
 
@@ -88,6 +89,12 @@ export interface BoardSale extends BoardPlace, BoardTalk, TeamSale {
   linkSentAt: string | null;
   /** When the CRM says that it sent the link to its customer. `linkSentAt` already counts it. */
   crmSentAt: string | null;
+  /** What was asked of the CRM about it, while that has no end or was refused. */
+  request: SaleRequest | null;
+  /** Who was typed, when the CRM has somebody else in the sale and nobody said if they are the same person. */
+  typed: { name: string; whatsapp: string; email: string } | null;
+  /** It was received with everything that an order needs, so its order is about to be made. */
+  completes: boolean;
   /** When the last email about it did not leave, and nothing was sent after. */
   emailFailedAt: string | null;
 }
@@ -107,6 +114,10 @@ export interface Board {
   problems: number;
   /** How many purchases wait for the team, whatever is shown. */
   waiting: number;
+  /** The purchases that the CRM did not confirm yet. They are in the counts and in the problems. */
+  requests: RequestCard[];
+  /** Whether the CRM is asked for sales, so that they can be made and changed here. */
+  asks: boolean;
 }
 
 /** How many cards of a column the board brings. */
@@ -119,4 +130,8 @@ export type ListFilter = (typeof listFilters)[number];
 export interface BoardList {
   cards: BoardCard[];
   more: boolean;
+  /** The purchases that the CRM did not confirm yet, only with the first page. */
+  requests: RequestCard[];
+  /** The same as in the board. */
+  asks: boolean;
 }

@@ -4,7 +4,7 @@ import { Hono } from "hono";
 import { createAccounts } from "./account/auth.ts";
 import { createApi } from "./app.ts";
 import { crmAt } from "./integration/ask.ts";
-import { sendSecret, simulatedCrm } from "./integration/crm.testing.ts";
+import { sendSecret, simulatedCrm, simulatedSales } from "./integration/crm.testing.ts";
 import { secretKey } from "./integration/signature.ts";
 import { createTestDatabase } from "./pglite.testing.ts";
 import { createAuth } from "./staff/auth.ts";
@@ -13,6 +13,7 @@ import { simulatedLabels } from "./store/carrier-labels.ts";
 import { simulatedCarriers } from "./store/carriers.ts";
 import { simulatedGateway } from "./store/gateways.ts";
 import { askAgain } from "./store/crm-messages.ts";
+import { askSalesAgain } from "./store/sale-requests.ts";
 import type { Store } from "./store/store.ts";
 import { crmReadKey, crmSecret, fillStore } from "./store/store.testing.ts";
 
@@ -45,15 +46,16 @@ const store: Store = {
   webhookSecret: null,
   labelSecret: null,
   crm: null,
+  crmSales: null,
 };
 const crm = CRM ? await simulatedCrm() : null;
-if (crm) store.crm = crmAt(database, { url: crm.url, key: secretKey(sendSecret) as Buffer });
+if (crm) store.crm = store.crmSales = crmAt(database, { url: crm.url, key: secretKey(sendSecret) as Buffer });
 if (STORE) await fillStore(database, 50);
 const api = createApi(database, {
   staff: { auth, siteUrl },
   store: STORE ? store : null,
   accounts: STORE ? createAccounts(pool as never, settings, store) : null,
-  integration: STORE ? { receiveKey: secretKey(crmSecret), readKey: crmReadKey, send: null, feed: null, messages: false } : null,
+  integration: STORE ? { receiveKey: secretKey(crmSecret), readKey: crmReadKey, send: null, feed: null, messages: false, sales: false } : null,
 });
 
 const app = new Hono();
@@ -78,6 +80,13 @@ app.post("/testing/untracked/:slug", async (c) => {
   await database.query("UPDATE products SET tracks_stock = false WHERE slug = $1", [c.req.param("slug")]);
   return c.body(null, 204);
 });
+const sales = simulatedSales();
+/** It makes and changes sales as the contract says, and sends each message. `changes` go over what it says of a sale. */
+app.post("/testing/crm/sells", async (c) => {
+  const changes: object = await c.req.json();
+  if (crm) crm.answer = (message) => (message.type.startsWith("sale.") ? sales.does(message, changes) : { body: { status: "sent" } });
+  return c.body(null, 204);
+});
 // What the simulated CRM answers from now on.
 app.post("/testing/crm/answer", async (c) => {
   if (crm) crm.answer = await c.req.json();
@@ -89,13 +98,16 @@ app.post("/testing/crm/conversations", async (c) => {
   await database.query("UPDATE contacts SET conversation_url = 'https://' || $1::text || '/conversas/' || external_id", [store.crm?.host ?? ""]);
   return c.body(null, 204);
 });
-/** Lets some minutes go by for the messages, and does what the job does then. */
+/** Lets some minutes go by for what was asked of the CRM, and does what the job does then. */
 app.post("/testing/crm/later/:minutes", async (c) => {
-  await database.query(
-    "UPDATE purchase_messages SET created_at = created_at - $1 * interval '1 minute', next_at = next_at - $1 * interval '1 minute'",
-    [Number(c.req.param("minutes"))],
-  );
+  for (const table of ["purchase_messages", "sale_requests"]) {
+    await database.query(
+      `UPDATE ${table} SET created_at = created_at - $1 * interval '1 minute', next_at = next_at - $1 * interval '1 minute'`,
+      [Number(c.req.param("minutes"))],
+    );
+  }
   await askAgain(store, Date.now() + 10_000);
+  await askSalesAgain(store, Date.now() + 10_000);
   return c.body(null, 204);
 });
 app.all("/api/*", (c) => api.fetch(c.req.raw));

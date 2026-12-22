@@ -1,7 +1,7 @@
 import { boardFilters, type ListFilter, listFilters } from "@romantize/core";
-import { List, ListFilter as FilterIcon, Menu, Search, SquareKanban, TriangleAlert } from "lucide-react";
+import { List, ListFilter as FilterIcon, Menu, Plus, Search, SquareKanban, TriangleAlert } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
-import { Link, Outlet, useNavigate } from "react-router";
+import { Link, Outlet, useLocation, useNavigate } from "react-router";
 import { BoardColumns, BoardTabs } from "./board";
 import { filterNames } from "./card-words";
 import { PurchaseList } from "./purchase-list";
@@ -11,7 +11,7 @@ import { cn } from "./ui/cn";
 import { Input } from "./ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "./ui/sheet";
 import { useSidebar } from "./ui/sidebar";
-import type { BoardTools } from "./use-dialog";
+import type { BoardTools, OpenedBy } from "./use-dialog";
 import { joined, readAfter, type Shown, usePurchases } from "./use-purchases";
 
 export type View = Shown["view"];
@@ -48,6 +48,8 @@ export function PurchasesPage({ first, query, show, q }: PurchasesProps) {
     if (next) setShown((before) => (before.view === "list" ? { view: "list", list: joined(before.list, next) } : before));
   }
 
+  const { asks } = shown.view === "board" ? shown.board : shown.list;
+  const { search } = useLocation();
   const problems = shown.view === "board" ? shown.board.problems : null;
   const filters = view === "board" ? boardFilters : listFilters;
   const boardShow = boardFilters.find((filter) => filter === show) ?? "all";
@@ -79,7 +81,7 @@ export function PurchasesPage({ first, query, show, q }: PurchasesProps) {
 
   return (
     <main className="flex min-h-svh min-w-0 flex-col lg:h-svh lg:gap-3.5 lg:px-5 lg:pt-5">
-      <header className="flex items-center gap-1 border-b px-2 py-[15px] lg:gap-3 lg:border-0 lg:p-0">
+      <header className={cn("flex items-center gap-1 border-b px-2 py-[15px] lg:gap-3 lg:border-0 lg:p-0", asks && "max-lg:pr-4")}>
         <Button variant="ghost" size="icon" className="size-10 md:hidden" aria-label="Abrir o menu" onClick={toggleSidebar}>
           <Menu className="size-[18px]" />
         </Button>
@@ -114,6 +116,14 @@ export function PurchasesPage({ first, query, show, q }: PurchasesProps) {
             </Link>
           ))}
         </nav>
+        {asks && (
+          <Button asChild className="h-10 gap-[7px] text-sm tracking-[-0.01em] max-lg:ml-1 max-lg:size-10 lg:h-[38px] lg:px-3!">
+            <Link to={{ pathname: "/admin/pedidos/novo", search }} state={{ fromBoard: true } satisfies OpenedBy} preventScrollReset aria-label="Novo pedido">
+              <Plus className="size-[18px]" />
+              <span className="max-lg:hidden">Novo pedido</span>
+            </Link>
+          </Button>
+        )}
       </header>
       {searching && <SearchBox q={q} show={show} className="border-b px-4 py-2.5 lg:hidden" autoFocus={!q} />}
       <nav aria-label="Quais pedidos" className="flex flex-wrap gap-2 max-lg:hidden">

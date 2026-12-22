@@ -1,7 +1,7 @@
 import type { TeamContacts } from "@romantize/core";
 import type { Queries } from "../database.ts";
 import type { Store } from "../store/store.ts";
-import { foldText, foldedColumn } from "../store/team-orders.ts";
+import { foldText, foldedColumn } from "../store/folding.ts";
 
 /** A contact as superbaileys has it now. */
 export interface ChangedContact {
@@ -60,6 +60,13 @@ export async function forgetPerson(queries: Queries, email: string, test: boolea
        erased_at = now(), updated_at = now()
      WHERE (email = $1 OR contact_id = ANY($2::text[])) AND order_id IS NULL AND NOT received AND received_by_team_at IS NULL
        AND COALESCE(next->>'received', latest->>'received', 'false') <> 'true'`,
+    theirs,
+  );
+  // What only the store knew of who buys goes from every sale, and so does what was asked of the CRM about them.
+  await queries.query("UPDATE won_sales SET buyer = NULL, complete_at = NULL WHERE email = $1 OR buyer->'held'->>'email' = $1 OR contact_id = ANY($2::text[]) OR erased_at IS NOT NULL", theirs);
+  await queries.query(
+    `DELETE FROM sale_requests WHERE request->'contact'->>'email' = $1
+       OR sale_id IN (SELECT id FROM won_sales WHERE email = $1 OR contact_id = ANY($2::text[]) OR erased_at IS NOT NULL)`,
     theirs,
   );
   await queries.query(

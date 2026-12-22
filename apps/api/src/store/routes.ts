@@ -47,6 +47,7 @@ const statuses: Record<StoreProblem, 404 | 409 | 422 | 503> = {
   too_many_waiting: 409,
   message_unsure: 409,
   message_sent: 409,
+  crm_waiting: 409,
   unavailable: 503,
 };
 

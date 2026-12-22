@@ -67,3 +67,32 @@ export async function simulatedCrm() {
   crm.feedUrl = `${base}/feed`;
   return crm;
 }
+
+/** The sales of a superbaileys: it makes one for each request, once, as the contract says. */
+export function simulatedSales() {
+  const there = new Map<unknown, Record<string, unknown>>();
+  const does = ({ type, data }: Received, changes: object = {}) => {
+    if (type === "sale.loss_requested") return { body: { applied: true } };
+    const { requestId, saleId, saleVersion, contact, items, discountCents, shippingCents, received, receivedCents } = data;
+    const known = there.get(requestId);
+    if (known) return { body: { sale: known } };
+    const typed = contact as { id: string | null };
+    const sale = {
+      id: saleId ?? `deal_${there.size + 1}`,
+      version: Number(saleVersion ?? 0) + 1,
+      requestId,
+      contact: { ...typed, id: typed.id ?? "ct_9", conversationUrl: null },
+      items,
+      discountCents,
+      ...(shippingCents !== null && { shippingCents }),
+      received,
+      ...(received === true && { receivedCents }),
+      renewedAt: saleId ? new Date().toISOString() : null,
+      linkSentAt: null,
+      ...changes,
+    };
+    there.set(requestId, sale);
+    return { body: { sale } };
+  };
+  return { there, does };
+}

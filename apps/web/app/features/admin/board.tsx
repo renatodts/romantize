@@ -3,6 +3,7 @@ import { Ban, Check, PanelTopOpen } from "lucide-react";
 import { type PointerEvent, type TouchEvent, useEffect, useRef, useState } from "react";
 import { PurchaseCard } from "./board-card";
 import { CardActions } from "./card-actions";
+import { RequestCard } from "./request-card";
 import { columnHints, columnNames, type Drop, dropOf, emptyColumns, firstColumn, moveOf } from "./card-words";
 import { cn } from "./ui/cn";
 import { useActs } from "./use-acts";
@@ -148,10 +149,15 @@ interface CardsProps extends BoardProps {
 
 function ColumnCards({ board, column, now, onDone, className, onTake, taken }: CardsProps) {
   const cards = board.cards.filter((card) => card.column === column);
-  const others = board.counts[column] - cards.length;
+  // They come first, because the CRM has yet to confirm them.
+  const requests = column === "customer" ? board.requests : [];
+  const others = board.counts[column] - cards.length - requests.length;
   return (
     <div className={cn("grid content-start gap-3 lg:gap-2", className)}>
-      {cards.length === 0 && <p className="px-1 py-2 text-sm text-muted-foreground">{emptyColumns[column]}</p>}
+      {cards.length + requests.length === 0 && <p className="px-1 py-2 text-sm text-muted-foreground">{emptyColumns[column]}</p>}
+      {requests.map((card) => (
+        <RequestCard key={card.id} card={card} asks={board.asks} onDone={onDone} />
+      ))}
       {cards.map((card) => (
         <div key={card.id} className={cn("min-w-0", card.id === taken && "opacity-35")} onPointerDown={onTake && ((event) => onTake(event, card.id))}>
           <PurchaseCard card={card} now={now}>

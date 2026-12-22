@@ -6,7 +6,7 @@ import { menuItems } from "./purchase-menu";
 import { chatOf, TalkButton, Ways } from "./send-button";
 import { Button } from "./ui/button";
 import { useActs } from "./use-acts";
-import { useOpen } from "./use-open";
+import { useEdit, useOpen } from "./use-open";
 
 const small = "size-11 shrink-0 has-[>svg]:px-0 lg:size-[34px]";
 
@@ -15,6 +15,8 @@ export function CardActions({ card, onDone }: { card: BoardCard; onDone: () => P
   const { act: does, busy } = useActs(onDone);
   const act = (name: Act) => does(card, name);
   const opens = useOpen();
+  const edits = useEdit();
+  const edit = () => card.kind === "sale" && edits(card);
   const open = (panel: Panel) => opens(card, panel);
   const main = mainOf(card);
   const mainButton = main && (
@@ -44,8 +46,8 @@ export function CardActions({ card, onDone }: { card: BoardCard; onDone: () => P
         mainButton
       )}
       <span className="flex shrink-0 gap-1.5">
-      {main?.does !== "write" && <TalkButton card={card} onWrite={() => open(writePanelOf(card))} className={small} />}
-      <CardMenu title={`${cardName(card)} · ${card.kind === "sale" ? "Venda" : card.number}`} items={menuItems(card, { open, act })}>
+      {main?.does !== "write" && !(card.kind === "sale" && card.typed) && <TalkButton card={card} onWrite={() => open(writePanelOf(card))} className={small} />}
+      <CardMenu title={`${cardName(card)} · ${card.kind === "sale" ? "Venda" : card.number}`} items={menuItems(card, { open, act, edit })}>
         <Button variant="outline" className={`${small} border-input bg-card`} aria-label={`Mais opções de ${cardName(card)}`}>
           <Ellipsis />
         </Button>

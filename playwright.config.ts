@@ -35,5 +35,8 @@ export default defineConfig({
     // The same, where the CRM sends the messages: e2e/crm-messages.spec.ts.
     api(4181, { SITE: "http://localhost:4182", STORE: "1", CRM: "1" }),
     site(4182, { API_URL: "http://localhost:4181", SITE_URL: "http://localhost:4181", SITE_ENV: "test" }),
+    // The same, where the CRM makes and changes the sales: e2e/new-sale.spec.ts.
+    api(4183, { SITE: "http://localhost:4184", STORE: "1", CRM: "1" }),
+    site(4184, { API_URL: "http://localhost:4183", SITE_URL: "http://localhost:4183", SITE_ENV: "test" }),
   ],
 });

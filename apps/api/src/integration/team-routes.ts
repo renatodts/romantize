@@ -37,7 +37,7 @@ export function teamIntegrationRoutes(store: Store | null, integration: Integrat
   return routes;
 }
 
-export async function readStatus({ database, test, crm }: Store, { receiveKey, readKey, send, feed }: Integration): Promise<IntegrationStatus> {
+export async function readStatus({ database, test, crm, crmSales }: Store, { receiveKey, readKey, send, feed }: Integration): Promise<IntegrationStatus> {
   const { rows } = await database.query<{
     last_in: Date | null;
     last_out: Date | null;
@@ -74,6 +74,7 @@ export async function readStatus({ database, test, crm }: Store, { receiveKey, r
     sends: send ? "on" : test ? "simulated" : "off",
     feeds: feed !== null,
     writes: crm !== null,
+    asks: crmSales !== null,
     lastIn: row?.last_in?.toISOString() ?? null,
     lastOut: row?.last_out?.toISOString() ?? null,
     lastRead: row?.last_read?.toISOString() ?? null,

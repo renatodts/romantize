@@ -1,4 +1,4 @@
-import type { BoardSale, BoardTalk, TeamSaleDetail } from "@romantize/core";
+import type { BoardSale, BoardTalk, SaleRequest, TeamSaleDetail } from "@romantize/core";
 import { Hono } from "hono";
 import { readLog } from "../admin/log.ts";
 import type { Queries } from "../database.ts";
@@ -6,6 +6,9 @@ import { failure } from "../failure.ts";
 import { jsonBody, type StaffEnv } from "../staff/routes.ts";
 import { conversationOf, crmTrouble, lastFailed, linkSent, readMessages, talkOf } from "./messages.ts";
 import { writeAboutSale } from "./writing.ts";
+import { changeSale, createSale, forgetRequest, loseSale, requestJson, retryRequest, tellSame } from "./sale-requests.ts";
+import { mayEdit, startForm } from "./sale-form.ts";
+import { completeSale, quoteForTeam } from "./purchase.ts";
 import { Refusal } from "./refusal.ts";
 import { answer } from "./routes.ts";
 import { isUuid } from "./sale.ts";
@@ -34,6 +37,7 @@ interface SaleRow extends Sale {
   email_failed: Date | null;
   conversation: string | null;
   trouble: BoardTalk["crmTrouble"];
+  request: SaleRequest | null;
 }
 
 /** SQL: the messages of a sale. */
@@ -44,6 +48,8 @@ export async function readSaleCards(store: Store, queries: Queries, chosen: stri
   const { rows } = await queries.query<SaleRow>(
     `SELECT ${saleColumns}, test, created_at, ${isOnBoard} AS on_board, ${linkSent} AS link_sent, ${lastFailed(aboutSale)} AS email_failed,
        CASE WHEN whatsapp <> '' AND link_sent_to = whatsapp THEN link_sent_at END AS crm_sent, ${crmTrouble(aboutSale)} AS trouble,
+       (SELECT ${requestJson} FROM sale_requests WHERE sale_id = won_sales.id AND state <> 'done'
+         ORDER BY sale_requests.created_at DESC LIMIT 1) AS request,
        ${conversationOf(store, "won_sales.whatsapp", "won_sales.contact_id")} AS conversation,
        (SELECT json_build_object('id', id, 'number', number, 'key', access_key) FROM orders
         WHERE id = won_sales.order_id
@@ -52,15 +58,18 @@ export async function readSaleCards(store: Store, queries: Queries, chosen: stri
     params,
   );
   const cards: BoardSale[] = [];
+  const canAsk = store.crmSales !== null;
   for (const sale of rows) {
     const problem = await problemOf(store, queries, sale);
     const crmSent = store.crm ? sale.crm_sent : null;
+    const { request, buyer } = sale;
+    const isFree = canAsk && sale.test === store.test && stateOf(sale) === "waiting" && !sale.erased && (!request || request.state === "refused");
     const until = new Date(sale.agreed_at);
     until.setUTCDate(until.getUTCDate() + saleDays);
     cards.push({
       kind: "sale",
       column: sale.on_board ? (sale.lost ? "canceling" : "customer") : null,
-      alert: problem === "sold_out" || problem === "not_for_sale",
+      alert: problem === "sold_out" || problem === "not_for_sale" || request?.state === "refused" || Boolean(buyer?.held),
       id: sale.id,
       externalId: sale.external_id,
       test: sale.test,
@@ -80,6 +89,11 @@ export async function readSaleCards(store: Store, queries: Queries, chosen: stri
       email: sale.email,
       items: sale.items,
       erased: sale.erased,
+      version: Math.max(sale.version, sale.next?.version ?? 0),
+      can: { edit: isFree && mayEdit(sale), lose: isFree },
+      request,
+      typed: buyer?.held ?? null,
+      completes: sale.completes,
       ...talkOf(store, sale, sale),
       linkSentAt: (crmSent && (!sale.link_sent || crmSent > sale.link_sent) ? crmSent : sale.link_sent)?.toISOString() ?? null,
       crmSentAt: crmSent?.toISOString() ?? null,
@@ -107,8 +121,26 @@ export function teamSaleRoutes(store: Store | null) {
     routes.all("*", (c) => c.json(failure("store_off"), 503));
     return routes;
   }
+  routes.get("/form", (c) => answer(c, () => startForm(store, c.req.query())));
+  routes.post("/quotes", async (c) => {
+    const body = await jsonBody(c);
+    return answer(c, () => quoteForTeam(store, body));
+  });
+  routes.post("/", async (c) => {
+    const body = await jsonBody(c);
+    return answer(c, () => createSale(store, c.get("staff"), body));
+  });
+  routes.post("/requests/:id/retry", (c) => answer(c, () => retryRequest(store, c.req.param("id"))));
+  routes.delete("/requests/:id", (c) => answer(c, () => forgetRequest(store, c.req.param("id"))));
+  for (const [name, work] of Object.entries({ change: changeSale, loss: loseSale })) {
+    routes.post(`/:id/${name}`, async (c) => {
+      const body = await jsonBody(c);
+      return answer(c, () => work(store, c.get("staff"), c.req.param("id"), body));
+    });
+  }
+  routes.post("/:id/complete", (c) => answer(c, () => completeSale(store, c.req.param("id"))));
   routes.get("/:id", (c) => answer(c, () => readTeamSale(store, c.req.param("id"))));
-  const steps = { received: markReceived, returned: markSaleReturned, messages: writeAboutSale };
+  const steps = { received: markReceived, returned: markSaleReturned, messages: writeAboutSale, same: tellSame };
   for (const [name, work] of Object.entries(steps)) {
     routes.post(`/:id/${name}`, async (c) => {
       const body = await jsonBody(c);

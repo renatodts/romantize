@@ -17,6 +17,8 @@ const types: Record<string, string> = {
   "contact.deleted": "Contato apagado",
   "sale.won": "Venda ganha",
   "sale.lost": "Venda perdida",
+  "sale.requested": "Pedido de venda",
+  "sale.loss_requested": "Pedido de venda perdida",
   "order.changed": "Pedido",
   "message.requested": "Pedido de mensagem",
   "message.changed": "Envio de mensagem",

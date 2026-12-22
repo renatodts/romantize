@@ -41,6 +41,7 @@ export function eraseTestOrders(database: Database) {
     await queries.query("DELETE FROM admin_log WHERE area = 'sale' AND subject IN (SELECT external_id FROM won_sales WHERE test)");
     await queries.query("UPDATE won_sales SET order_id = NULL WHERE test");
     await queries.query("DELETE FROM orders WHERE id = ANY($1::uuid[])", [ids]);
+    await queries.query("DELETE FROM sale_requests WHERE test OR sale_id IN (SELECT id FROM won_sales WHERE test)");
     await queries.query("DELETE FROM won_sales WHERE test");
     await queries.query("DELETE FROM contacts WHERE test");
     // The real store reads everything again from the start.

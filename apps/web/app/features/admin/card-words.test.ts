@@ -1,4 +1,4 @@
-import { type BoardOrder, type BoardSale, type TeamMessage, type TeamShipment, wholeText } from "@romantize/core";
+import { type BoardOrder, type BoardSale, type SaleRequest, type TeamMessage, type TeamShipment, wholeText } from "@romantize/core";
 import { describe, expect, test } from "vitest";
 import {
   contactText,
@@ -97,6 +97,11 @@ const sale = (changes: Partial<BoardSale> = {}): BoardSale => ({
   email: "ana@example.com",
   items: [],
   erased: false,
+  version: 1,
+  can: { edit: false, lose: false },
+  request: null,
+  typed: null,
+  completes: false,
   linkSentAt: null,
   crmSentAt: null,
   emailFailedAt: null,
@@ -402,4 +407,45 @@ test("a label being canceled is told before anything else is wrong", () => {
       text: "Etiqueta em cancelamento. Não poste com ela",
     });
   }
+});
+
+describe("a sale while something is asked of the CRM", () => {
+  const request = (changes: Partial<SaleRequest> = {}): SaleRequest => ({ id: "r", kind: "change", state: "asking", inDoubt: false, problem: "", said: "", by: "Bia", createdAt: "", ...changes });
+  const line = (card: BoardSale) => statusOf(card, new Date("2026-12-22T15:00:00Z"));
+
+  test("waits, and is neither received nor given up meanwhile", () => {
+    const card = sale({ request: request() });
+    expect(line(card)).toMatchObject({ text: "Esperando o CRM", bad: false });
+    expect([mainOf(card), panelOf(card), isPanelFor(card, "complete")]).toEqual([null, "asked", true]);
+    expect([moveOf(card, "paid"), moveOf(card, "canceling")].map(({ verdict }) => verdict)).toEqual(["refused", "refused"]);
+  });
+
+  test("a refusal is red until somebody sees it, and something else can be asked", () => {
+    const card = sale({ request: request({ state: "refused" }), can: { edit: true, lose: true } });
+    expect(line(card)).toMatchObject({ text: "O CRM recusou a mudança", bad: true });
+    expect(mainOf(card)).toMatchObject({ does: "open", panel: "asked" });
+    expect(moveOf(card, "canceling")).toMatchObject({ verdict: "opens", panel: "lose" });
+  });
+
+  test("one that is about to leave only says so", () => {
+    const card = sale({ request: request({ kind: "lose", state: "told" }) });
+    expect(line(card)).toMatchObject({ icon: "off", text: "Saindo do quadro: perdida no CRM" });
+    expect(isPanelFor(card, "complete")).toBe(false);
+  });
+
+  test("another contact comes before everything, and its link does not go", () => {
+    const card = sale({ typed: { name: "Rui", whatsapp: "", email: "" }, received: true });
+    expect(line(card)).toMatchObject({ text: "O CRM tem outro contato", bad: true });
+    expect([mainOf(card)?.label, panelOf(card), isPanelFor(card, "complete")]).toEqual(["Conferir", "same", false]);
+  });
+
+  test("a paid order that is about to be made asks for nothing", () => {
+    const card = sale({ received: true, completes: true });
+    expect([line(card).text, mainOf(card)]).toEqual(["Criando o pedido pago", null]);
+  });
+
+  test("giving up asks first, and only while the CRM is asked for it", () => {
+    expect(dropOf(sale({ can: { edit: true, lose: true } }), "canceling")).toMatchObject({ verdict: "opens", title: "O cliente desistiu?" });
+    expect(isPanelFor(sale(), "lose")).toBe(false);
+  });
 });

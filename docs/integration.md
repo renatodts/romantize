@@ -287,6 +287,46 @@ Where `INTEGRATION_MESSAGES` is `on`, a message that someone of the team writes 
 
 One is not repeated after 10 minutes, or when what it says is no longer true. Sixteen minutes after the click it can surely no longer leave, so the store asks only how it ended.
 
+### Asking for a sale
+
+Where `INTEGRATION_SALES` is `on`, a purchase that someone of the team makes or changes in the panel is asked of superbaileys, which owns it:
+
+<!-- asked-sale -->
+```json
+{
+  "type": "sale.requested",
+  "timestamp": "2026-12-22T19:30:00Z",
+  "data": {
+    "requestId": "7f0c2b9e-6a51-4d0b-9a3e-2f4f5b1f9c11",
+    "saleId": null,
+    "saleVersion": null,
+    "contact": { "id": null, "name": "Olga Nery", "whatsapp": "5548999990031", "email": "olga@exemplo.com" },
+    "items": [{ "variantId": "0b0f6c1e-2f5e-4a57-9d1c-3f1f0a9f2b10", "quantity": 2 }],
+    "discountCents": 1000,
+    "shippingCents": 3000,
+    "received": false,
+    "receivedCents": null,
+    "requestedBy": "Bia",
+    "requestedById": "op_17"
+  }
+}
+```
+
+- `saleId` is `null` for a new sale. To change one it goes with `saleVersion`, the version that was on the screen: with a newer one that changed the terms, the answer is `422` with `sale_changed`.
+- The answer is `200` with `{ "sale": … }`, written as the `data` of `sale.won`. That message also comes by the queue, before or after, with `requestId`.
+- The CPF, the address and the way to send are never in it. The store keeps them for the link and for the order.
+
+`sale.loss_requested` has `requestId`, `saleId`, `requestedBy` and `requestedById`, and is answered `200` with `{ "applied": true }`. `sale.lost` comes by the queue.
+
+| Answer | What the store does |
+| --- | --- |
+| `200` with what was asked | Takes the sale, as any `sale.won`, with the prices that were on the screen |
+| `422`, any other `4xx`, `200` without `sale` or `applied` | It was not done. At the click the form stays open and says why. In a retry it stays on the board, in red |
+| `429`, `503` | It was not done. Asked again |
+| Any other `5xx`, none in 16 seconds, or a `sale` that cannot be read | Nobody knows. Asked again, and from then on only the sale itself or a `422` says something |
+
+It is asked again with the same `requestId` and `timestamp`, 30 seconds, 1, 2, 4... minutes later, up to an hour, for 3 days. A change or a loss is not asked again once the customer started to pay.
+
 ## Reading superbaileys again
 
 Every 10 minutes the store asks what it may have missed: `GET <INTEGRATION_FEED_URL>?after=X`, with `Authorization: Bearer <INTEGRATION_FEED_KEY>`.

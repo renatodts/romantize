@@ -19,7 +19,7 @@ import { Notice } from "../site/notice";
 import { SitePage } from "../site/site-page";
 import { AddressFields } from "./address-fields";
 import { candles } from "./bag";
-import { createRequestKeys, emptyForm, type OrderContent, orderProblem, problemText, tidy, tidyForm, withoutAddress } from "./checkout";
+import { createRequestKeys, emptyForm, type OrderContent, orderProblem, problemText, tidy, tidyForm, wholeCep, withoutAddress } from "./checkout";
 import { BuyTerms, DeliveryChoice, PaymentChoice, ShippingChoice } from "./checkout-parts";
 import { Field } from "./field";
 import { saleAt } from "./sale-key";
@@ -125,13 +125,13 @@ function SaleView({ site, id, sale, onReload }: { site: SiteCatalog; id: string;
 }
 
 function SaleForm({ site, id, sale, onReload }: Parameters<typeof SaleView>[0]) {
-  const { items, itemsCents, discountCents, received } = sale;
+  const { items, itemsCents, discountCents, received, known } = sale;
   const [form, setForm] = useState(() => {
-    const known = { ...emptyForm, name: sale.name, email: sale.email, whatsapp: sale.whatsapp.replace(/^55/, "") };
-    return { ...known, whatsapp: tidy("whatsapp", known.whatsapp) };
+    const contact = { ...emptyForm, name: sale.name, email: sale.email, whatsapp: sale.whatsapp.replace(/^55/, "") };
+    return { ...contact, whatsapp: tidy("whatsapp", contact.whatsapp) };
   });
   const [problems, setProblems] = useState<Partial<Record<CustomerField, FieldProblem>>>({});
-  const [wanted, setWanted] = useState<Delivery>("carrier");
+  const [wanted, setWanted] = useState<Delivery>(known?.delivery ?? "carrier");
   const [wayToPay, setWayToPay] = useState<OrderForm["payment"]>("pix");
   const [shippingId, setShippingId] = useState<string>();
   const [failure, setFailure] = useState<string>();
@@ -139,7 +139,7 @@ function SaleForm({ site, id, sale, onReload }: Parameters<typeof SaleView>[0]) 
   const formElement = useRef<HTMLFormElement>(null);
   const failureElement = useRef<HTMLParagraphElement>(null);
   const [keys] = useState(() => createRequestKeys(() => crypto.randomUUID()));
-  const { cep, cepNote, markTyped } = useCep(form, setForm, () =>
+  const { cep, cepNote, markTyped, putAddress } = useCep(form, setForm, () =>
     setProblems(({ street, district, city, state, ...rest }) => rest),
   );
 
@@ -160,9 +160,15 @@ function SaleForm({ site, id, sale, onReload }: Parameters<typeof SaleView>[0]) 
   const shownCents = received ? (sale.shippingCents ?? 0) : shippingCents;
   const units = items.reduce((sum, { quantity }) => sum + quantity, 0);
 
-  // A price is of one CEP.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only another CEP changes it
-  useEffect(() => setShippingId(undefined), [cep]);
+  // What the team already typed. After the form, so that its CEP does not write over the rest.
+  const knownCep = known && wholeCep(known.cep);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only what the page starts with
+  useEffect(() => {
+    if (known) putAddress({ ...known, cep: tidy("cep", known.cep) });
+  }, [known]);
+
+  // A price is of one CEP. The team chose the way for the one that it typed.
+  useEffect(() => setShippingId(cep && cep === knownCep ? known?.shippingId : undefined), [cep, known, knownCep]);
 
   const field = (name: CustomerField) => ({
     name,
@@ -256,7 +262,8 @@ function SaleForm({ site, id, sale, onReload }: Parameters<typeof SaleView>[0]) 
               inputMode="numeric"
               autoComplete="off"
               className="half"
-              hint="Para a nota fiscal e a entrega."
+              hint={known?.cpfHint ? `Já temos o ${known.cpfHint}. Preencha só se for outro.` : "Para a nota fiscal e a entrega."}
+              placeholder={known?.cpfHint || undefined}
               {...field("cpf")}
             />
           </fieldset>

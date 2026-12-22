@@ -3,6 +3,7 @@ import { formatPrice } from "@romantize/core";
 import { CardLink, Contact, isFromCrm, StatusLine } from "./board-card";
 import { CardActions } from "./card-actions";
 import { columnNames, isRed } from "./card-words";
+import { RequestCard } from "./request-card";
 import { saleTotal } from "./sale-words";
 import { Button } from "./ui/button";
 import { cn } from "./ui/cn";
@@ -19,10 +20,15 @@ interface ListProps {
 
 /** Every purchase, the newest first. */
 export function PurchaseList({ list, now, empty, loading, onMore, onDone }: ListProps) {
-  if (list.cards.length === 0) return <p className="text-muted-foreground">{empty}</p>;
+  if (list.cards.length + list.requests.length === 0) return <p className="text-muted-foreground">{empty}</p>;
   return (
     <>
       <ul className="grid gap-2">
+        {list.requests.map((card) => (
+          <li key={card.id}>
+            <RequestCard card={card} asks={list.asks} onDone={onDone} wide />
+          </li>
+        ))}
         {list.cards.map((card) => (
           <li
             key={card.id}
