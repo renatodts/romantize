@@ -47,6 +47,8 @@ export function EndOrder({ order, store, onOrder, onReload }: EndOrderProps) {
     setFailure(undefined);
     try {
       onOrder(await api.post<Order>(`/orders/${order.number}/${way}`, {}, readKey()));
+      // The page gets shorter, and what changed is at its top.
+      window.scrollTo(0, 0);
     } catch (error) {
       setFailure(problems[codeOf(error)] ?? "Não deu certo agora. Tente de novo em instantes.");
       await onReload();

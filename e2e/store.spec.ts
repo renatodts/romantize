@@ -163,8 +163,10 @@ test("a paid order is not canceled by its customer, who asks the team for it", a
   await page.getByRole("button", { name: "Pedir o cancelamento" }).click();
   await expect(page.getByRole("group", { name: /^Pedir o cancelamento do pedido \d+\?/ })).toBeFocused();
   expect(await fitsScreen(page)).toBe(true);
+  await page.setViewportSize({ width: 390, height: 560 });
   await page.getByRole("button", { name: "Sim, pedir" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Em cancelamento");
+  await expect(page.getByRole("heading", { level: 1 })).toBeInViewport();
   await page.reload();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Em cancelamento");
   await expect(page.getByText("a nossa equipe está cuidando dele")).toBeVisible();
