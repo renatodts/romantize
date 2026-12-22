@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto";
+import { announce } from "./announce.ts";
 import { logged, ServiceError } from "./outside.ts";
 import { type Charged, checkPayment, endPayment, isLost, recordAnswer } from "./payments.ts";
 import { isUuid } from "./sale.ts";
+import { receivedSaleOf } from "./sales.ts";
 import type { Store } from "./store.ts";
 
 /** Keeps a notice, and then asks the gateway about the payment it names. */
@@ -79,11 +81,17 @@ export async function tendOrders(store: Store) {
   for (const { id, payment, given_up: givenUp } of over.rows) {
     const ended = !payment || (await endPayment(store, payment).catch(logged)) === "closed";
     if (!ended && !givenUp) continue;
-    // Only an order still waiting: the payment may have arrived just now.
-    await database.query(
-      "UPDATE orders SET status = 'expired' WHERE id = $1 AND status = 'awaiting_payment' AND expires_at <= now()",
-      [id],
-    );
+    await database.transaction(async (queries) => {
+      const saleLink = await receivedSaleOf(store, queries, id);
+      // Only an order still waiting: the payment may have arrived just now.
+      const { rows } = await queries.query(
+        `UPDATE orders SET status = CASE WHEN $2 THEN 'canceled' ELSE 'expired' END, canceled_at = CASE WHEN $2 THEN now() END
+         WHERE id = $1 AND status = 'awaiting_payment' AND expires_at <= now() RETURNING id`,
+        [id, saleLink !== undefined],
+      );
+      // Its customer paid without the site, so no time ran out.
+      if (rows[0] && saleLink) await (await announce(store, queries, id)).canceled("received", saleLink);
+    });
   }
 }
 

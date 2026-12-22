@@ -9,6 +9,7 @@ import { askRefund, checkPayment, endPix, isLost, returnUnits } from "./payments
 import { lockOrder, logOrder, orderNumber, type Standing } from "./progress.ts";
 import { returnMoney } from "./refunds.ts";
 import { Refusal, unavailable } from "./refusal.ts";
+import { receivedSaleOf } from "./sales.ts";
 import type { Store } from "./store.ts";
 import { wasSent } from "./team-orders.ts";
 
@@ -29,11 +30,11 @@ export async function cancelOrder(store: Store, number: string, key: string): Pr
 interface Ending {
   /** Who of the team asked, or nobody when it was the customer or superbaileys. */
   author?: Author;
-  /** The link of its sale, when it ends because the money came without the site. */
-  receivedSale?: string;
+  /** The team says that the money of its sale came without the site. */
+  received?: boolean;
 }
 
-export async function cancelWaiting(store: Store, orderId: string, { author, receivedSale }: Ending = {}) {
+export async function cancelWaiting(store: Store, orderId: string, { author, received }: Ending = {}) {
   const { rows: cards } = await store.database.query<{ id: string }>(
     `SELECT id FROM payments
      WHERE order_id = $1 AND method = 'card' AND (status = 'open' OR (status = 'creating' AND ${isLost}))`,
@@ -56,7 +57,8 @@ export async function cancelWaiting(store: Store, orderId: string, { author, rec
     // Asked for just now, in another tab.
     if (open[0]) throw new Refusal(open[0].method === "card" ? "card_checking" : "unavailable");
     await queries.query("UPDATE orders SET status = 'canceled', canceled_at = now() WHERE id = $1", [orderId]);
-    await (await announce(store, queries, orderId)).canceled(receivedSale ? "received" : "unpaid", receivedSale);
+    const saleLink = await receivedSaleOf(store, queries, orderId, received);
+    await (await announce(store, queries, orderId)).canceled(saleLink ? "received" : "unpaid", saleLink);
     if (author) {
       const { number } = await lockOrder(queries, "id", orderId);
       await logOrder(queries, author, number, { field: "canceled", from: "awaiting_payment", to: true });

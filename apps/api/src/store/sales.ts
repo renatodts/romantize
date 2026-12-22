@@ -100,6 +100,20 @@ export async function refuseOver(queries: Queries, orderId: string) {
   if (rows[0]) throw new Refusal("not_awaiting");
 }
 
+/**
+ * The link of an order's sale, when its money came without the site, so that the customer is told of that and not
+ * that nothing was paid. The last version from superbaileys decides, and without one, whether the team says so.
+ */
+export async function receivedSaleOf(store: Store, queries: Queries, orderId: string, byTeam = false) {
+  const { rows } = await queries.query<Pick<SaleRow, "id" | "access_key" | "next">>(
+    "SELECT id, access_key, next FROM won_sales WHERE id = (SELECT sale_id FROM orders WHERE id = $1)",
+    [orderId],
+  );
+  const sale = rows[0];
+  if (!sale || sale.next?.lost) return undefined;
+  return byTeam || sale.next?.received ? saleLink(store, sale) : undefined;
+}
+
 /** A sale, and the order that waits for its payment, or that paid it. */
 export interface Sale extends SaleRow {
   order: (OrderAccess & { id: string }) | null;
@@ -308,7 +322,6 @@ async function keepContact(queries: Queries, sale: Sale, { contact }: WonSale) {
 /** Takes what superbaileys says of a sale, unless something as new is already here. */
 export async function takeSale(store: Store, message: WonSale | LostSale) {
   let ending = "";
-  let receivedSale: string | undefined;
   const applied = await store.database.transaction(async (queries) => {
     await queries.query(
       // Version 0 is older than any, so what comes next writes the terms. It is seen by nobody before that.
@@ -339,14 +352,13 @@ export async function takeSale(store: Store, message: WonSale | LostSale) {
       ]);
       // Nobody pays for what is over, or pays twice.
       if (version.lost || version.received) ending = sale.order.id;
-      if (!version.lost && version.received) receivedSale = saleLink(store, sale);
       return false;
     }
     await settle(store, queries, sale, version);
     return !sale.order_id;
   });
   // A card in review, or a gateway that is silent, leaves the version waiting for how the payment ends.
-  if (ending) await cancelWaiting(store, ending, { receivedSale }).catch(logged);
+  if (ending) await cancelWaiting(store, ending).catch(logged);
   const sale = await tellSale(store, message.id);
   return { applied: applied || (ending !== "" && sale.version === message.version && sale.state !== "ordered"), sale };
 }
@@ -440,9 +452,9 @@ export async function markReceived(store: Store, author: Author, id: string) {
     if (sale.erased || !["waiting", "paying"].includes(stateOf(sale))) throw new Refusal("not_now");
     return sale;
   };
-  const open = await store.database.transaction(async (queries) => payable(await ofTeam(store, queries, id)));
-  if (open.order) {
-    await cancelWaiting(store, open.order.id, { receivedSale: saleLink(store, open) }).catch((error: unknown) => {
+  const { order } = await store.database.transaction(async (queries) => payable(await ofTeam(store, queries, id)));
+  if (order) {
+    await cancelWaiting(store, order.id, { received: true }).catch((error: unknown) => {
       throw error instanceof Refusal && error.problem === "card_checking" ? new Refusal("not_now") : error;
     });
   }
@@ -476,16 +488,12 @@ export async function markSaleReturned(store: Store, author: Author, id: string)
 /** Ends the orders that nobody should pay any more, and applies the versions that waited for a payment which ended. */
 export async function settleSales(store: Store) {
   // While a card is in review its order waits. It may have been refused since.
-  const { rows: over } = await store.database.query<{ order: string; received: boolean } & Pick<SaleRow, "id" | "access_key">>(
-    `SELECT orders.id AS order, won_sales.id, won_sales.access_key,
-       COALESCE(won_sales.next->>'received' = 'true' AND won_sales.next->>'lost' <> 'true', false) AS received
-     FROM orders JOIN won_sales ON won_sales.id = orders.sale_id
+  const { rows: over } = await store.database.query<{ id: string }>(
+    `SELECT orders.id FROM orders JOIN won_sales ON won_sales.id = orders.sale_id
      WHERE orders.status = 'awaiting_payment' AND ${isOver} AND NOT EXISTS (
        SELECT 1 FROM payments WHERE order_id = orders.id AND method = 'card' AND status IN ('creating', 'open')) LIMIT 50`,
   );
-  for (const { order, received, ...sale } of over) {
-    await cancelWaiting(store, order, { receivedSale: received ? saleLink(store, sale) : undefined }).catch(logged);
-  }
+  for (const { id } of over) await cancelWaiting(store, id).catch(logged);
   const { rows } = await store.database.query<{ id: string }>(
     `SELECT id FROM won_sales WHERE next IS NOT NULL AND (order_id IS NOT NULL OR NOT EXISTS (
        SELECT 1 FROM orders WHERE sale_id = won_sales.id AND status = 'awaiting_payment')) LIMIT 50`,

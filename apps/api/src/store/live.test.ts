@@ -74,7 +74,7 @@ describe("what turns selling on", () => {
     expect(store).toMatchObject({ test: false, sells: false });
     expect(logs.join("\n")).toContain(name);
     expect(logs.join("\n")).not.toContain("secret");
-    expect((await readCatalog(database, store)).store).toMatchObject({ selling: false, cards: null });
+    expect((await readCatalog(database, store)).store).toMatchObject({ selling: false, open: true, cards: null });
   });
 
   test("a test key offers no card, even to an order that already waits", async () => {

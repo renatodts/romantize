@@ -1,6 +1,7 @@
 import type { AgreedSale, OrderAccess } from "@romantize/core";
 import { describe, expect, it } from "vitest";
 import { returnMoney } from "./refunds.ts";
+import { ServiceError } from "./outside.ts";
 import { settleSales } from "./sales.ts";
 import { createTestStore, refusal } from "./store.testing.ts";
 import { tendOrders } from "./tending.ts";
@@ -116,6 +117,36 @@ describe("a sale whose money came without the site", () => {
     expect(texts[0]).toContain("Recebemos o seu pagamento");
     expect(texts[1]).toContain("Nada foi cobrado neste pedido.");
     expect(texts[1]).not.toContain("Recebemos o seu pagamento");
+  });
+
+  it("tells of the money, and not of the time, when a review outlives the hour", async () => {
+    const shop = await createTestStore();
+    const { sale } = await shop.taken(shop.event("sale.won", shop.won()));
+    const access = await confirmed(shop, sale.link, { ...withShipping, payment: "card" });
+    shop.gateway.card = { state: "open", problem: "" };
+    await shop.pay(access);
+    await shop.taken(shop.event("sale.won", paidOutside(shop, { version: 4 })));
+    await shop.expire();
+    shop.gateway.last.payment.state = "closed";
+    await shop.database.query("UPDATE payments SET checked_at = now() - interval '1 hour'");
+    await tendOrders(shop.store);
+    await settleSales(shop.store);
+    expect((await shop.show(access)).status).toBe("canceled");
+    expect(await told(shop)).toEqual([expect.stringContaining(`Confirmar a compra: ${sale.link}`)]);
+    expect(await open(shop, sale.link)).toMatchObject({ state: "waiting", received: true });
+  });
+
+  it("does not tell of money when the team marks a sale that was just lost", async () => {
+    const shop = await createTestStore();
+    const { sale } = await shop.taken(shop.event("sale.won", shop.won()));
+    await confirmed(shop, sale.link, withShipping);
+    shop.gateway.error = new ServiceError("Mercado Pago", 0);
+    await shop.taken(shop.event("sale.lost", { id: "deal_88", version: 4 }));
+    shop.gateway.error = null;
+    const [{ id = "" } = {}] = await shop.teamSales();
+    expect(await refusal(await shop.teamSale(`${id}/received`))).toEqual([409, "not_now"]);
+    expect(await told(shop)).toEqual([expect.stringContaining("Nada foi cobrado neste pedido.")]);
+    expect(await open(shop, sale.link)).toMatchObject({ state: "canceled", received: false });
   });
 
   it("is not marked when the site was paid at that moment, or a card is in review", async () => {

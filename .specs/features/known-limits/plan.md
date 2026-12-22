@@ -3,7 +3,7 @@
 **Approved**: 2026-12-22 - user: "Quero que você assuma esse projeto como a minha software factory. Só me chame quando precisar resolver questões que você não pode ser proativo por motivos importantes." (standing mandate of 2026-12-21, given before this plan was written; he has not read this plan. Asked on 2026-12-22 if the roadmap goes on, the coordinator chose these six points)
 **Settled mid-build:** none
 **Review:** sent at 5c05ed7
-**Fix pass:**
+**Fix pass:** done - whether the money came is read where the order ends, so a sale that was just lost is never told of money, and one whose card was in review past the hour is; and the catalog says by itself that there is a store (`open`), so a store without accounts is also called paused
 **Break the plan:** not owed - no write to a third party is added or changed, nothing new is stored, and no door is one-way
 
 ## Problem
@@ -41,6 +41,7 @@ It reuses `limited`'s way of telling visitors apart, `isTestToken`, `keptCosts` 
 1. `POST /orders` -> `storeRoutes` (exists) - finds the visitor's address, and hands on the orders it made in the last hour, from memory
 2. `createOrder` (exists) - with the sizes locked, refuses what would pass 10 waiting units of a size, and notes the new order
 3. `markReceived`, `takeSale`, `settleSales` (exist) -> `cancelWaiting` (exists) - says that the money came, with the sale's link
+   `tendOrders` (exists) does the same when the hour ended first
 4. `work` (exists) - gives the reading its own minute
 5. `liveGaps`, `liveStore` (exist) - refuse the test key
 6. out: the pages of help, terms, shipping and of the order
@@ -60,9 +61,9 @@ flowchart LR
 | domain | the limit of units of a purchase now counts what the same visitor has waiting (AD-055) |
 | stored data | nothing to migrate |
 | readers | the checkout page shows the new refusal |
-| shared code | `hasStore`, in `catalog-reader.ts`, is the one rule of whether the site has a store - used by privacy, terms, shipping and help; `cancelWaiting` takes options instead of `author` - callers: `cancel.ts` (2), `sales.ts` (3); `createOrder` takes the visitor - callers: `routes.ts`, `orderSale`; `readFeed` and `sendOrders` keep their signatures |
+| shared code | `hasStore`, in `catalog-reader.ts`, is the one rule of whether the site has a store - used by privacy, terms, shipping and help, and read from the new `store.open` of the catalog; `cancelWaiting` takes options instead of `author` - callers: `cancel.ts` (2), `sales.ts` (3); `createOrder` takes the visitor - callers: `routes.ts`, `orderSale`; `readFeed` and `sendOrders` keep their signatures |
 
-Data: none - nothing stored changes, only which orders are made
+Data: none - nothing stored changes, only which orders are made. The catalog gains `store.open`
 
 States: none - no order gets a new state
 

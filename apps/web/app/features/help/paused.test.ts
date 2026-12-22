@@ -8,15 +8,15 @@ import { ShippingPage } from "./shipping-page";
 import { TermsPage } from "./terms-page";
 
 const states = {
-  off: { selling: false, accounts: false },
-  paused: { selling: false, accounts: true },
-  selling: { selling: true, accounts: true },
+  off: { selling: false, open: false },
+  paused: { selling: false, open: true },
+  selling: { selling: true, open: true },
 };
 
 /** The text of a page, as people read it. */
 function read(Page: FunctionComponent<{ site: SiteCatalog }>, state: keyof typeof states) {
   const store: Catalog["store"] = {
-    legalName: "", cnpj: "", address: "", email: "loja@romantize.test", whatsapp: "5548936182576", test: false, pickupDays: null, cards: null,
+    legalName: "", cnpj: "", address: "", email: "loja@romantize.test", whatsapp: "5548936182576", test: false, pickupDays: null, cards: null, accounts: false,
     ...states[state],
   };
   const site: SiteCatalog = { products: [], collections: [], banners: {}, store, state: "fresh" };

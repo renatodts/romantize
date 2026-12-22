@@ -4,7 +4,7 @@ import { candle, collection } from "./candle.testing.ts";
 import { createCatalogReader } from "./catalog-reader.ts";
 
 const catalog = (whatsapp: string): Catalog => ({
-  store: { legalName: "", cnpj: "", address: "", email: "", whatsapp, selling: false, test: false, pickupDays: null, cards: null, accounts: false },
+  store: { legalName: "", cnpj: "", address: "", email: "", whatsapp, selling: false, open: false, test: false, pickupDays: null, cards: null, accounts: false },
   products: [candle({})],
   collections: [collection({})],
   banners: { velas: { title: "Velas", text: "", wide: null, tall: null } },

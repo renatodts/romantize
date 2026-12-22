@@ -15,9 +15,9 @@ export interface SiteCatalog {
 
 /**
  * Whether the site has a store, which goes on serving the orders it has while its sales are paused. Without one, it
- * never took an order. Accounts exist only with a store.
+ * never took an order.
  */
-export const hasStore = ({ store }: Pick<SiteCatalog, "store">) => Boolean(store?.selling || store?.accounts);
+export const hasStore = ({ store }: Pick<SiteCatalog, "store">) => Boolean(store?.open);
 
 interface Options {
   url: string;
