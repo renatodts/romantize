@@ -4,7 +4,7 @@
 **Settled mid-build:** none
 **Review:**
 **Fix pass:**
-**Break the plan:** round 1 - sent
+**Break the plan:** round 1 - critical: 1, high: 5 - a production token would have charged real money in the test store, now refused unless the account says it is a test one (1b); orders that nothing could expire now have an end, and each gateway error a rule (15, 19); a new Pix renews the hour (15); a changed form is another request (10); test emails go only to the team, which also ends mail to strangers (22); the switch on the test server and the single request to Renato are now criterion 24. Not taken: canceling the first order when the customer corrects the form after a lost answer - its unit is free again within the hour
 
 ## Problem
 
@@ -23,7 +23,9 @@ When this ships, Renato opens a candle at beta.romantize.com, presses "Comprar",
 | Mark as paid what was not | only the gateway's own answer, read by the API, with this order's reference and amount, changes an order; a notice is never believed | 16, 17 |
 | Show someone's order to another person | the order answers only to its 256-bit key, which goes in the part of the address that browsers never send, and in no log | 20 |
 | Send one email twice | one row per email with a unique key, stored already written, and sent with that key; it is given up before the provider forgets the key | 22 |
-| Move real money, or touch what the team typed, from the test store | there is no live mode in this change; a test order holds units only while it waits, and never changes `stock` | 1, 12 |
+| Move real money from the test store | there is no live mode in this change; a Mercado Pago credential is used only after the account itself says it is a test user, and otherwise payments stay simulated | 1, 1b |
+| Touch the stock the team typed from the test store | a test order holds units only while it waits, and never changes `stock` | 12 |
+| Write to a stranger from the test store | while in test, an email leaves only for the store's own address or a member of the team | 22 |
 | Lose or change what is already saved | the migration only creates tables | 2 |
 | Send a customer's data to the measuring tool, or to the logs | the Google tag is never on the checkout and order pages; logs carry the order's id and the kind of failure, nothing typed | 21 |
 | Break the site when a service or the store is off | no "Comprar" without a working store; WhatsApp stays on every step | 3, 8 |
@@ -44,6 +46,10 @@ No sandbox can be reached yet: the accounts are Renato's to create. The rows mar
 | Melhor Envio quotes with `POST /api/v2/me/shipment/calculate`; `custom_price` and `custom_delivery_time` are the ones to use; a service that cannot take it carries `error`; one service may come as an object instead of a list | doc | [Quote by products](https://docs.melhorenvio.com.br/reference/calculo-de-fretes-por-produtos), and the types of `@marcosgn/medusa-fulfillment-melhor-envio@1.0.3`. A quote writes nothing there |
 | Resend keeps an `Idempotency-Key` for 24 hours and refuses it with another content | doc | [Idempotency keys](https://www.resend.com/docs/dashboard/emails/idempotency-keys.md) |
 | ViaCEP answers `erro` for a CEP that does not exist | doc | public API, no contract; when it fails, the customer types the address |
+
+| `GET /users/me` lists `test_user` in `tags` for a test account | doc | Mercado Livre's test users, the same accounts. The access token of a test account has the same prefix as a real one, so the prefix proves nothing. Not seen with a real answer yet: if the tag is missing, payments stay simulated and the log says so - safe, and settled when Renato saves the credential |
+| Each gateway error asks for the same key or for a new one | doc | [Errors](https://www.mercadopago.com.br/developers/pt/docs/checkout-api-orders/payment-management/integration-errors): 423, 429 and `internal_error` repeat with the same key; `idempotency_key_already_used`, `idempotency_validation_failed` and refusals of the content take a new one |
+| Without a verified domain, Resend delivers only to its account's owner, from `onboarding@resend.dev` | doc | [403 with resend.dev](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain.md). The domain's DNS records are Renato's decision, before the store opens |
 
 ## Shape
 
@@ -115,7 +121,7 @@ At the gateway a payment is open, paid, or closed (canceled, failed, expired the
 | `GET /api/catalog` | nothing | as today, plus `store.selling`, `sizes[].id`, `sizes[].sale` (`open`, `sold_out`, `off`) | `200` | anyone |
 | `GET /api/cep/:cep` | CEP | `street`, `district`, `city`, `state` | `200`, `400 invalid`, `404 not_found`, `429 too_many`, `503 unavailable` | anyone, limited by address |
 | `POST /api/shipping/quotes` | `sizeId`, `cep` | `priceCents`, `options[]`: `id`, `name`, `priceCents`, `days` | `200`, `400 invalid`, `409 not_for_sale`, `409 sold_out`, `422 no_shipping`, `429`, `503 unavailable` | anyone, limited |
-| `POST /api/orders` | `requestKey`, `sizeId`, `shippingId`, `expected { priceCents, shippingCents }`, contact, address | `number`, `key` | `201`, `400 invalid`, `409 not_for_sale`, `sold_out`, `price_changed`, `429`, `503 unavailable` | anyone, limited |
+| `POST /api/orders` | `requestKey`, `sizeId`, `shippingId`, `expected { priceCents, shippingCents }`, contact, address | `number`, `key` | `201`, `400 invalid`, `409 not_for_sale`, `sold_out`, `price_changed`, `request_reused`, `429`, `503 unavailable` | anyone, limited |
 | `GET /api/orders/:number` | header `X-Order-Key` | the order, its payment, `test` | `200`, `404` for a wrong key or number | who has the key |
 | `POST /api/orders/:number/payment` | header `X-Order-Key` | the order | `200`, `404`, `409 not_awaiting`, `429`, `503 unavailable` | who has the key |
 | `POST /api/webhooks/mercado-pago` | the notice | nothing | `200`, `401` unsigned | Mercado Pago |
@@ -141,6 +147,8 @@ A visitor buys one unit of one size, with every service simulated, and sees it p
 **Acceptance Criteria**
 
 1. WHERE `STORE_MODE` is `test` the store SHALL be on, and checkout, order page and emails SHALL say that it is a test and nothing is charged; with any other value the store SHALL be off
+1b. IF the Mercado Pago account is not a test user, or cannot be read, THEN no order SHALL be created there, and the log SHALL say why
+    - the account answers without `test_user` → simulated; the account does not answer → simulated, and asked again at the next payment
 2. WHEN the API starts on a database with edited products, stock and settings THEN every one of those values SHALL stay as it was
 3. WHEN the store is on, company data, origin CEP and preparation time are filled, and the size has price, photo, package and a free unit THEN its page SHALL show "Comprar" first and WhatsApp second; IF only the unit is missing THEN "Esgotada" and WhatsApp; IF anything else is missing, or the store is off, THEN today's page
 4. WHEN a visitor presses "Comprar" THEN `/checkout` SHALL show the candle, the size, the price and the fields for name, email, WhatsApp, CPF and address; IF the item cannot be bought THEN it SHALL say so, with the way back and WhatsApp
@@ -151,7 +159,7 @@ A visitor buys one unit of one size, with every service simulated, and sees it p
 7. WHEN an option is chosen THEN the page SHALL show candle, shipping and total before the pay button; without one, the button SHALL not make an order
 8. IF the quote fails or no service reaches the CEP THEN the page SHALL say so, offer "Tentar de novo" and WhatsApp, and show no invented price
 9. IF the price or the shipping is no longer what the page showed THEN `POST /api/orders` SHALL answer 409 `price_changed`, no order SHALL exist, and the page SHALL show the new values and ask again
-10. WHEN the same `requestKey` arrives twice, even at the same time, THEN one order SHALL exist and both answers SHALL be it
+10. WHEN the same `requestKey` arrives twice, even at the same time, THEN one order SHALL exist and both answers SHALL be it; IF its content differs, or its order has expired, THEN 409 `request_reused`, and the page SHALL ask with a new key
 11. IF fewer free units exist than asked THEN the order SHALL be refused with 409 `sold_out`; free units are the stock less what waiting orders hold
     - stock 1, two orders at once → one order; stock 1 and one waiting order → "Esgotada" on the candle page; that order expires → free again
 12. WHEN a test order is paid THEN `stock` and its history SHALL stay as the team left them, and its hold SHALL end; WHEN an order that is not a test is paid THEN stock SHALL fall by its units, once, with the reason "Venda"
@@ -163,12 +171,15 @@ A visitor buys one unit of one size, with every service simulated, and sees it p
 
 **Acceptance Criteria**
 
-15. WHEN the Pix cannot be created THEN the order SHALL exist, its page SHALL offer "Gerar o Pix de novo", and trying again SHALL use the same idempotency key after a silence or a 5xx, and a new one after a 4xx
+15. WHEN the Pix cannot be created THEN the order SHALL exist, its page SHALL offer "Gerar o Pix de novo", and trying again SHALL use the same idempotency key while the first may still exist, and a new one when the gateway refused it
+    - silence, 423, 429, 500 `internal_error` → same key; 400, 401, 409 `idempotency_key_already_used`, 500 `idempotency_validation_failed` → new key
+    - a Pix made in the 50th minute → the order waits one hour from then
 16. The API SHALL mark an order paid only when the gateway's own answer is `processed` / `accredited`, with this order's reference and total
     - another amount, another reference, `action_required`, `refunded` → not paid, and logged
 17. WHEN a signed notice arrives THEN it SHALL be stored and the payment read at the gateway; IF the signature is missing or wrong THEN 401 and nothing stored; the same notice twice, or together with the job, SHALL pay the order once
 18. WHEN no notice arrives THEN the job SHALL find the payment by asking the gateway
-19. WHEN an order's hour is over THEN it SHALL expire only after the gateway confirms that the Pix is canceled or over; IF the gateway does not answer THEN it SHALL go on waiting; IF a payment appears after it expired THEN the order SHALL become paid, and be marked as short of stock when no unit is left
+19. WHEN an order's hour is over THEN it SHALL expire when no Pix was ever shown, or after the gateway confirms that the Pix is over; IF the gateway does not answer THEN it SHALL go on waiting, for 24 hours at most; IF a payment appears after it expired THEN the order SHALL become paid, and be marked as short of stock when no unit is left
+    - unknown at the gateway, refunded, another amount, or made by another gateway than the one in use → over
 
 ### S3: The order is private (P1)
 
@@ -183,6 +194,7 @@ A visitor buys one unit of one size, with every service simulated, and sees it p
 **Acceptance Criteria**
 
 22. WHEN the Pix is ready THEN one email "Recebemos seu pedido" SHALL go to the customer, with the items, the total, the code and the link; WHEN the order is paid THEN one SHALL go to the customer and one to the store's email; IF the provider fails THEN it SHALL be tried again with growing pauses and the same key, and given up after 23 hours
+    - in the test store, a customer who is neither the store nor the team → recorded as held back, never sent; the order page says so
     - the process stops between sending and recording → the retry has the same key and content
 23. The emails SHALL show what the customer typed as text, never as HTML
 
@@ -190,9 +202,9 @@ A visitor buys one unit of one size, with every service simulated, and sees it p
 
 **Acceptance Criteria**
 
-24. WHEN Renato saves a credential in the server THEN that service alone SHALL leave the simulation, with no change to the code; the log at start SHALL say which ones are simulated
+24. WHEN Renato saves a credential in the server THEN that service alone SHALL leave the simulation, with no change to the code; the log at start SHALL say which ones are simulated; `docs/development.md` SHALL list each variable, and one message SHALL give Renato every step
 25. IF one address asks too much THEN it SHALL get 429
-    - lookups and quotes: 30 a minute; orders: 10 an hour
+    - lookups and quotes: 30 a minute; orders: 10 an hour; and for everyone together, 300 lookups and quotes a minute and 100 orders an hour
 26. WHEN the checkout and the order page open at 390 px and at 1280 px THEN they SHALL not scroll sideways, and every control SHALL be reachable by keyboard
 
 ## Out of scope

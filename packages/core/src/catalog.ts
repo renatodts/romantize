@@ -1,3 +1,5 @@
+import type { Sale } from "./store.ts";
+
 export interface Image {
   src: string;
   width: number;
@@ -15,10 +17,12 @@ export interface Banner {
 }
 
 export interface CatalogSize {
+  id: string;
   label: string;
   priceCents: number;
   burnHours: number | null;
   photo: Photo;
+  sale: Sale;
 }
 
 export interface CatalogProduct {
@@ -61,6 +65,8 @@ export interface CatalogStore {
   email: string;
   /** Digits with the country code, as WhatsApp links use them. */
   whatsapp: string;
+  /** Whether the site sells online at all. A size still says if it can be bought. */
+  selling: boolean;
 }
 
 /** Answer of `GET /api/catalog`: only what is published. */

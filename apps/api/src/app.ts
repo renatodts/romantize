@@ -5,18 +5,14 @@ import { readCatalog, readPhoto } from "./catalog.ts";
 import { type Database, insertNatalContact } from "./database.ts";
 import { failure } from "./failure.ts";
 import { parseNatalContact } from "./natal-contact.ts";
+import { storeRoutes } from "./store/routes.ts";
+import type { Store } from "./store/store.ts";
 import { loginRoutes, onlyAt, type Staff } from "./staff/routes.ts";
 
 /** Store routes that exist only as an address. They read and write nothing. */
 const placeholders: [method: string, path: string][] = [
-  ["GET", "/cep/:cep"],
-  ["POST", "/shipping/quotes"],
-  ["POST", "/orders"],
-  ["GET", "/orders/:id"],
-  ["POST", "/orders/:id/payment"],
   ["ALL", "/auth/*"],
   ["ALL", "/account/*"],
-  ["POST", "/webhooks/mercado-pago"],
   ["POST", "/webhooks/melhor-envio"],
 ];
 
@@ -25,16 +21,18 @@ interface Options {
   version?: string;
   /** Null turns the panel off, and nothing else. */
   staff?: Staff | null;
+  /** Null keeps the site without online sales. */
+  store?: Store | null;
 }
 
-export function createApi(database: Database, { version = "dev", staff = null }: Options = {}) {
+export function createApi(database: Database, { version = "dev", staff = null, store = null }: Options = {}) {
   const api = new Hono().basePath("/api");
 
   api.get("/health", (c) => c.json({ status: "ok", version }));
 
   api.get("/catalog", async (c) => {
     c.header("Cache-Control", "no-store");
-    return c.json(await readCatalog(database));
+    return c.json(await readCatalog(database, store));
   });
 
   api.get("/photos/:id{[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}}", async (c) => {
@@ -79,6 +77,8 @@ export function createApi(database: Database, { version = "dev", staff = null }:
   } else {
     for (const path of panelPaths) api.all(path, (c) => c.json(failure("panel_not_configured"), 503));
   }
+
+  api.route("/", storeRoutes(store));
 
   for (const [method, path] of placeholders) {
     api.on(method, path, (c) => c.json(failure("not_implemented"), 501));
