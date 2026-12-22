@@ -1,4 +1,5 @@
 verified_sha: 713c77511fc9d3e324780b73717672daa97d164e
+fix_pass_sha: 23e1385866159a71f0ce54c474894aaffe7383a8
 
 # Review: customer account
 
