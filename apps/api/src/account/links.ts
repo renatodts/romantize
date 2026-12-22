@@ -158,5 +158,6 @@ async function forgetStranger(queries: Queries, id: string) {
     `UPDATE customers SET "name" = split_part("email", '@', 1), whatsapp = '', cpf = '' WHERE "id" = $1`,
     [id],
   );
+  await queries.query("DELETE FROM customer_addresses WHERE customer_id = $1", [id]);
   await queries.query("UPDATE orders SET customer_id = NULL WHERE customer_id = $1", [id]);
 }

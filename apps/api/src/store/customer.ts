@@ -1,4 +1,4 @@
-import type { CustomerForm } from "@romantize/core";
+import type { Address, CustomerField, CustomerForm } from "@romantize/core";
 import { type Fields, parseCep, parseEmail, parseState, parseWhatsapp } from "../admin/fields.ts";
 
 /** The CPF as 11 digits, or null when its check digits are wrong. */
@@ -15,16 +15,20 @@ export function parseCpf(text: string) {
 
 const noAddress = { cep: "", street: "", number: "", complement: "", district: "", city: "", state: "" };
 
-/** Reads what the customer typed, and refuses in `fields` what is missing or wrong. */
-export function readCustomer(fields: Fields, body: Record<string, unknown>, pickup: boolean): CustomerForm {
-  const text = (name: keyof CustomerForm, max: number, required = true) =>
-    fields.text(name, body[name], { max, required });
-  const parsed = (name: keyof CustomerForm, read: (text: string) => string | null) => {
-    const value = fields.parsed(name, body[name], read);
-    if (value === null) fields.refuse(name, "required");
-    return value ?? "";
+function reader(fields: Fields, body: Record<string, unknown>) {
+  return {
+    text: (name: CustomerField, max: number, required = true) => fields.text(name, body[name], { max, required }),
+    parsed(name: CustomerField, read: (text: string) => string | null, required = true) {
+      const value = fields.parsed(name, body[name], read);
+      if (value === null && required) fields.refuse(name, "required");
+      return value ?? "";
+    },
   };
-  const readAddress = () => ({
+}
+
+export function readAddress(fields: Fields, body: Record<string, unknown>): Address {
+  const { text, parsed } = reader(fields, body);
+  return {
     cep: parsed("cep", parseCep),
     street: text("street", 120),
     number: text("number", 20),
@@ -32,14 +36,24 @@ export function readCustomer(fields: Fields, body: Record<string, unknown>, pick
     district: text("district", 80),
     city: text("city", 80),
     state: parsed("state", parseState),
-  });
-  const email = parsed("email", parseEmail);
-  if (email.length > 200) fields.refuse("email", "too_long");
+  };
+}
+
+/** Who buys. An account can be without the last two, and an order cannot. */
+export function readPerson(fields: Fields, body: Record<string, unknown>, required: boolean) {
+  const { text, parsed } = reader(fields, body);
   return {
     name: text("name", 120),
-    email,
-    whatsapp: parsed("whatsapp", parseWhatsapp),
-    cpf: parsed("cpf", parseCpf),
-    ...(pickup ? noAddress : readAddress()),
+    whatsapp: parsed("whatsapp", parseWhatsapp, required),
+    cpf: parsed("cpf", parseCpf, required),
   };
+}
+
+/** Reads what the customer typed, and refuses in `fields` what is missing or wrong. */
+export function readCustomer(fields: Fields, body: Record<string, unknown>, pickup: boolean): CustomerForm {
+  const { name, whatsapp, cpf } = readPerson(fields, body, true);
+  const email = reader(fields, body).parsed("email", parseEmail);
+  if (email.length > 200) fields.refuse("email", "too_long");
+  // In this order: it is part of the hash that knows a request again.
+  return { name, email, whatsapp, cpf, ...(pickup ? noAddress : readAddress(fields, body)) };
 }

@@ -5,6 +5,8 @@ export const accountStatuses = {
   signed_out: 401,
   wrong_login: 401,
   email_taken: 409,
+  not_found: 404,
+  too_many_addresses: 409,
   link_expired: 410,
   too_many: 429,
 } as const;

@@ -1,6 +1,6 @@
 import type { Account } from "@romantize/core";
 import { type ReactNode, useEffect, useState } from "react";
-import { useOutletContext } from "react-router";
+import { useLocation, useOutletContext } from "react-router";
 import { api } from "../../components/api";
 import type { SiteCatalog } from "../site/catalog-reader";
 import { Notice, UnavailableNotice } from "../site/notice";
@@ -34,9 +34,16 @@ interface AccountPageProps {
   children: (account: Account, onAccount: (account: Account) => void) => ReactNode;
 }
 
+const pages = [
+  { path: "/conta", name: "Pedidos" },
+  { path: "/conta/enderecos", name: "Endereços" },
+  { path: "/conta/dados", name: "Dados" },
+];
+
 /** A page for whoever is signed in. Anyone else is taken to sign in. */
 export function AccountPage({ title, children }: AccountPageProps) {
   const { view, read, setAccount } = useAccount();
+  const pathname = useLocation().pathname.replace(/\/+$/, "");
   const out = view.state === "out";
   useEffect(() => {
     if (out) window.location.replace("/conta/entrar");
@@ -67,7 +74,14 @@ export function AccountPage({ title, children }: AccountPageProps) {
       <header>
         <p>{view.account.email}</p>
         <h1>{title}</h1>
-        <SignOut />
+        <nav aria-label="Conta">
+          {pages.map(({ path, name }) => (
+            <a key={path} href={path} aria-current={path === pathname ? "page" : undefined}>
+              {name}
+            </a>
+          ))}
+          <SignOut />
+        </nav>
       </header>
       {children(view.account, setAccount)}
     </div>

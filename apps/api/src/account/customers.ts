@@ -2,7 +2,9 @@ import { randomUUID } from "node:crypto";
 import { type Account, formatCpf, formatWhatsapp, passwordLength } from "@romantize/core";
 import { Fields, parseEmail } from "../admin/fields.ts";
 import type { Queries } from "../database.ts";
+import { readPerson } from "../store/customer.ts";
 import type { Accounts } from "./auth.ts";
+import { listAddresses } from "./addresses.ts";
 import { sendLink } from "./links.ts";
 import { AccountRefusal } from "./refusal.ts";
 
@@ -58,7 +60,7 @@ export async function signUp(accounts: Accounts, body: Record<string, unknown>) 
 }
 
 export async function readAccount({ database, test }: Pick<Accounts, "database" | "test">, id: string): Promise<Account> {
-  const { rows } = await (database as Queries).query<Omit<Account, "test">>(
+  const { rows } = await (database as Queries).query<Omit<Account, "test" | "addresses">>(
     `SELECT "name", "email", "emailVerified" AS confirmed, whatsapp, cpf FROM customers WHERE "id" = $1`,
     [id],
   );
@@ -70,5 +72,16 @@ export async function readAccount({ database, test }: Pick<Accounts, "database" 
     test,
     whatsapp: row.whatsapp && formatWhatsapp(row.whatsapp).replace("+55 ", ""),
     cpf: formatCpf(row.cpf),
+    addresses: await listAddresses(database, id),
   };
+}
+
+export async function changeDetails(queries: Queries, id: string, body: Record<string, unknown>) {
+  const fields = new Fields();
+  const { name, whatsapp, cpf } = readPerson(fields, body, false);
+  if (!fields.valid) throw new AccountRefusal("invalid", fields.problems);
+  await queries.query(
+    `UPDATE customers SET "name" = $2, whatsapp = $3, cpf = $4, "updatedAt" = now() WHERE "id" = $1`,
+    [id, name, whatsapp, cpf],
+  );
 }

@@ -55,5 +55,6 @@ function parse(text: string): unknown {
 export const api = {
   get: <T>(path: string, headers?: Record<string, string>) => call<T>("GET", path, undefined, headers),
   post: <T>(path: string, body: unknown = {}, headers?: Record<string, string>) => call<T>("POST", path, body, headers),
+  delete: <T>(path: string) => call<T>("DELETE", path),
   put: <T>(path: string, body: unknown) => call<T>("PUT", path, body),
 };

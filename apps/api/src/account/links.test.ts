@@ -105,12 +105,12 @@ describe("a new password by link", () => {
   });
 
   test("takes out what a stranger left in an account whose email was never confirmed", async () => {
-    await shop.buy(ana, { account: true });
-    await shop.database.query("UPDATE customers SET whatsapp = '5548999999999', cpf = '52998224725'");
+    await shop.buy(ana, { account: true, remember: true });
+    expect(await shop.count("customer_addresses")).toBe(1);
     await recover();
     const owner = visitor();
     await reset(owner);
-    expect(await (await owner.get("/account")).json()).toMatchObject({ name: "ana", whatsapp: "", cpf: "" });
+    expect(await (await owner.get("/account")).json()).toMatchObject({ name: "ana", whatsapp: "", cpf: "", addresses: [] });
     expect(await rowsOf("SELECT customer_id FROM orders")).toEqual([{ customer_id: null }]);
     // It has this email, now confirmed.
     expect(await shop.listed(owner)).toHaveLength(1);

@@ -122,7 +122,7 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
   shared ??= createTestDatabase();
   const { database, pool } = await shared;
   await database.query(
-    "TRUNCATE orders, order_items, payments, webhook_events, refunds, outbox_emails, simulated_ends, stock_movements, customers, customer_sessions, customer_logins, customer_links RESTART IDENTITY",
+    "TRUNCATE orders, order_items, payments, webhook_events, refunds, outbox_emails, simulated_ends, stock_movements, customers, customer_sessions, customer_logins, customer_links, customer_addresses RESTART IDENTITY",
   );
   await database.query("UPDATE products SET published = true");
   await database.query("UPDATE product_sizes SET price_cents = CASE label WHEN '100 g' THEN 5000 ELSE 6500 END");

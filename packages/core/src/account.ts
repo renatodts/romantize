@@ -1,6 +1,13 @@
-import type { Order, OrderStatus } from "./store.ts";
+import type { Address, Order, OrderStatus } from "./store.ts";
 
 export const passwordLength = { min: 8, max: 128 };
+export const addressLimit = 10;
+
+export interface SavedAddress extends Address {
+  id: string;
+  /** The one the checkout starts with. */
+  main: boolean;
+}
 
 /** Answer of `GET /api/account`: null when nobody is signed in. What was not given is empty text. */
 export interface Account {
@@ -13,6 +20,8 @@ export interface Account {
   /** As people write them. */
   whatsapp: string;
   cpf: string;
+  /** The main one first. */
+  addresses: SavedAddress[];
 }
 
 export interface AccountOrder {

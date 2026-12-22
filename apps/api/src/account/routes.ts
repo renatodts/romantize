@@ -3,8 +3,9 @@ import { bodyLimit } from "hono/body-limit";
 import { failure } from "../failure.ts";
 import { jsonBody, onlyAt } from "../staff/routes.ts";
 import { limited } from "../store/limits.ts";
+import { addAddress, changeAddress, removeAddress } from "./addresses.ts";
 import { type Accounts, type Customer, customerOf, enter, leave } from "./auth.ts";
-import { readAccount, signUp } from "./customers.ts";
+import { changeDetails, readAccount, signUp } from "./customers.ts";
 import { askConfirmation, confirmEmail, resetPassword, sendRecovery } from "./links.ts";
 import { listOrders } from "./orders.ts";
 import { AccountRefusal, accountStatuses } from "./refusal.ts";
@@ -40,6 +41,14 @@ export function accountRoutes(accounts: Accounts | null) {
       return work(customer);
     });
 
+  /** Changes something in the account that is signed in, and answers with all of it. */
+  const change = (c: Context, work: (id: string) => Promise<void>) =>
+    asCustomer(c, async ({ id }) => {
+      await work(id);
+      return readAccount(accounts, id);
+    });
+  const { database } = accounts;
+
   routes.post("/account/sign-up", signUps, async (c) => {
     const body = await jsonBody(c);
     return answer(
@@ -73,10 +82,7 @@ export function accountRoutes(accounts: Accounts | null) {
   );
   routes.post("/account/confirm", uses, async (c) => {
     const { token } = await jsonBody(c);
-    return asCustomer(c, async ({ id }) => {
-      await confirmEmail(accounts.database, id, token);
-      return readAccount(accounts, id);
-    });
+    return change(c, (id) => confirmEmail(database, id, token));
   });
   routes.post("/account/recovery", recoveries, async (c) => {
     const { email } = await jsonBody(c);
@@ -93,6 +99,22 @@ export function accountRoutes(accounts: Accounts | null) {
       return {};
     });
   });
+
+  routes.put("/account/details", uses, async (c) => {
+    const body = await jsonBody(c);
+    return change(c, (id) => changeDetails(database, id, body));
+  });
+  routes.post("/account/addresses", uses, async (c) => {
+    const body = await jsonBody(c);
+    return change(c, (id) => addAddress(database, id, body));
+  });
+  routes.put("/account/addresses/:id", uses, async (c) => {
+    const body = await jsonBody(c);
+    return change(c, (id) => changeAddress(database, id, c.req.param("id"), body));
+  });
+  routes.delete("/account/addresses/:id", uses, (c) =>
+    change(c, (id) => removeAddress(database, id, c.req.param("id"))),
+  );
 
   routes.get("/account", uses, (c) =>
     answer(c, async () => {

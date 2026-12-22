@@ -12,6 +12,8 @@ export default [
   route("pedidos/:number", "routes/order.tsx"),
   route("conta", "routes/account/root.tsx", [
     index("routes/account/orders.tsx"),
+    route("dados", "routes/account/details.tsx"),
+    route("enderecos", "routes/account/addresses.tsx"),
     route("entrar", "routes/account/sign-in.tsx"),
     route("criar", "routes/account/sign-up.tsx"),
     route("confirmar", "routes/account/confirm.tsx"),

@@ -50,6 +50,12 @@ export type CustomerField = (typeof customerFields)[number];
 /** What the customer types, as it was typed. */
 export type CustomerForm = Record<CustomerField, string>;
 
+export const addressFields = ["cep", "street", "number", "complement", "district", "city", "state"] as const;
+
+export type AddressField = (typeof addressFields)[number];
+
+export type Address = Record<AddressField, string>;
+
 /** `pickup`: the customer comes for it, in Florianópolis. */
 export type Delivery = "carrier" | "pickup";
 
@@ -87,6 +93,8 @@ export interface OrderForm extends CustomerForm {
   payment: "pix" | "card";
   /** To be kept in the account that is signed in, whose email the order must have. */
   account?: boolean;
+  /** To add to that account what it does not have yet: the address, the WhatsApp and the CPF. */
+  remember?: boolean;
   /** What the page showed. The order is refused when it is no longer so. */
   expected: { itemsCents: number; shippingCents: number };
 }

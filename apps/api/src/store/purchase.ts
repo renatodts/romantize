@@ -7,6 +7,7 @@ import {
   type ShippingOption,
   type ShippingQuote,
 } from "@romantize/core";
+import { rememberPurchase } from "../account/addresses.ts";
 import type { Customer } from "../account/auth.ts";
 import { Fields, parseCep } from "../admin/fields.ts";
 import { readSettings } from "../admin/settings.ts";
@@ -170,6 +171,9 @@ export async function createOrder(
          VALUES ($1, $2, $3, $4, $5, $6)`,
         [id, item.sizeId, item.name, item.label, item.priceCents, item.quantity],
       );
+    }
+    if (signedIn && body.account === true && body.remember === true) {
+      await rememberPurchase(queries, signedIn.id, customer, pickup);
     }
     // With a Pix the email waits for its code.
     if (payment === "card") await (await announce(store, queries, id)).received();

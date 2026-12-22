@@ -250,6 +250,93 @@ test("makes a new password by the link of the email, once", async ({ page }) => 
   await expect(title(page)).toHaveText("Esqueci a senha");
 });
 
+const saved = (page: Page) => page.getByRole("region", { name: "Endereços" }).getByRole("listitem");
+
+test("saves data and addresses, and buys with them", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 812 });
+  await join(page, "dados@example.com");
+  await page.getByRole("navigation", { name: "Conta" }).getByRole("link", { name: "Dados" }).click();
+  await field(page, "CPF (opcional)").fill("11111111111");
+  await field(page, "WhatsApp (opcional)").fill("48936182576");
+  await page.getByRole("button", { name: "Guardar os dados" }).click();
+  await expect(field(page, "CPF (opcional)")).toBeFocused();
+  await field(page, "CPF (opcional)").fill("52998224725");
+  await page.getByRole("button", { name: "Guardar os dados" }).click();
+  await expect(page.getByRole("status")).toHaveText("Dados guardados.");
+  expect(await fitsScreen(page)).toBe(true);
+  await page.reload();
+  await expect(field(page, "CPF (opcional)")).toHaveValue("529.982.247-25");
+
+  await page.getByRole("navigation", { name: "Conta" }).getByRole("link", { name: "Endereços" }).click();
+  await page.getByRole("button", { name: "Adicionar endereço" }).click();
+  await expect(field(page, "CEP")).toBeFocused();
+  await field(page, "CEP").fill("01310100");
+  await expect(field(page, "Rua")).toHaveValue("Avenida Paulista");
+  await page.getByRole("button", { name: "Guardar o endereço" }).click();
+  await expect(field(page, "Número")).toBeFocused();
+  await field(page, "Número").fill("1000");
+  await page.getByRole("button", { name: "Guardar o endereço" }).click();
+  await expect(page.getByRole("status")).toHaveText("Endereço guardado.");
+  await expect(saved(page)).toContainText(["PrincipalAvenida Paulista, 1000"]);
+
+  // A town with one CEP: its answer has no street, and the saved one is used.
+  await page.route("**/api/cep/88650000", (route) =>
+    route.fulfill({ json: { street: "", district: "", city: "Urubici", state: "SC" } }),
+  );
+  await page.getByRole("button", { name: "Adicionar endereço" }).click();
+  await field(page, "CEP").fill("88650000");
+  await expect(field(page, "Cidade")).toHaveValue("Urubici");
+  await field(page, "Rua").fill("Rua da Serra");
+  await field(page, "Número").fill("5");
+  await field(page, "Bairro").fill("Centro");
+  await page.getByRole("button", { name: "Guardar o endereço" }).click();
+  await expect(saved(page)).toHaveCount(2);
+  await saved(page).filter({ hasText: "Rua da Serra" }).getByRole("button", { name: "Usar como principal" }).click();
+  await expect(saved(page).first()).toContainText("Principal");
+  await expect(saved(page).first()).toContainText("Rua da Serra");
+  expect(await fitsScreen(page)).toBe(true);
+
+  await openCheckout(page);
+  await expect(field(page, "WhatsApp")).toHaveValue("48 93618-2576");
+  await expect(page.getByRole("radio", { name: /Rua da Serra, 5/ })).toBeChecked();
+  await expect(field(page, "Rua")).toHaveCount(0);
+  // Nothing in this purchase is new to the account.
+  await expect(page.getByLabel("Guardar estes dados na minha conta")).toHaveCount(0);
+  expect(await fitsScreen(page)).toBe(true);
+  const shipping = page.getByRole("group", { name: "Entrega", exact: true }).getByRole("radio");
+  await shipping.first().check();
+  await page.getByRole("radio", { name: "Outro endereço" }).check();
+  await expect(field(page, "CEP")).toHaveValue("");
+  await expect(shipping).toHaveCount(0);
+  await expect(page.getByLabel("Guardar estes dados na minha conta")).toBeChecked();
+  await page.getByRole("radio", { name: /Rua da Serra, 5/ }).check();
+  await expect(shipping.first()).not.toBeChecked();
+  await shipping.first().check();
+  await pay(page);
+});
+
+test("the purchase saves its address in the account, and leaves it out without the account", async ({ page }) => {
+  await join(page, "guarda@example.com");
+  await openCheckout(page);
+  await fillRest(page);
+  await expect(page.getByLabel("Guardar estes dados na minha conta")).toBeChecked();
+  await pay(page);
+  await page.goto("/conta/enderecos");
+  await expect(saved(page)).toContainText(["PrincipalAvenida Paulista, 1000"]);
+
+  await openCheckout(page, "calma");
+  await expect(page.getByRole("radio", { name: /Avenida Paulista, 1000/ })).toBeChecked();
+  await page.getByRole("button", { name: "Comprar sem esta conta" }).click();
+  for (const name of ["Nome completo", "Email", "WhatsApp", "CPF", "CEP", "Rua", "Número"]) {
+    await expect(field(page, name)).toHaveValue("");
+  }
+  await page.goto("/conta/enderecos");
+  await saved(page).getByRole("button", { name: "Remover" }).click();
+  await saved(page).getByRole("button", { name: "Sim, remover" }).click();
+  await expect(page.getByRole("status")).toBeFocused();
+  await expect(saved(page)).toHaveCount(0);
+});
+
 test("without accounts there is no way in, and the pages say so", async ({ page }) => {
   await page.goto("http://localhost:4173/");
   await expect(page.getByRole("link", { name: "Conta", exact: true })).toHaveCount(0);

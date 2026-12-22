@@ -1,5 +1,7 @@
 import {
   type Account,
+  type Address,
+  addressFields,
   type CepAddress,
   type CustomerField,
   type CustomerForm,
@@ -10,11 +12,7 @@ import {
   type OrderForm,
 } from "@romantize/core";
 
-export const emptyForm: CustomerForm = {
-  name: "",
-  email: "",
-  whatsapp: "",
-  cpf: "",
+export const emptyAddress: Address = {
   cep: "",
   street: "",
   number: "",
@@ -23,6 +21,8 @@ export const emptyForm: CustomerForm = {
   city: "",
   state: "",
 };
+
+export const emptyForm: CustomerForm = { name: "", email: "", whatsapp: "", cpf: "", ...emptyAddress };
 
 const digits = (text: string) => text.replace(/\D/g, "");
 
@@ -45,21 +45,21 @@ export function tidy(field: CustomerField, text: string) {
 }
 
 /** Puts the address of the CEP in the form, except where the customer typed after giving that CEP. */
-export function fillAddress(form: CustomerForm, address: CepAddress, typed: ReadonlySet<string>): CustomerForm {
-  const filled = { ...form };
+export function fillAddress<T extends Address>(form: T, address: CepAddress, typed: ReadonlySet<string>): T {
+  const filled: Address = { ...form };
   for (const field of ["street", "district", "city", "state"] as const) {
     if (!typed.has(field) || !form[field].trim()) filled[field] = address[field];
   }
-  return filled;
+  return { ...form, ...filled };
 }
 
 /** Takes out what the last CEP filled in. What the customer wrote over it stays. */
-export function clearAddress(form: CustomerForm, filled: CepAddress): CustomerForm {
-  const cleared = { ...form };
+export function clearAddress<T extends Address>(form: T, filled: CepAddress): T {
+  const cleared: Address = { ...form };
   for (const field of ["street", "district", "city", "state"] as const) {
     if (form[field].trim() === filled[field]) cleared[field] = "";
   }
-  return cleared;
+  return { ...form, ...cleared };
 }
 
 /** The whole form as it is sent, the same whether or not the last field was left. */
@@ -77,12 +77,24 @@ export function withoutAddress(form: CustomerForm): CustomerForm {
 
 /** What the account knows, where the customer typed nothing yet. The order has the email of the account. */
 export function withAccount(form: CustomerForm, account: Account): CustomerForm {
-  return { ...form, name: form.name.trim() ? form.name : account.name, email: account.email };
+  const filled = { ...form, email: account.email };
+  for (const field of ["name", "whatsapp", "cpf"] as const) {
+    if (!form[field].trim()) filled[field] = account[field];
+  }
+  return filled;
 }
+
+/** The saved address to start with, unless the customer already typed one. */
+export const startingAddress = (form: CustomerForm, account: Account) =>
+  addressFields.some((field) => form[field].trim()) ? undefined : account.addresses[0];
 
 /** Takes out what came from the account. What the customer wrote over it stays. */
 export function withoutAccount(form: CustomerForm, account: Account): CustomerForm {
-  return { ...form, name: form.name === account.name ? "" : form.name, email: "" };
+  const cleared = { ...form, email: "" };
+  for (const field of ["name", "whatsapp", "cpf"] as const) {
+    if (form[field] === account[field]) cleared[field] = "";
+  }
+  return cleared;
 }
 
 export type OrderContent = Omit<OrderForm, "requestKey">;
@@ -91,7 +103,7 @@ export type OrderContent = Omit<OrderForm, "requestKey">;
 export function createRequestKeys(newKey: () => string) {
   let last = { content: "", key: "" };
   return {
-    keyFor({ payment, account, ...order }: OrderContent) {
+    keyFor({ payment, account, remember, ...order }: OrderContent) {
       // These can change after the order is made, so they do not make another one.
       const content = JSON.stringify(order);
       if (content !== last.content) last = { content, key: newKey() };
