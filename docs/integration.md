@@ -195,7 +195,7 @@ With `Authorization: Bearer <INTEGRATION_READ_KEY>`.
 | `payment` | `pix`, `card`, `outside` (received without the site). `null` until it is paid |
 | `delivery` | `carrier` or `pickup` |
 | `tracking` | `{ "carrier", "code", "url" }`, or `null`. `code` may be empty and `url` may be `null` |
-| `withdrawalAskedAt` | When the customer asked to give up, until the team ends it |
+| `withdrawalAskedAt` | Filled while the order is "Em cancelamento": it is still `paid`, and the team did not decide yet. `null` again when the order is kept. When it is canceled, `status` says so |
 | `refund` | `{ "state": "waiting" \| "done", "cents" }`, or `null` |
 
 The CPF, the address and the key of the order never go. A sale may have an expired order and a newer one. New fields may appear, so ignore the ones you do not know.

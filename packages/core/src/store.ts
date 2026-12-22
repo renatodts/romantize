@@ -145,13 +145,13 @@ export interface Order {
   address: string[];
   /** Once it is sent. `code` is empty when there is none, or none yet. */
   tracking: { carrier: string; code: string; url: string | null } | null;
-  /** Whether the customer can call it off on its page, and at once. */
+  /** Whether the customer can call it off on its page: only before paying. */
   canCancel: boolean;
-  /** Whether the customer can give up the purchase, for the team to return the money. */
+  /** Whether the customer can still ask the team to cancel a paid order. */
   canWithdraw: boolean;
   /** The last day to give up, as `2026-12-31`. Null while it was not delivered. */
   withdrawUntil: string | null;
-  /** When the customer gave up, in ISO 8601, while the team did not end it. */
+  /** When the customer asked to cancel a paid order, in ISO 8601, while the team did not end it: "Em cancelamento". */
   withdrawalAskedAt: string | null;
   /** Of a canceled order that had been paid. `waiting` lasts until the gateway says that it was returned. */
   refund: { state: "waiting" | "done"; cents: number } | null;

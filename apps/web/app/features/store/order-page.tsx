@@ -66,8 +66,7 @@ export function OrderPage({ site, number }: { site: SiteCatalog; number: string 
       {view.state === "ready" ? (
         <OrderView
           order={view.order}
-          cards={site.store?.cards ?? null}
-          hasAccounts={site.store?.accounts ?? false}
+          store={site.store}
           onOrder={(order) => setView({ state: "ready", order })}
           onReload={read}
           question={question}
@@ -109,22 +108,21 @@ const stageTitles: Record<OrderStage, string> = {
   delivered: "Pedido entregue",
 };
 
-function titleOf({ status, stage, pickup }: Order) {
+function titleOf({ status, stage, pickup, withdrawalAskedAt }: Order) {
   if (status !== "paid") return titles[status];
+  if (withdrawalAskedAt) return "Em cancelamento";
   return pickup && stage === "delivered" ? "Pedido retirado" : stageTitles[stage ?? "paid"];
 }
 
 interface OrderViewProps {
   order: Order;
-  /** How to ask for a card, or null when none is accepted. */
-  cards: Cards | null;
-  hasAccounts: boolean;
+  store: SiteCatalog["store"];
   onOrder: (order: Order) => void;
   onReload: () => Promise<void>;
   question: string;
 }
 
-function OrderView({ order, question, hasAccounts, ...paying }: OrderViewProps) {
+function OrderView({ order, question, store, ...paying }: OrderViewProps) {
   return (
     <div className="order">
       <header>
@@ -134,12 +132,13 @@ function OrderView({ order, question, hasAccounts, ...paying }: OrderViewProps) 
       {order.test && <TestNotice />}
       <div className="order-parts">
         <section aria-label="Pagamento">
-          {order.status === "awaiting_payment" && <Payment order={order} {...paying} />}
+          {order.status === "awaiting_payment" && <Payment order={order} cards={store?.cards ?? null} {...paying} />}
           {order.status === "paid" && (
             <>
-              <Progress order={order} />
+              {/* No preparation, sending or new delivery is promised to someone who asked to cancel. */}
+              {!(order.withdrawalAskedAt && !isOnItsWay(order)) && <Progress order={order} />}
               <p>Você pagou com {paidWith(order)}.</p>
-              {order.stage === "paid" && <EmailNote order={order} />}
+              {order.stage === "paid" && !order.withdrawalAskedAt && <EmailNote order={order} />}
             </>
           )}
           {order.status === "expired" && (
@@ -151,8 +150,8 @@ function OrderView({ order, question, hasAccounts, ...paying }: OrderViewProps) 
             </>
           )}
           {order.status === "canceled" && <Refund order={order} />}
-          <EndOrder order={order} onOrder={paying.onOrder} onReload={paying.onReload} />
-          {hasAccounts && (
+          <EndOrder order={order} store={store} {...paying} />
+          {store?.accounts && (
             <a className="text-link" href="/conta">
               Todos os seus pedidos
             </a>
@@ -294,10 +293,17 @@ function Refund({ order: { refund, payment } }: { order: Order }) {
   );
 }
 
+const isOnItsWay = ({ stage }: Order) => stage === "sent" || stage === "delivered";
+
 const isChecking = (order: Order) => order.status === "awaiting_payment" && order.card?.state === "checking";
 
+interface PaymentProps extends Omit<OrderViewProps, "question" | "store"> {
+  /** How to ask for a card, or null when none is accepted. */
+  cards: Cards | null;
+}
+
 /** The ways to pay an order that waits. A card that has no answer yet leaves none. */
-function Payment({ order, cards, onOrder, onReload }: Omit<OrderViewProps, "question" | "hasAccounts">) {
+function Payment({ order, cards, onOrder, onReload }: PaymentProps) {
   const [chosen, setChosen] = useState<"pix" | "card">();
   const way = cards ? (chosen ?? (order.pix || order.payment === "pix" ? "pix" : "card")) : "pix";
   if (isChecking(order)) {
