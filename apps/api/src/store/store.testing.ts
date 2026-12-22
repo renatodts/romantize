@@ -1,5 +1,5 @@
 import { createHmac, randomUUID } from "node:crypto";
-import type { Order, OrderAccess, SaleAnswer, TeamOrder, TeamOrders } from "@romantize/core";
+import type { Order, OrderAccess, SaleAnswer, TeamOrder, TeamOrders, TeamSales } from "@romantize/core";
 import { Hono } from "hono";
 import { Webhook } from "standardwebhooks";
 import { createApi } from "../app.ts";
@@ -15,6 +15,7 @@ import { ServiceError } from "./outside.ts";
 import type { StaffEnv } from "../staff/routes.ts";
 import type { Store } from "./store.ts";
 import { teamOrderRoutes } from "./team-routes.ts";
+import { teamSaleRoutes } from "./team-sales.ts";
 
 /** Fills in what the store needs to sell, and leaves `stock` units of every size. */
 export async function fillStore(database: Database, stock: number) {
@@ -301,6 +302,7 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
     await next();
   });
   panel.route("/orders", teamOrderRoutes(store));
+  panel.route("/sales", teamSaleRoutes(store));
   /** What someone of the team, already inside the panel, asks about an order. The guard has its own tests. */
   const team = (number: number | string, step?: string, body?: unknown) =>
     panel.request(`/orders/${number}${step ? `/${step}` : ""}`, body === undefined ? {} : { method: "POST", body: JSON.stringify(body) });
@@ -309,6 +311,9 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
     if (response.status !== 200) throw new Error(await response.text());
     return (await response.json()) as TeamOrder;
   };
+  /** What someone of the team does with a sale, or the list of them. */
+  const teamSale = (path: string) => panel.request(`/sales/${path}`, { method: "POST" });
+  const teamSales = async (show = "") => ((await (await panel.request(`/sales?show=${show}`)).json()) as TeamSales).sales;
   const teamList = async (query = "") => (await (await panel.request(`/orders?${query}`)).json()) as TeamOrders;
   /** An order whose Pix was paid. */
   const paidOrder = async (changes?: Record<string, unknown>) => {
@@ -365,5 +370,5 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
   };
   const count = async (table: string) =>
     Number((await database.query<{ count: string }>(`SELECT count(*) FROM ${table}`)).rows[0]?.count);
-  return { api, store, database, pool, gateway, labels, sent, carriers, size, sizeId, post, form, order, paidOrder, team, teamOrder, teamList, show, pay, cancel, withdraw, expire, notice, count, event, won, taken, saleCall };
+  return { api, store, database, pool, gateway, labels, sent, carriers, size, sizeId, post, form, order, paidOrder, team, teamOrder, teamList, teamSale, teamSales, show, pay, cancel, withdraw, expire, notice, count, event, won, taken, saleCall };
 }

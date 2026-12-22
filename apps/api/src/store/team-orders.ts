@@ -12,7 +12,11 @@ const pageSize = 30;
 const parcelOut = `(orders.status = 'canceled' AND EXISTS (SELECT 1 FROM shipments
   WHERE order_id = orders.id AND status IN ('buying', 'ready', 'posted', 'undelivered')))`;
 
-const waits = `(${parcelOut} OR ${gaveUp} OR COALESCE(${stageOf} IN ('paid', 'preparing', 'undelivered'), false))`;
+/** SQL: whether money that was received outside still has to be given back, which only a person does. */
+const refundDue = `(orders.status = 'canceled' AND EXISTS (SELECT 1 FROM refunds JOIN payments ON payments.id = refunds.payment_id
+  WHERE payments.order_id = orders.id AND payments.provider = 'outside' AND refunds.status = 'waiting'))`;
+
+const waits = `(${parcelOut} OR ${refundDue} OR ${gaveUp} OR COALESCE(${stageOf} IN ('paid', 'preparing', 'undelivered'), false))`;
 
 const views: Record<OrderView, string> = {
   todo: waits,
@@ -44,7 +48,7 @@ export async function listTeamOrders(
   const [direction, next] = view === "todo" ? ["ASC", ">"] : ["DESC", "<"];
   const { rows } = await queries.query<Omit<TeamOrderLine, "createdAt"> & { createdAt: Date }>(
     `SELECT number, test, created_at AS "createdAt", name, total_cents AS "totalCents", pickup, status,
-       ${stageOf} AS stage, ${gaveUp} AS "gaveUp", ${parcelOut} AS "parcelOut",
+       ${stageOf} AS stage, ${gaveUp} AS "gaveUp", ${parcelOut} AS "parcelOut", ${refundDue} AS "refundDue",
        CASE WHEN paid_at IS NOT NULL THEN invoice_issued END AS "invoiceIssued",
        (SELECT json_agg(json_build_object('name', product_name, 'size', size_label, 'quantity', quantity)
           ORDER BY product_name, size_label) FROM order_items WHERE order_id = orders.id) AS items
@@ -70,6 +74,7 @@ interface TeamRow {
   stock_short: boolean;
   invoice_issued: boolean;
   parcel_out: boolean;
+  refund_due: boolean;
   was_sent: boolean;
 }
 
@@ -79,7 +84,7 @@ export const wasSent = `(orders.sent_at IS NOT NULL OR orders.delivered_at IS NO
 
 export async function readTeamOrder(queries: Queries, number: string): Promise<TeamOrder> {
   const { rows } = await queries.query<TeamRow>(
-    `SELECT id, created_at, paid_at, delivered_at, cpf, stock_short, invoice_issued, ${parcelOut} AS parcel_out,
+    `SELECT id, created_at, paid_at, delivered_at, cpf, stock_short, invoice_issued, ${parcelOut} AS parcel_out, ${refundDue} AS refund_due,
        ${wasSent} AS was_sent
      FROM orders WHERE number = $1`,
     [orderNumber(number)],
@@ -104,6 +109,7 @@ export async function readTeamOrder(queries: Queries, number: string): Promise<T
     invoiceIssued: row.paid_at ? row.invoice_issued : null,
     wasSent: row.was_sent,
     parcelOut: row.parcel_out,
+    refundDue: row.refund_due,
     shipment: shipments.rows[0] ?? null,
     history: await readLog(queries, 100, { area: "order", subject: String(order.number) }),
   };

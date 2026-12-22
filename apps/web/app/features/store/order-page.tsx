@@ -19,7 +19,7 @@ type View = { state: "loading" | "missing" | "offline" } | { state: "ready"; ord
 export function OrderPage({ site, number }: { site: SiteCatalog; number: string }) {
   const [view, setView] = useState<View>({ state: "loading" });
   const waiting =
-    view.state === "ready" && (view.order.status === "awaiting_payment" || view.order.refund?.state === "waiting");
+    view.state === "ready" && (view.order.status === "awaiting_payment" || (view.order.refund?.state === "waiting" && view.order.payment !== "outside"));
 
   const read = useCallback(async () => {
     try {
@@ -267,6 +267,17 @@ function EmailNote({ order }: { order: Order }) {
 function Refund({ order: { refund, payment } }: { order: Order }) {
   if (!refund) return <p>Nada foi cobrado.</p>;
   const amount = <strong>{formatPrice(refund.cents)}</strong>;
+  if (payment === "outside") {
+    return (
+      <p role="status">
+        {refund.state === "waiting" ? (
+          <>Vamos devolver {amount}. Combinamos como com você pelo WhatsApp, e avisamos por email quando terminar.</>
+        ) : (
+          <>Dinheiro devolvido: {amount}, como combinamos.</>
+        )}
+      </p>
+    );
+  }
   const way = payment === "card" ? "no mesmo cartão" : "na conta que fez o Pix";
   return (
     <p role="status">

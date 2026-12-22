@@ -100,7 +100,7 @@ export async function quoteSale(store: Store, id: string, key: string, body: Rec
   const fields = new Fields();
   const cep = fields.parsed("cep", body.cep, parseCep);
   if (!cep) throw new Refusal("invalid", { cep: fields.problems.cep ?? "required" });
-  const sale = await store.database.transaction((queries) => openSale(queries, id, key));
+  const sale = await store.database.transaction((queries) => openSale(store, queries, id, key));
   if (stateOf(sale) !== "waiting") throw new Refusal("sale_over");
   const items = await itemsForSale(store, store.database, bagOf(sale), sale);
   return { itemsCents: totalOf(items), options: agreedShipping(await shippingOptions(store, items, cep), sale) };
@@ -110,7 +110,7 @@ const bagOf = ({ items }: Sale) => parseItems(items) ?? [];
 
 /** Makes the order of a sale, or answers the one that it already has. */
 export async function orderSale(store: Store, id: string, key: string, body: Record<string, unknown>): Promise<OrderAccess> {
-  const sale = await store.database.transaction((queries) => openSale(queries, id, key));
+  const sale = await store.database.transaction((queries) => openSale(store, queries, id, key));
   if (sale.order) return { number: sale.order.number, key: sale.order.key };
   if (sale.lost || (sale.over && !sale.received)) throw new Refusal("sale_over");
   return createOrder(store, { ...body, items: sale.items, account: false }, null, sale);
@@ -170,7 +170,7 @@ export async function createOrder(
   const made = await store.database.transaction(async (queries) => {
     if (sale) {
       // Before the sizes, as everyone who locks both does.
-      const latest = await lockSale(queries, "id", sale.id);
+      const latest = await lockSale(store, queries, "id", sale.id);
       if (latest?.order) return { access: { number: latest.order.number, key: latest.order.key }, id: null };
       if (!latest || latest.lost || latest.version !== sale.version || latest.received !== sale.received) {
         throw new Refusal("price_changed");

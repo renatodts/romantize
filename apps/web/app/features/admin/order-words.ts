@@ -35,11 +35,12 @@ export function placeName({ status, stage, pickup }: Place) {
   return stageNames[stage ?? "paid"];
 }
 
-export type Step = "preparing" | "label" | "print" | "unlabel" | "sent" | "correct" | "delivered" | "undelivered" | "returned" | "kept" | "cancel";
+export type Step = "preparing" | "label" | "print" | "unlabel" | "sent" | "correct" | "delivered" | "undelivered" | "returned" | "kept" | "refunded" | "cancel";
 
 /** What the team can do with an order now, the most likely first. */
-export function stepsOf({ order: { status, stage, pickup, withdrawalAskedAt }, shipment }: TeamOrder): Step[] {
+export function stepsOf({ order: { status, stage, pickup, withdrawalAskedAt }, shipment, refundDue }: TeamOrder): Step[] {
   const steps: Step[] = [];
+  if (refundDue) steps.push("refunded");
   const isOut = shipment?.status === "posted" || shipment?.status === "undelivered";
   if (stage === "paid" || stage === "preparing") {
     if (shipment?.status === "ready" && !shipment.canceling) steps.push("print");

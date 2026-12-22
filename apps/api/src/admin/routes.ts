@@ -14,6 +14,7 @@ import {
 import type { Outcome } from "./outcome.ts";
 import type { Store } from "../store/store.ts";
 import { teamOrderRoutes } from "../store/team-routes.ts";
+import { teamSaleRoutes } from "../store/team-sales.ts";
 import { readOverview } from "./overview.ts";
 import { longestSide, maxPhotoBytes, storePhoto } from "./photo.ts";
 import { createProduct, listProducts, readProduct, saveProduct } from "./products.ts";
@@ -100,6 +101,7 @@ export function adminRoutes(database: Database, staff: Staff, store: Store | nul
   );
 
   admin.route("/orders", teamOrderRoutes(store));
+  admin.route("/sales", teamSaleRoutes(store));
 
   admin.all("*", (c) => c.json(failure("not_found"), 404));
   return admin;

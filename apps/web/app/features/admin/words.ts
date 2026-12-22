@@ -81,6 +81,7 @@ const units: Record<string, string> = {
 /** One sentence for one change, such as `100 g: preço de R$ 50 para R$ 54,90`. */
 export function describeChange({ field, size, from, to }: LogChange, area: LogArea = "product") {
   if (area === "order") return describeStep({ field, from, to });
+  if (area === "sale") return field === "returned" ? "marcou o dinheiro como devolvido" : "marcou o pagamento como recebido";
   const about = size ? `${size}: ` : "";
   if (field === "created") return area === "collection" ? "coleção criada" : "produto criado";
   if (field === "published") return to ? "publicado no site" : "retirado do site";
@@ -114,6 +115,7 @@ function describeStep({ field, from, to }: LogChange) {
     label: to === null ? "pediu o cancelamento da etiqueta" : `etiqueta pedida por ${formatPrice(Number(to))}`,
     returned: "o pacote voltou",
     gaveUp: "o cliente vai ficar com o pedido",
+    refunded: "marcou o dinheiro como devolvido",
   };
   return steps[field] ?? field;
 }
@@ -127,6 +129,7 @@ export function logTitle({ area, subject }: LogEntry) {
     collection: subject ? `Coleção ${subject}` : "Coleções",
     banner: `Página inicial: ${subject}`,
     order: `Pedido ${subject}`,
+    sale: `Venda ${subject}`,
   };
   return titles[area];
 }

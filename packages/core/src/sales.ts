@@ -50,3 +50,32 @@ export interface SaleAnswer {
   discountCents: number;
   problem: SaleProblem | null;
 }
+
+export const saleViews = ["open", "ordered", "lost"] as const;
+/** `open`: no order was paid yet, or money has to be given back. */
+export type SaleView = (typeof saleViews)[number];
+
+/** A sale for the team. */
+export interface TeamSale extends Omit<SaleAnswer, "id" | "version"> {
+  id: string;
+  /** Its id in superbaileys. */
+  externalId: string;
+  test: boolean;
+  /** ISO 8601. */
+  createdAt: string;
+  name: string;
+  /** Digits only, or empty. */
+  whatsapp: string;
+  items: AgreedItem[];
+  /** Null: the customer chooses and pays. */
+  shippingCents: number | null;
+  /** Its customer asked to be erased. */
+  erased: boolean;
+}
+
+/** Answer of `GET /api/admin/sales?show=`, the newest first. */
+export interface TeamSales {
+  sales: TeamSale[];
+  /** There are older ones, not listed. */
+  more: boolean;
+}

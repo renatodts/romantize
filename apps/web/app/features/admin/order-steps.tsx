@@ -92,14 +92,24 @@ export function OrderSteps({ current, act, onChange, saving }: StepsProps) {
       />
     ),
   };
+  buttons.refunded = (
+    <Ask
+      button="Já devolvi o dinheiro"
+      title={`Você devolveu ${formatPrice(order.refund?.cents ?? order.totalCents)}?`}
+      text="O cliente recebe um email dizendo que o dinheiro foi devolvido, e o pedido sai de “Para cuidar”."
+      confirm="Sim, já devolvi"
+      disabled={saving}
+      onConfirm={() => send("refunded", {}, "Devolução registrada.")}
+    />
+  );
   const isPaid = order.status === "paid";
   buttons.cancel = (
     <Ask
-      button={isPaid ? "Cancelar e devolver o dinheiro" : "Cancelar pedido"}
+      button={isPaid && order.payment !== "outside" ? "Cancelar e devolver o dinheiro" : "Cancelar pedido"}
       variant="destructive"
       title={`Cancelar o pedido ${order.number}?`}
       text={isPaid ? <CancelNotes current={current} /> : "Nada foi cobrado, e as velas deixam de ficar reservadas. O cliente recebe um email."}
-      confirm={isPaid ? "Sim, cancelar e devolver" : "Sim, cancelar"}
+      confirm={isPaid && order.payment !== "outside" ? "Sim, cancelar e devolver" : "Sim, cancelar"}
       disabled={saving}
       onConfirm={() => send("cancel", { stage: order.stage ?? order.status }, "Pedido cancelado.")}
     />
@@ -141,9 +151,18 @@ function CancelNotes({ current: { order, wasSent, shipment } }: { current: TeamO
   return (
     <div className="grid gap-2">
       <p>
-        O cliente recebe de volta {formatPrice(order.totalCents)}
-        {order.payment === "card" ? ", mais os juros se parcelou," : ""} pelo mesmo meio do pagamento, e um email. Isso não
-        pode ser desfeito.
+        {order.payment === "outside" ? (
+          <>
+            Este pagamento foi recebido fora da loja, então quem devolve os {formatPrice(order.totalCents)} são vocês. O
+            cliente recebe um email que diz isso, e o pedido fica em “Para cuidar” até você marcar que devolveu.
+          </>
+        ) : (
+          <>
+            O cliente recebe de volta {formatPrice(order.totalCents)}
+            {order.payment === "card" ? ", mais os juros se parcelou," : ""} pelo mesmo meio do pagamento, e um email.
+          </>
+        )}{" "}
+        Isso não pode ser desfeito.
       </p>
       <p>
         {order.test

@@ -180,7 +180,7 @@ export interface PanelSettings {
   shipping: ShippingForm;
 }
 
-export type LogArea = "product" | "stock" | "company" | "shipping" | "collection" | "banner" | "order";
+export type LogArea = "product" | "stock" | "company" | "shipping" | "collection" | "banner" | "order" | "sale";
 
 export type LogValue = string | number | boolean | null;
 
@@ -232,6 +232,8 @@ export interface TeamOrderLine {
   gaveUp: boolean;
   /** Of an order that was canceled: its parcel or its label did not come back. */
   parcelOut: boolean;
+  /** Of an order that was canceled: somebody has to give back money that was received outside. */
+  refundDue: boolean;
   /** Null for an order that was never paid. */
   invoiceIssued: boolean | null;
 }
@@ -270,6 +272,7 @@ export interface TeamOrder {
   /** Whether a parcel ever left, or the order was handed over. Its units then do not return by themselves. */
   wasSent: boolean;
   parcelOut: boolean;
+  refundDue: boolean;
   shipment: TeamShipment | null;
   history: LogEntry[];
 }

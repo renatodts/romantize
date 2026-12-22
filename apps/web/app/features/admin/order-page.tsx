@@ -57,8 +57,9 @@ export function OrderPage({ found }: { found: TeamOrder }) {
                 order.pickup ? "Retirada em Florianópolis" : `Entrega por ${order.shipping.name}`,
                 order.pickup ? "Grátis" : formatPrice(order.shippingCents),
               ],
+              ...(order.discountCents ? [["Desconto combinado", `− ${formatPrice(order.discountCents)}`] as const] : []),
               ["Total", <strong key="total">{formatPrice(order.totalCents)}</strong>],
-              ...(current.paidAt ? [["Pago com", paidWith(order)] as const] : []),
+              ...(current.paidAt ? [["Pago com", order.payment === "outside" ? "Recebido fora da loja" : paidWith(order)] as const] : []),
               ...(order.refund
                 ? [[order.refund.state === "done" ? "Devolvido" : "Devolvendo", formatPrice(order.refund.cents)] as const]
                 : []),
@@ -155,7 +156,7 @@ function BackLink() {
   );
 }
 
-function Notes({ current: { order, stockShort, parcelOut, wasSent, shipment } }: { current: TeamOrder }) {
+function Notes({ current: { order, stockShort, parcelOut, refundDue, wasSent, shipment } }: { current: TeamOrder }) {
   const notes: [title: string, text: string][] = [];
   if (order.withdrawalAskedAt) {
     notes.push([
@@ -174,6 +175,12 @@ function Notes({ current: { order, stockShort, parcelOut, wasSent, shipment } }:
         ? ["A etiqueta deste pedido ainda está sendo cancelada", "Não poste o pacote."]
         : ["O pacote deste pedido cancelado não voltou", "Quando ele chegar, marque aqui e conte as velas no estoque."],
     );
+  }
+  if (refundDue) {
+    notes.push([
+      "Falta devolver o dinheiro deste pedido",
+      "Ele foi recebido fora da loja, então a devolução também é com vocês. Devolva, e depois marque aqui.",
+    ]);
   }
   if (stockShort) {
     notes.push(["Faltaram velas no estoque quando este pedido foi pago", "Confira se dá para produzir antes de prometer o prazo."]);

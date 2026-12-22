@@ -136,10 +136,13 @@ const money = {
   outside: "O valor pago já foi devolvido, pelo mesmo meio do pagamento.",
 } satisfies Record<CanceledWhy, string>;
 
+/** Of money received without the site, which people arrange among themselves. */
+const byHand = "O valor que você já pagou nós vamos devolver. Combinamos como pelo WhatsApp.";
+
 export const canceledEmail = (letter: Letter, why: CanceledWhy) =>
   write(letter.order, `Pedido ${letter.order.number} cancelado`, [
     { title: `Pedido ${letter.order.number} cancelado` },
-    { text: money[why] },
+    { text: letter.order.payment === "outside" ? byHand : money[why] },
     { text: summary(letter.order) },
     { link: "Ver o pedido", url: letter.link },
     ...contact(letter),
@@ -148,7 +151,7 @@ export const canceledEmail = (letter: Letter, why: CanceledWhy) =>
 export const returnedEmail = (letter: Letter, cents: number) =>
   write(letter.order, `Dinheiro devolvido, pedido ${letter.order.number}`, [
     { title: "Dinheiro devolvido" },
-    { text: `Devolvemos ${formatPrice(cents)} do pedido ${letter.order.number}, pelo mesmo meio do pagamento. ${refundTime()}` },
+    { text: `Devolvemos ${formatPrice(cents)} do pedido ${letter.order.number}${letter.order.payment === "outside" ? ", como combinamos." : `, pelo mesmo meio do pagamento. ${refundTime()}`}` },
     ...(letter.order.status === "paid"
       ? [{ text: "Era um pagamento repetido. O seu pedido continua valendo, e nada muda nele." }]
       : []),
@@ -256,7 +259,9 @@ const teamReasons = {
 export const teamCanceledEmail = (letter: Letter, why: CanceledWhy) =>
   write(letter.order, `Pedido cancelado: ${letter.order.number}`, [
     { title: `Pedido ${letter.order.number} cancelado` },
-    { text: `${teamReasons[why]} Não envie este pedido.` },
+    {
+      text: `${letter.order.payment === "outside" ? "O cliente cancelou pela página do pedido. O dinheiro foi recebido fora da loja: devolva e marque no painel." : teamReasons[why]} Não envie este pedido.`,
+    },
     { text: summary(letter.order) },
     ...customerOf(letter),
   ]);

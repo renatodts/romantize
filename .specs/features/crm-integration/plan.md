@@ -49,7 +49,7 @@ This reuses the purchase, the stock, the emails, the refunds, the jobs and the p
 1. superbaileys -> `POST /api/integration/events` -> `integration/routes.ts` (new) - checks the signature, records the message
 2. `integration/inbox.ts` (new) - chooses by `type`: contact or sale, applies by version, persists `Contact` (door 1) or `WonSale` (door 2)
 3. `store/sales.ts` (new) - says what a sale is now, its link and what it waits for; the answer goes back in the same response
-4. the customer opens `/venda/<id>#<key>` -> `GET /api/sales/:id` -> `sales.ts`; the page is `sale-page.tsx` (new), made of the parts that it shares with `checkout-page.tsx` (exists)
+4. the customer opens `/venda/<id>#<key>` -> `GET /api/sales/:id` -> `sales.ts`; the page is `sale-page.tsx` (new), made of the parts that it shares with the checkout
 5. `POST /api/sales/:id/order` -> `purchase.ts` (exists) - makes the order with the discount and the agreed shipping; a received one goes through `payments.ts` (exists) as paid
 6. any change of an order, parcel or refund -> trigger -> `OrderChange` (door 3) -> `integration/work.ts` (new, its own timer) -> `integration/outbox.ts` (new) -> superbaileys
 7. superbaileys -> `integration/routes.ts` (new) - reads products to map candles, and orders and sales to check what it may have lost
