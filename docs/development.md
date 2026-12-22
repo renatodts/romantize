@@ -82,7 +82,7 @@ When the Mac sleeps or is off, the runners are offline:
 
 Each machine runs one job at a time, so `e2e` and `containers` run one after the other. OrbStack gives 4 GB to all of its machines together, and the suites of this project and of the other do not fit in it at the same time. So:
 
-- A job starts only when enough memory is free: 2.8 GB for `romantize-ci` and 2 GB for `romantize-deploy`. Until then its first step, "Set up job" or "Set up runner", says how much is free. After an hour it fails and says so: run it again.
+- A job starts only when enough memory is free: 2.5 GB for `romantize-ci` and 2 GB for `romantize-deploy`. Until then its first step, "Set up job" or "Set up runner", says how much is free. After an hour it fails and says so: run it again.
 - When the other project starts a heavy job while one of these runs, both get slower. If the memory runs out, the kernel is told to end a job of this project first. Run it again. The runner comes back by itself.
 
 Before each job and after it, a hook removes the containers, volumes and logins that the last one left.
