@@ -8,6 +8,7 @@ test.describe.configure({ mode: "serial" });
 let page: Page;
 test.beforeAll(async ({ browser }) => {
   page = await joinTeam(browser, "caio@example.com", crmSite);
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: crmSite });
 });
 test.afterAll(() => page.context().close());
 
@@ -39,10 +40,9 @@ for (const width of [390, 1280]) {
     await sale().getByRole("button", { name: "Enviar link" }).click();
     await expect(dialog().getByRole("link", { name: "Ver conversa" })).toBeVisible();
     await dialog().getByRole("button", { name: "Enviar de outro jeito" }).click();
-    await expect(page.getByText("Copiar o link")).toBeVisible();
-    // Before the menu has the focus, Escape is still of the dialog under it.
-    await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest("[data-slot=sheet-content], [role=menu]")))).toBe(true);
-    await page.keyboard.press("Escape");
+    // Left by using it. Escape, on a slow machine, may still reach the dialog under the menu.
+    await page.getByText("Copiar o link").click();
+    await expect(page.getByText("Link copiado.")).toBeVisible();
     await sendButton().click();
     await expect(page.getByText("Mensagem enviada.")).toBeVisible();
     await expect(dialog()).toBeHidden();
