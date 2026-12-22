@@ -1,8 +1,9 @@
-import { collections, type PanelProduct, type PanelSize, type StockMovement, type StockReason, stockReasons } from "@romantize/core";
+import { type PanelCollection, type PanelProduct, type PanelSize, type StockMovement, type StockReason, stockReasons } from "@romantize/core";
 import { type FormEvent, useEffect, useState } from "react";
 import { useRevalidator } from "react-router";
 import { toast } from "sonner";
 import { api } from "./api";
+import { withProducts } from "./products-page";
 import { formatDate, Page } from "./page";
 import { isConflict, SaveError, useSave } from "./save";
 import { TextField } from "./text-field";
@@ -12,19 +13,19 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Field, FieldError, FieldLabel } from "./ui/field";
 import { NativeSelect, NativeSelectOption } from "./ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
-import { collectionNames, errorMessage, reasonNames } from "./words";
+import { errorMessage, reasonNames } from "./words";
 
-export function StockPage({ products }: { products: PanelProduct[] }) {
+export function StockPage({ products, collections }: { products: PanelProduct[]; collections: PanelCollection[] }) {
   const [openId, setOpenId] = useState<string>();
   const rows = products.flatMap((product) => product.sizes.map((size) => ({ product, size })));
   const open = rows.find(({ size }) => size.id === openId);
 
   return (
     <Page title="Estoque" description="Quantas velas prontas existem de cada tamanho.">
-      {collections.map((collection) => (
-        <section key={collection} aria-labelledby={collection}>
-          <h2 id={collection} className="mb-3 font-medium">
-            {collectionNames[collection]}
+      {withProducts(collections, products).map(({ id, name }) => (
+        <section key={id} aria-labelledby={id}>
+          <h2 id={id} className="mb-3 font-medium">
+            {name}
           </h2>
           <Card className="py-0">
             <Table>
@@ -39,7 +40,7 @@ export function StockPage({ products }: { products: PanelProduct[] }) {
               </TableHeader>
               <TableBody>
                 {rows
-                  .filter(({ product }) => product.collection === collection)
+                  .filter(({ product }) => product.collection === id)
                   .map(({ product, size }) => (
                     <TableRow key={size.id}>
                       <TableCell className="pl-4 whitespace-normal">

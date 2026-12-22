@@ -46,3 +46,13 @@ test("refuses what is not a photo, and what is too large", async () => {
   expect(await send(new Uint8Array(maxPhotoBytes + 1))).toBe("413 too_large");
   expect((await browser.get("/admin/me")).status).toBe(200);
 });
+
+test("a banner keeps enough pixels for a computer screen", async () => {
+  const wide = await plain(4000, 2250).jpeg().toBuffer();
+  const size = async (path: string) => {
+    const { width, height } = await (await browser.send("POST", path, new Uint8Array(wide))).json();
+    return [width, height];
+  };
+  expect(await size("/admin/photos?for=banner")).toEqual([2400, 1350]);
+  expect(await size("/admin/photos")).toEqual([1600, 900]);
+});

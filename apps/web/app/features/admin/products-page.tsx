@@ -1,4 +1,4 @@
-import { type Collection, collections, formatPrice, type PanelProduct, sizeGaps } from "@romantize/core";
+import { formatPrice, type PanelCollection, type PanelProduct, sizeGaps } from "@romantize/core";
 import { Plus } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Link, useNavigate } from "react-router";
@@ -20,23 +20,33 @@ import {
 } from "./ui/dialog";
 import { Field, FieldLabel } from "./ui/field";
 import { NativeSelect, NativeSelectOption } from "./ui/native-select";
-import { collectionNames, listGaps } from "./words";
+import { listGaps } from "./words";
 
-export function ProductsPage({ products }: { products: PanelProduct[] }) {
+/** The collections that have a product to list, on the site or not. */
+export function withProducts(collections: PanelCollection[], products: PanelProduct[]) {
+  return collections.filter(({ id }) => products.some((product) => product.collection === id));
+}
+
+interface ProductsPageProps {
+  products: PanelProduct[];
+  collections: PanelCollection[];
+}
+
+export function ProductsPage({ products, collections }: ProductsPageProps) {
   return (
     <Page
       title="Produtos"
-      description="O que você salva aqui aparece na página inicial na próxima visita."
-      action={<NewProduct />}
+      description="O que você salva aqui aparece no site na próxima visita."
+      action={<NewProduct collections={collections} />}
     >
-      {collections.map((collection) => (
-        <section key={collection} aria-labelledby={collection}>
-          <h2 id={collection} className="mb-3 font-medium">
-            {collectionNames[collection]}
+      {withProducts(collections, products).map(({ id, name }) => (
+        <section key={id} aria-labelledby={id}>
+          <h2 id={id} className="mb-3 font-medium">
+            {name}
           </h2>
           <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {products
-              .filter((product) => product.collection === collection)
+              .filter((product) => product.collection === id)
               .map((product) => (
                 <li key={product.id}>
                   <ProductCard product={product} />
@@ -79,11 +89,11 @@ function ProductCard({ product }: { product: PanelProduct }) {
   );
 }
 
-function NewProduct() {
+function NewProduct({ collections }: { collections: PanelCollection[] }) {
   const navigate = useNavigate();
   const { save, saving, error, problem } = useSave();
   const [name, setName] = useState("");
-  const [collection, setCollection] = useState<Collection>("rituais");
+  const [collection, setCollection] = useState(collections[0]?.id ?? "");
 
   async function create(event: FormEvent) {
     event.preventDefault();
@@ -110,11 +120,11 @@ function NewProduct() {
             <NativeSelect
               id="new-collection"
               value={collection}
-              onChange={(event) => setCollection(event.target.value as Collection)}
+              onChange={(event) => setCollection(event.target.value)}
             >
-              {collections.map((option) => (
-                <NativeSelectOption key={option} value={option}>
-                  {collectionNames[option]}
+              {collections.map(({ id, name }) => (
+                <NativeSelectOption key={id} value={id}>
+                  {name}
                 </NativeSelectOption>
               ))}
             </NativeSelect>

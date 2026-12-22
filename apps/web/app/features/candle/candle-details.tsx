@@ -2,8 +2,8 @@ import type { CatalogProduct } from "@romantize/core";
 import { Fragment } from "react";
 import { generalQuestion } from "../../components/whatsapp";
 import { WhatsappButton } from "../../components/whatsapp-button";
-import { siteCollections } from "../site/collections";
 import { SidePanel, useSidePanel } from "../site/side-panel";
+import { burnTimes } from "./candle";
 
 // General candle care, waiting for the owner's review with the page "Como acender".
 const care = [
@@ -17,11 +17,11 @@ export function CandleDetails({ candle }: { candle: CatalogProduct }) {
   const details = useSidePanel();
   const shipping = useSidePanel();
   const lighting = useSidePanel();
-  const collection = siteCollections.find(({ id }) => id === candle.collection);
   const facts = [
     ["Aroma", candle.scent],
-    ["Coleção", collection?.name],
+    ["Coleção", candle.collectionName],
     [candle.sizes.length > 1 ? "Tamanhos" : "Tamanho", candle.sizes.map(({ label }) => label).join(", ")],
+    ["Tempo de queima", burnTimes(candle).join("\n")],
     ["Cera", "100% vegetal, de coco e soja"],
     ["Feitio", "À mão, em Florianópolis"],
   ];

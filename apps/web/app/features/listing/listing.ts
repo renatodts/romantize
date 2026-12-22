@@ -1,5 +1,4 @@
 import type { CatalogProduct } from "@romantize/core";
-import { siteCollections } from "../site/collections.ts";
 
 /** `Cereja & Avelã` as `cereja-avela`, for the address. */
 export function slugify(text: string) {
@@ -17,15 +16,25 @@ export interface FilterOption {
 }
 
 /** The groups of filters, each with how it reads its values from a candle. */
-const groups: { name: string; label: string; read: (candle: CatalogProduct) => string[] }[] = [
-  { name: "aroma", label: "Aroma", read: ({ scent }) => (scent ? [scent] : []) },
+const groups: { name: string; label: string; read: (candle: CatalogProduct) => FilterOption[] }[] = [
+  { name: "aroma", label: "Aroma", read: ({ scent }) => (scent ? [byText(scent)] : []) },
   {
     name: "colecao",
     label: "Coleção",
-    read: ({ collection }) => siteCollections.filter(({ id }) => id === collection).map(({ name }) => name),
+    // Its address, which stays the same when the team changes its name.
+    read: ({ collectionSlug, collectionName }) => [{ value: collectionSlug, label: collectionName }],
   },
-  { name: "tamanho", label: "Tamanho", read: ({ sizes }) => sizes.map(({ label }) => label) },
+  { name: "tamanho", label: "Tamanho", read: ({ sizes }) => sizes.map(({ label }) => byText(label)) },
 ];
+
+const byText = (label: string): FilterOption => ({ value: slugify(label), label });
+
+/** Values shared before the ones above, by group. */
+const olderValues: Record<string, string> = { "colecao natal": "natal-2026" };
+
+/** What the address asks of a group. */
+export const chosenIn = (search: URLSearchParams, group: string) =>
+  search.getAll(group).map((value) => olderValues[`${group} ${value}`] ?? value);
 
 const byNumber = new Intl.Collator("pt-BR", { numeric: true });
 
@@ -33,8 +42,8 @@ const byNumber = new Intl.Collator("pt-BR", { numeric: true });
 export function filterGroups(candles: CatalogProduct[]) {
   return groups
     .map(({ name, label, read }) => {
-      const labels = [...new Set(candles.flatMap(read))].sort(byNumber.compare);
-      return { name, label, options: labels.map((text): FilterOption => ({ value: slugify(text), label: text })) };
+      const options = new Map(candles.flatMap(read).map((option) => [option.value, option]));
+      return { name, label, options: [...options.values()].sort((a, b) => byNumber.compare(a.label, b.label)) };
     })
     .filter(({ options }) => options.length > 1);
 }
@@ -42,8 +51,8 @@ export function filterGroups(candles: CatalogProduct[]) {
 export function filterCandles(candles: CatalogProduct[], search: URLSearchParams) {
   return candles.filter((candle) =>
     groups.every(({ name, read }) => {
-      const chosen = search.getAll(name);
-      return chosen.length === 0 || read(candle).some((text) => chosen.includes(slugify(text)));
+      const chosen = chosenIn(search, name);
+      return chosen.length === 0 || read(candle).some(({ value }) => chosen.includes(value));
     }),
   );
 }

@@ -16,7 +16,7 @@ Write code, identifiers, comments, and docs in English. Write visitor-facing cop
 
 | Address | Feature | Content |
 | --- | --- | --- |
-| `/` | `features/home` | One full-screen photo per collection: `sections.ts` |
+| `/` | `features/home` | One full-screen photo per collection, then two fixed ones: `sections.ts` |
 | `/velas`, `/colecoes/<slug>` | `features/listing` | The candles, with views, filters and order, all kept in the address: `listing.ts` |
 | `/velas/<slug>` | `features/candle` | One candle: `candle.ts`, and the side panels' copy in `candle-details.tsx` |
 | `/natal-2026/belem/` | `features/natal` | `candles/belem.tsx`, colors in `candles/belem.css` |
@@ -24,9 +24,13 @@ Write code, identifiers, comments, and docs in English. Write visitor-facing cop
 | `/natal-2026/tesouros/` | `features/natal` | `candles/tesouros.tsx`, colors in `candles/tesouros.css` |
 | `/admin` | `features/admin` | The team panel: see [Development](development.md#the-team-panel). It has its own design system and stylesheet, and no Google tag |
 
-The candles, prices, photos and company data come from the API on every visit, never from the code. `/colecoes/<slug>` takes the slugs in `features/site/collections.ts`. Customers share all of these addresses, so a change needs a redirect.
+The candles, prices, texts, photos, collections, banners and company data come from the API on every visit, never from the code. The team edits them in `/admin`. A collection gets its `/colecoes/<slug>` when it is created, and renaming it keeps that address. It shows on the site while it has a candle there. Customers share all of these addresses, so a change needs a redirect.
 
 The `/natal-2026/` addresses are printed as QR codes on the packaging and on the fair cards (`print/`). They must never change or stop answering.
+
+## Large photos
+
+`bannerPhoto` in `features/site` chooses the photos of a place, and `BannerPicture` draws them: one shape for computers and one for phones. A missing shape uses the other, and a place without photos keeps the brown background, so its text must stay readable on both. To let the team edit a new place, add a row to `banners` in a migration. `/admin/vitrine` lists every row, and the page reads it from `site.banners`. The panel calls all of these "Uma das fotos grandes da página inicial", so change that text with the first place that is not on the home.
 
 ## Adding a page
 

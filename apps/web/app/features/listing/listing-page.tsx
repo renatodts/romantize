@@ -1,8 +1,10 @@
-import type { CatalogProduct } from "@romantize/core";
+import type { CatalogCollection, CatalogProduct } from "@romantize/core";
 import { Link, useSearchParams } from "react-router";
+import { bannerPhoto } from "../site/banner-photo";
+import { BannerPicture } from "../site/banner-picture";
 import { CandleCard } from "../site/candle-card";
 import type { SiteCatalog } from "../site/catalog-reader";
-import { type CollectionInfo, collectionPath, openCollections } from "../site/collections";
+import { collectionPath, openCollections } from "../site/collections";
 import { Notice } from "../site/notice";
 import { SitePage } from "../site/site-page";
 import { FilterPanel } from "./filter-panel";
@@ -12,7 +14,7 @@ import { OrderChoice } from "./order-choice";
 interface ListingPageProps {
   site: SiteCatalog;
   /** Without one, the page lists every candle. */
-  collection?: CollectionInfo;
+  collection?: CatalogCollection;
 }
 
 export function ListingPage({ site, collection }: ListingPageProps) {
@@ -25,7 +27,7 @@ export function ListingPage({ site, collection }: ListingPageProps) {
       <div className="listing">
         {!collection && <h1 className="only-read">Todas as velas</h1>}
         {candles.length > 0 ? (
-          <Candles candles={candles} collection={collection} products={site.products} />
+          <Candles candles={candles} collection={collection} site={site} />
         ) : (
           <Notice title="Nenhuma vela por aqui agora" level={collection ? "h2" : "h1"}>
             {site.products.length > 0 && (
@@ -40,19 +42,10 @@ export function ListingPage({ site, collection }: ListingPageProps) {
   );
 }
 
-function CollectionBanner({ collection }: { collection: CollectionInfo }) {
-  const photo = collection.id === "rituais" ? "colecao-rituais" : "colecao-natal";
+function CollectionBanner({ collection }: { collection: CatalogCollection }) {
   return (
     <header className="banner" data-photo>
-      <picture>
-        <source
-          media="(max-width: 47.99em)"
-          srcSet={`/assets/placeholders/${photo}-tall.jpg`}
-          width="1080"
-          height="1350"
-        />
-        <img src={`/assets/placeholders/${photo}-wide.jpg`} alt="" width="1920" height="800" fetchPriority="high" />
-      </picture>
+      <BannerPicture photo={bannerPhoto(collection.page, collection.home)} phone="(max-width: 47.99em)" first />
       <h1>{collection.name}</h1>
     </header>
   );
@@ -60,11 +53,11 @@ function CollectionBanner({ collection }: { collection: CollectionInfo }) {
 
 interface CandlesProps {
   candles: CatalogProduct[];
-  collection?: CollectionInfo;
-  products: CatalogProduct[];
+  collection?: CatalogCollection;
+  site: SiteCatalog;
 }
 
-function Candles({ candles, collection, products }: CandlesProps) {
+function Candles({ candles, collection, site }: CandlesProps) {
   const [address] = useSearchParams();
   const search = collection ? withoutCollection(address) : address;
   const view = currentView(search);
@@ -81,8 +74,8 @@ function Candles({ candles, collection, products }: CandlesProps) {
         <a href="/velas" aria-current={collection ? undefined : "page"}>
           Ver tudo
         </a>
-        {openCollections(products).map((other) => (
-          <a key={other.id} href={collectionPath(other)} aria-current={other === collection ? "page" : undefined}>
+        {openCollections(site).map((other) => (
+          <a key={other.id} href={collectionPath(other)} aria-current={other.id === collection?.id ? "page" : undefined}>
             {other.name}
           </a>
         ))}

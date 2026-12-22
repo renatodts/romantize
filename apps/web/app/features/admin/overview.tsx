@@ -59,7 +59,7 @@ export function OverviewPage({ missing, changes }: Overview) {
                     <ul className="mt-0.5 text-muted-foreground">
                       {entry.changes.map((change) => (
                         <li key={`${change.size} ${change.field}`} className="break-words">
-                          {describeChange(change)}
+                          {describeChange(change, entry.area)}
                         </li>
                       ))}
                     </ul>

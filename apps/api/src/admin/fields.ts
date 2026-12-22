@@ -19,6 +19,15 @@ export class Fields {
     return text;
   }
 
+  /** Text in paragraphs. Each break between them is one line break. */
+  paragraphs(name: string, value: unknown, { max }: { max: number }) {
+    const text = typeof value === "string" ? value : "";
+    const lines = text.split(/[\r\n]+/).map((line) => line.trim().replace(/\s+/g, " "));
+    const result = lines.filter(Boolean).join("\n");
+    if (result.length > max) this.refuse(name, "too_long");
+    return result;
+  }
+
   /** Empty text is null. Anything `read` cannot understand is refused. */
   parsed<T>(name: string, value: unknown, read: (text: string) => T | null): T | null {
     const text = typeof value === "string" ? value.trim() : "";

@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
+import { BannerPicture } from "../site/banner-picture";
 import type { SiteCatalog } from "../site/catalog-reader";
 import { SitePage } from "../site/site-page";
 import { type HomeSection, homeSections } from "./sections";
 
 export function HomePage({ site }: { site: SiteCatalog }) {
-  const sections = homeSections(site.products);
+  const sections = homeSections(site);
   const current = useCurrent(sections);
   return (
     <SitePage site={site} overPhoto>
@@ -27,23 +28,12 @@ export function HomePage({ site }: { site: SiteCatalog }) {
 
 function PhotoSection({ section, first }: { section: HomeSection; first: boolean }) {
   const { id, name, text, photo, link } = section;
-  const file = (shape: string) => `/assets/placeholders/${photo}-${shape}.jpg`;
   return (
     <section className="photo-section" id={id} aria-labelledby={`${id}-name`}>
-      <picture>
-        <source media="(max-aspect-ratio: 4/5)" srcSet={file("tall")} width="1080" height="1920" />
-        <img
-          src={file("wide")}
-          alt=""
-          width="1920"
-          height="1080"
-          loading={first ? "eager" : "lazy"}
-          fetchPriority={first ? "high" : undefined}
-        />
-      </picture>
+      <BannerPicture photo={photo} phone="(max-aspect-ratio: 4/5)" first={first} />
       <div className="photo-copy">
         <h2 id={`${id}-name`}>{name}</h2>
-        <p>{text}</p>
+        {text && <p>{text}</p>}
         {link && (
           <a className="text-link" href={link.href} aria-label={`${link.label}: ${name}`}>
             {link.label}

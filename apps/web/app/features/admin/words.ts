@@ -1,6 +1,7 @@
 import {
   type FieldProblem,
   formatPrice,
+  type LogArea,
   type LogChange,
   type LogEntry,
   type Missing,
@@ -8,8 +9,6 @@ import {
   type StockReason,
 } from "@romantize/core";
 import { ApiError } from "./api.ts";
-
-export const collectionNames = { "natal-2026": "Natal 2026", rituais: "Pequenos Rituais" };
 
 export const reasonNames: Record<StockReason, string> = {
   production: "Produção nova",
@@ -29,6 +28,10 @@ const fieldNames: Record<string, string> = {
   name: "nome",
   scent: "fragrância",
   mood: "momento",
+  collection: "coleção",
+  burnHours: "tempo de queima",
+  title: "título",
+  text: "frase",
   label: "nome do tamanho",
   priceCents: "preço",
   weightG: "peso",
@@ -54,7 +57,18 @@ const fieldNames: Record<string, string> = {
   pickup: "retirada em Florianópolis",
 };
 
+/** The photos of a banner, each with where the site shows it. */
+const bannerPhotos: Record<string, string> = {
+  wide: "foto no computador",
+  tall: "foto no celular",
+  homeWide: "foto da página inicial no computador",
+  homeTall: "foto da página inicial no celular",
+  pageWide: "foto do topo no computador",
+  pageTall: "foto do topo no celular",
+};
+
 const units: Record<string, string> = {
+  burnHours: " h",
   weightG: " g",
   lengthCm: " cm",
   widthCm: " cm",
@@ -63,14 +77,19 @@ const units: Record<string, string> = {
 };
 
 /** One sentence for one change, such as `100 g: preço de R$ 50 para R$ 54,90`. */
-export function describeChange({ field, size, from, to }: LogChange) {
+export function describeChange({ field, size, from, to }: LogChange, area: LogArea = "product") {
   const about = size ? `${size}: ` : "";
-  if (field === "created") return "produto criado";
+  if (field === "created") return area === "collection" ? "coleção criada" : "produto criado";
   if (field === "published") return to ? "publicado no site" : "retirado do site";
   if (field === "sizeAdded") return `tamanho ${size} adicionado`;
   if (field === "sizeRemoved") return `tamanho ${size} removido`;
   if (field === "sizeOrder") return `ordem dos tamanhos: ${to}`;
   if (field === "photo") return `${about}${to ? "foto trocada" : "foto removida"}`;
+  if (bannerPhotos[field]) return `${bannerPhotos[field]} ${to ? "trocada" : "removida"}`;
+  // Too long to repeat here.
+  if (field === "description") return to ? "descrição alterada" : "descrição removida";
+  if (field === "photos") return from === to ? "mais fotos: alteradas" : `mais fotos: de ${from} para ${to}`;
+  if (field === "collectionOrder") return `ordem: ${to}`;
   const name = fieldNames[field] ?? field;
   if (field === "pickup") return `${name} ${to ? "ligada" : "desligada"}`;
   const text = (value: LogChange["from"]) => {
@@ -81,7 +100,15 @@ export function describeChange({ field, size, from, to }: LogChange) {
 }
 
 export function logTitle({ area, subject }: LogEntry) {
-  return { product: subject, stock: subject, company: "Empresa", shipping: "Envio" }[area];
+  const titles: Record<LogArea, string> = {
+    product: subject,
+    stock: subject,
+    company: "Empresa",
+    shipping: "Envio",
+    collection: subject ? `Coleção ${subject}` : "Coleções",
+    banner: `Página inicial: ${subject}`,
+  };
+  return titles[area];
 }
 
 type MissingPage = { path: string; title: string; missing: string };
@@ -116,7 +143,9 @@ export function fieldMessage(field: string, problem: FieldProblem | undefined) {
   const name = field.split(".").pop() ?? "";
   if (problem === "required") return name === "photo" ? "Escolha uma foto." : "Preencha este campo.";
   if (problem === "too_long") return "O texto é longo demais.";
-  if (problem === "duplicate") return "Já existe um tamanho com este nome.";
+  if (problem === "duplicate") {
+    return name === "label" ? "Já existe um tamanho com este nome." : "Já existe uma coleção com este nome.";
+  }
   if (problem === "unchanged") return "A quantidade é a mesma de antes.";
   const invalid: Record<string, string> = {
     price: "Use um preço como 69,90.",
@@ -124,6 +153,7 @@ export function fieldMessage(field: string, problem: FieldProblem | undefined) {
     length: "Use centímetros inteiros, de 1 a 100.",
     width: "Use centímetros inteiros, de 1 a 100.",
     height: "Use centímetros inteiros, de 1 a 100.",
+    burnHours: "Use horas inteiras, de 1 a 500.",
     quantity: "Use um número inteiro, de 0 a 100000.",
     cnpj: "Este CNPJ não existe. Confira os números.",
     cep: "Use um CEP como 88010-000.",

@@ -1,5 +1,5 @@
 import { data } from "react-router";
-import { candleData, candleText, sizeOnShow } from "../features/candle/candle";
+import { candleData, candleSummary, sizeOnShow } from "../features/candle/candle";
 import styles from "../features/candle/candle.css?url";
 import { CandlePage } from "../features/candle/candle-page";
 import { readSite } from "../features/site/catalog.server";
@@ -28,7 +28,7 @@ export const meta = ({ loaderData }: Route.MetaArgs) => {
   return siteMeta({
     origin: site.origin,
     title: `${[`Vela ${candle.name}`, candle.scent].filter(Boolean).join(", ")} · Romantize`,
-    description: candleText(candle),
+    description: candleSummary(candle),
     path,
     image: sizeOnShow(candle)?.photo.src,
     data: candleData(candle, `https://romantize.com${path}`, site.origin),

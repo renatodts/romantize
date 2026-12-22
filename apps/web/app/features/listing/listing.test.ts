@@ -2,11 +2,12 @@ import { expect, test } from "vitest";
 import { candle } from "../site/candle.testing.ts";
 import { countFilters, currentView, filterGroups, listCandles, slugify, withChoice, withoutFilters } from "./listing.ts";
 
+const natal = { collection: "id-1", collectionSlug: "natal-2026", collectionName: "Festas" };
 const candles = [
   candle({ name: "Doce Entardecer", scent: "Cereja & Avelã", prices: [5000, 6500] }),
   candle({ name: "Calma", scent: "Lavanda Francesa", prices: [5000, 6500] }),
   candle({ name: "Clara Manhã", scent: "Chá Branco", prices: [5000, 6400] }),
-  candle({ name: "Belém", scent: "Vinho tinto", prices: [7000], labels: ["150 g"], collection: "natal-2026" }),
+  candle({ name: "Belém", scent: "Vinho tinto", prices: [7000], labels: ["150 g"], ...natal }),
 ];
 const list = (search: string) => listCandles(candles, new URLSearchParams(search)).map(({ name }) => name);
 
@@ -14,8 +15,17 @@ test("a candle stays with any chosen value of a group, in every group used", () 
   expect(list("")).toHaveLength(4);
   expect(list("aroma=lavanda-francesa&aroma=cha-branco&tamanho=100-g")).toEqual(["Calma", "Clara Manhã"]);
   expect(list("aroma=lavanda-francesa&tamanho=150-g")).toEqual([]);
-  expect(list("colecao=natal")).toEqual(["Belém"]);
+  expect(list("colecao=pequenos-rituais&aroma=cha-branco")).toEqual(["Clara Manhã"]);
   expect(list("aroma=nao-existe")).toEqual([]);
+});
+
+test("a collection is chosen by its address, whatever its name, and an older link still works", () => {
+  expect(filterGroups(candles).find(({ name }) => name === "colecao")?.options).toEqual([
+    { value: "natal-2026", label: "Festas" },
+    { value: "pequenos-rituais", label: "Pequenos Rituais" },
+  ]);
+  expect(list("colecao=natal-2026")).toEqual(["Belém"]);
+  expect(list("colecao=natal")).toEqual(["Belém"]);
 });
 
 test("sorts by the cheapest or the dearest size, and ties keep their order", () => {

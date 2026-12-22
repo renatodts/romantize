@@ -1,19 +1,19 @@
-import type { CatalogProduct } from "@romantize/core";
 import { useEffect, useRef, useState } from "react";
 import { generalQuestion } from "../../components/whatsapp";
 import { WhatsappButton } from "../../components/whatsapp-button";
+import type { SiteCatalog } from "./catalog-reader";
 import { collectionPath, openCollections } from "./collections";
 import { SidePanel, useSidePanel } from "./side-panel";
 
 export const instagram = { url: "https://instagram.com/romantize.home", name: "@romantize.home" };
 
 interface SiteHeaderProps {
-  products: CatalogProduct[];
+  site: SiteCatalog;
   /** The page opens with a photo marked `data-photo`, and the header lies over it. */
   overPhoto: boolean;
 }
 
-export function SiteHeader({ products, overPhoto }: SiteHeaderProps) {
+export function SiteHeader({ site, overPhoto }: SiteHeaderProps) {
   const header = useRef<HTMLElement>(null);
   const menu = useSidePanel();
   const solid = useSolid(header, overPhoto);
@@ -34,7 +34,7 @@ export function SiteHeader({ products, overPhoto }: SiteHeaderProps) {
       <SidePanel panel={menu} title="Menu" side="left">
         <nav className="menu-links" aria-label="Menu">
           <a href="/velas">Todas as velas</a>
-          {openCollections(products).map((collection) => (
+          {openCollections(site).map((collection) => (
             <a key={collection.id} href={collectionPath(collection)}>
               {collection.name}
             </a>

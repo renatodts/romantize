@@ -17,3 +17,10 @@ export function formatCnpj(cnpj: string) {
 export function formatCep(cep: string) {
   return cep.replace(/^(\d{5})(\d{3})$/, "$1-$2");
 }
+
+const counts = ["Nenhuma", "Uma", "Duas", "Três", "Quatro", "Cinco", "Seis", "Sete", "Oito", "Nove", "Dez"];
+
+/** `Três fragrâncias para desacelerar`: what the home says of a collection. The team types only the end. */
+export function fragranceCount(count: number, ending: string) {
+  return `${counts[count] ?? count} ${count > 1 ? "fragrâncias" : "fragrância"} ${ending}`.trim();
+}

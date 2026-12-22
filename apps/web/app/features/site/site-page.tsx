@@ -18,15 +18,14 @@ interface SitePageProps {
 
 /** The header, menu, footer and WhatsApp button around every page of the site. */
 export function SitePage({ site, overPhoto = false, question = generalQuestion, hasOrder, children }: SitePageProps) {
-  const { products, store } = site;
   return (
-    <WhatsappNumber value={store?.whatsapp ?? null}>
+    <WhatsappNumber value={site.store?.whatsapp ?? null}>
       <SkipLink to="content" />
-      <SiteHeader products={products} overPhoto={overPhoto} />
+      <SiteHeader site={site} overPhoto={overPhoto} />
       <main id="content" tabIndex={-1} className={overPhoto ? undefined : "below-header"}>
         {children}
       </main>
-      <SiteFooter products={products} store={store} />
+      <SiteFooter site={site} />
       <WhatsappButton className={hasOrder ? "whatsapp-corner has-order" : "whatsapp-corner"} message={question}>
         WhatsApp
       </WhatsappButton>
