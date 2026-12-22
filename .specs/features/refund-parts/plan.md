@@ -2,7 +2,7 @@
 
 **Approved**: not given. The owner has not read this plan. It is built under his standing mandate to work on his own (2026-12-21, quoted in Sources), after he asked for the feature itself. The mandate does not cover the live site, credentials or real charges
 **Settled mid-build:** 2026-12-22, asked if he wanted a button that only tells the team: "Sim, e daí um email dizendo que o cancelamento está em progresso, etc. a equipe resolve o cancelamento, mas um botão comunicando a intenção é legal, pro sistema até mudar o status para Em cancelamento, dentro do período legal". The button and its email are built in "Trocar desistência por email e WhatsApp"; here, criteria 15 to 18
-**Review:** pending
+**Review:** sent at 076a045
 **Fix pass:** pending
 **Break the plan:** round 1 - critical: 1, high: 5 - an answer that a refund is already in process was not told apart from a refusal, and a new key would have returned a part twice; now only a clear refusal changes the key (6, 7). A part that someone returned by hand never ended the refund, and could be taken for ours: now a person says so in the panel (8). The team is told when the store stops asking (6, 9). The amount is no longer said to come from the gateway, which does not promise it (5). The note about the law always shows when something is kept, with the last day (11). Each recording of a withdrawal sends its own email (15)
 
