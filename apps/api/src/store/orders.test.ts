@@ -311,6 +311,38 @@ describe("when the hour is over", () => {
     expect(await status()).toBe("expired");
   });
 
+  test("a payment made while the gateway was silent is found after the order was given up", async () => {
+    await shop.order();
+    shop.gateway.last.payment.state = "paid";
+    shop.gateway.error = new ServiceError("Mercado Pago", 0);
+    await past("25 hours");
+    await tendOrders(shop.store);
+    expect(await status()).toBe("expired");
+    shop.gateway.error = null;
+    await shop.database.query("UPDATE payments SET checked_at = now() - interval '2 hours'");
+    await tendOrders(shop.store);
+    expect(await status()).toBe("paid");
+  });
+
+  test("an account that cannot be read for a moment ends no payment and loses no notice", async () => {
+    await shop.order();
+    const { id, payment } = shop.gateway.last;
+    payment.state = "paid";
+    const { gateway } = shop.store;
+    shop.store.gateway = () => Promise.reject(new ServiceError("Mercado Pago", 503));
+    await notice(id);
+    await tendOrders(shop.store);
+    expect(await status()).toBe("awaiting_payment");
+    const { rows } = await shop.database.query("SELECT status, processed_at FROM payments, webhook_events");
+    expect(rows).toEqual([{ status: "open", processed_at: null }]);
+    const made = await shop.post("/orders", shop.form());
+    expect(made.status).toBe(201);
+    shop.store.gateway = gateway;
+    await tendOrders(shop.store);
+    const { rows: orders } = await shop.database.query("SELECT status FROM orders ORDER BY number");
+    expect(orders).toEqual([{ status: "paid" }, { status: "awaiting_payment" }]);
+  });
+
   test.each([
     ["the gateway does not know it", () => (shop.gateway.error = new ServiceError("Mercado Pago", 404))],
     ["another gateway made it", () => (shop.gateway.name = "simulation")],

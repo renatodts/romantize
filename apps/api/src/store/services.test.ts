@@ -146,7 +146,7 @@ test("only the credential of a test account is used", async () => {
 
   answers["GET /users/me"] = [500, {}];
   const later = onlyTestAccount("t", base);
-  expect((await later()).name).toBe("simulation");
+  await expect(later()).rejects.toThrow("Mercado Pago answered 500");
   answers["GET /users/me"] = [200, { tags: ["test_user"] }];
   expect((await later()).name).toBe("mercado-pago");
 });

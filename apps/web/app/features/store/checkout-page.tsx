@@ -17,6 +17,7 @@ import type { SiteCatalog } from "../site/catalog-reader";
 import { candlePath } from "../site/collections";
 import { SitePage } from "../site/site-page";
 import {
+  clearAddress,
   createRequestKeys,
   emptyForm,
   fillAddress,
@@ -24,6 +25,7 @@ import {
   orderProblem,
   problemText,
   tidy,
+  tidyForm,
   wholeCep,
 } from "./checkout";
 import { Field } from "./field";
@@ -54,6 +56,8 @@ export function CheckoutPage({ site, candle, size }: CheckoutPageProps) {
   const failureElement = useRef<HTMLParagraphElement>(null);
   /** The address fields the customer typed since the CEP is this one. */
   const typed = useRef(new Set<string>());
+  /** What the last CEP filled in, which does not hold for another one. */
+  const filled = useRef<CepAddress | null>(null);
   const [keys] = useState(() => createRequestKeys(() => crypto.randomUUID()));
 
   const cep = wholeCep(form.cep);
@@ -77,6 +81,7 @@ export function CheckoutPage({ site, candle, size }: CheckoutPageProps) {
     try {
       const address = await api.get<CepAddress>(`/cep/${of}`);
       if (latest.current !== of) return;
+      filled.current = address;
       setForm((current) => fillAddress(current, address, typed.current));
       setProblems(({ street, district, city, state, ...rest }) => rest);
     } catch (error) {
@@ -93,6 +98,9 @@ export function CheckoutPage({ site, candle, size }: CheckoutPageProps) {
     if (cep === latest.current) return;
     latest.current = cep;
     typed.current.clear();
+    const old = filled.current;
+    filled.current = null;
+    if (old) setForm((current) => clearAddress(current, old));
     setCepNote(undefined);
     setShippingId(undefined);
     if (!cep) return setShipping({ state: "waiting" });
@@ -137,7 +145,7 @@ export function CheckoutPage({ site, candle, size }: CheckoutPageProps) {
     setFailure(undefined);
     setProblems({});
     const content: OrderContent = {
-      ...form,
+      ...tidyForm(form),
       sizeId: size.id,
       shippingId: option.id,
       expected: { priceCents, shippingCents: option.priceCents },

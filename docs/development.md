@@ -78,7 +78,7 @@ The store sells one candle at a time, and only in test: nothing is charged, the 
 | Variable (API) | What it is |
 | --- | --- |
 | `STORE_MODE` | `test` turns the store on. Without it nothing is for sale. No value charges for real yet |
-| `MERCADO_PAGO_TOKEN` | The access token of a Mercado Pago **test** account. Another token is refused, and the log says so |
+| `MERCADO_PAGO_TOKEN` | The access token of a Mercado Pago **test** account. The token of a real account is not used and the Pix stays simulated. When the account cannot be read, no Pix is made until it can. The log says which |
 | `MERCADO_PAGO_WEBHOOK_SECRET` | Checks the notices sent to `/api/webhooks/mercado-pago`. Without it they are refused, and the payment is found out by asking |
 | `MELHOR_ENVIO_TOKEN` | The token of a Melhor Envio **sandbox** account |
 | `RESEND_KEY`, `EMAIL_FROM` | Sends the emails. Without a domain verified at Resend, it delivers only to the owner of the account, from `onboarding@resend.dev` |

@@ -48,7 +48,10 @@ export function readStore(env: NodeJS.ProcessEnv, database: Database): Store | n
   };
 }
 
-/** Mercado Pago once its account says that it is a test one. Until then, and otherwise, the simulation. */
+/**
+ * Mercado Pago when its account says that it is a test one, and the simulation when it says that it is
+ * not. An account that cannot be read is a gateway that does not answer: no payment is made or ended.
+ */
 export function onlyTestAccount(token: string, base?: string) {
   let answer: Promise<Gateway> | undefined;
   return () => {
@@ -59,9 +62,9 @@ export function onlyTestAccount(token: string, base?: string) {
         return simulatedGateway;
       },
       (error: Error) => {
-        console.error("payments are simulated for now, because the account could not be read:", error.message);
+        console.error("no payment works for now, because the account of MERCADO_PAGO_TOKEN could not be read");
         answer = undefined;
-        return simulatedGateway;
+        throw error;
       },
     );
     return answer;

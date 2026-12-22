@@ -260,7 +260,7 @@ export async function restartPix(store: Store, number: string, key: string): Pro
 
 /** Asks the gateway for the Pix of a waiting order. Does nothing when there is one to pay. */
 export async function startPix(store: Store, orderId: string) {
-  const gateway = await store.gateway();
+  const gateway = await store.gateway().catch(unavailable);
   const attempt = await store.database.transaction(async (queries) => {
     const { rows } = await queries.query<{ status: OrderStatus; over: boolean; total_cents: number }>(
       "SELECT status, expires_at <= now() AS over, total_cents FROM orders WHERE id = $1 FOR UPDATE",
@@ -451,10 +451,12 @@ export async function tendOrders(store: Store) {
   );
   for (const event of events.rows) await applyNotice(store, event).catch(logged);
 
+  // Those of orders that were given up too: the gateway may have been silent about a payment that was made.
   const open = await database.query<{ id: string }>(
     `SELECT payments.id FROM payments JOIN orders ON orders.id = payments.order_id
-     WHERE payments.status = 'open' AND orders.status = 'awaiting_payment'
-       AND payments.checked_at <= now() - interval '1 minute' ORDER BY payments.checked_at LIMIT 50`,
+     WHERE payments.status = 'open' AND payments.checked_at <= now() -
+       CASE orders.status WHEN 'awaiting_payment' THEN interval '1 minute' ELSE interval '1 hour' END
+     ORDER BY payments.checked_at LIMIT 50`,
   );
   for (const { id } of open.rows) await checkPayment(store, id, 60).catch(logged);
 

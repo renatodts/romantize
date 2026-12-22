@@ -52,6 +52,22 @@ export function fillAddress(form: CustomerForm, address: CepAddress, typed: Read
   return filled;
 }
 
+/** Takes out what the last CEP filled in. What the customer wrote over it stays. */
+export function clearAddress(form: CustomerForm, filled: CepAddress): CustomerForm {
+  const cleared = { ...form };
+  for (const field of ["street", "district", "city", "state"] as const) {
+    if (form[field].trim() === filled[field]) cleared[field] = "";
+  }
+  return cleared;
+}
+
+/** The whole form as it is sent, the same whether or not the last field was left. */
+export function tidyForm(form: CustomerForm): CustomerForm {
+  return Object.fromEntries(
+    Object.entries(form).map(([field, text]) => [field, tidy(field as CustomerField, text)]),
+  ) as unknown as CustomerForm;
+}
+
 export type OrderContent = Omit<OrderForm, "requestKey">;
 
 /** Gives the same key to the same order, so that trying again never makes a second one. */

@@ -108,6 +108,15 @@ test("a CEP nobody knows leaves the address to be typed", async ({ page }) => {
   await expect(field(page, "Rua")).toHaveValue("Rua das Flores");
 });
 
+test("another CEP does not keep the street of the last one", async ({ page }) => {
+  await openCheckout(page);
+  await fillCustomer(page);
+  await field(page, "CEP").fill("88010000");
+  await expect(page.getByText("Não achamos este CEP.")).toBeVisible();
+  for (const name of ["Rua", "Bairro", "Cidade", "Estado"]) await expect(field(page, name)).toHaveValue("");
+  await expect(field(page, "Número")).toHaveValue("1000");
+});
+
 test("without an answer about shipping there is another try, and WhatsApp", async ({ page }) => {
   let down = true;
   await page.route("**/api/shipping/quotes", (route) =>
@@ -140,7 +149,9 @@ test("an answer lost on the way does not make a second order", async ({ page }) 
   page.on("response", (response) => {
     if (response.url().endsWith("/api/orders")) answers.push(response.status());
   });
-  await page.getByRole("button", { name: "Pagar com Pix" }).click();
+  // Sent from inside a field that is only written properly when it is left.
+  await field(page, "CPF").fill("52998224725");
+  await field(page, "CPF").press("Enter");
   await expect(page.getByRole("alert")).toContainText("não é feito duas vezes");
   await page.getByRole("button", { name: "Pagar com Pix" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Falta só o Pix");
@@ -172,6 +183,7 @@ test("an order link without its last part explains itself", async ({ page }) => 
 test("the purchase can be made with the keyboard, on a wide screen", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await openCheckout(page);
+  await expect(field(page, "Nome completo")).toBeEnabled();
   await field(page, "Nome completo").focus();
   for (const text of ["Ana Souza", "ana@example.com", "48936182576", "52998224725", "01310100"]) {
     await page.keyboard.type(text);

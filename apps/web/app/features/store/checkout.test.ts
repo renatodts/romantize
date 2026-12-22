@@ -1,5 +1,15 @@
 import { expect, test } from "vitest";
-import { createRequestKeys, emptyForm, fillAddress, orderProblem, problemText, tidy, wholeCep } from "./checkout.ts";
+import {
+  clearAddress,
+  createRequestKeys,
+  emptyForm,
+  fillAddress,
+  orderProblem,
+  problemText,
+  tidy,
+  tidyForm,
+  wholeCep,
+} from "./checkout.ts";
 
 const paulista = { street: "Avenida Paulista", district: "Bela Vista", city: "São Paulo", state: "SP" };
 
@@ -27,6 +37,18 @@ test("the address of a CEP replaces the old one, but not what was typed for this
   });
   const town = { street: "", district: "", city: "Urubici", state: "SC" };
   expect(fillAddress(form, town, new Set())).toMatchObject({ street: "", city: "Urubici" });
+});
+
+test("another CEP takes out what the last one filled, and leaves what was written", () => {
+  const form = { ...emptyForm, ...paulista, district: "Jardins", number: "1000" };
+  expect(clearAddress(form, paulista)).toEqual({ ...emptyForm, district: "Jardins", number: "1000" });
+});
+
+test("the form is sent the same before and after its last field is left", () => {
+  const typed = { ...emptyForm, name: "Ana ", cpf: "52998224725", whatsapp: "4832221111", cep: "01310100" };
+  const left = tidyForm(typed);
+  expect(left).toMatchObject({ name: "Ana", cpf: "529.982.247-25", cep: "01310-100" });
+  expect(tidyForm(left)).toEqual(left);
 });
 
 test("the same order keeps its key, and any change gives another", () => {
