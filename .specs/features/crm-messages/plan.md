@@ -3,7 +3,7 @@
 **Approved**: not given for this plan, which the owner has not read. He approved the design it builds ("Ficou muito bom", 2026-12-22) and its construction in phases ("Se você aprovar tudo, comece a construir com a TLC Spec Lean em fases, bem planejado"). It is built under that and his standing mandate, quoted in Sources
 **Settled mid-build:** none
 **Review:** sent at fa4cbea
-**Fix pass:** 
+**Fix pass:** done - the 8 findings: `despite` no longer refuses after a message that did not leave; a retry follows the stage of the order; off shows no trouble and holds only 16 minutes; no conversation for a test order in the live store; a link that the CRM sent ends the warning; the host is part of the search for the conversation; "Integração" tells a 200 that did not send; the space above "Escrever". Two notes too: a 200 that is not JSON is silence, and the words for `store_changed` and `store_unavailable`
 **Break the plan:** round 1, 2026-12-22 - 1 critical, 5 high, all taken: another message only after the 16 minutes in which the first can still leave (12, 13); the switch turned off closes what had no end (1); `unknown` in the direct answer is `unsure` (7); a test order in the live store never goes by the CRM (2); `linkSentAt` counts only for the number it was seen with (17); `contact.id` is never sent (5)
 
 ## Problem
