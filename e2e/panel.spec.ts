@@ -228,7 +228,6 @@ test("saving waits for the photos still on their way", async () => {
 
 test("a new collection takes a candle, its photos and its place on the home", async () => {
   await menu("Coleções e banners").click();
-  await expect(page.getByText("Foto provisória")).toHaveCount(4);
   await page.getByRole("button", { name: "Nova coleção" }).click();
   await page.getByLabel("Nome").fill("natal");
   await page.getByRole("button", { name: "Criar coleção" }).click();
@@ -240,7 +239,7 @@ test("a new collection takes a candle, its photos and its place on the home", as
   await page.getByLabel("Frase depois").fill("para agradecer");
   await expect(page.getByText("“Uma fragrância para agradecer”")).toBeVisible();
   const place = page.getByRole("group", { name: "No computador", exact: true });
-  await place.getByLabel("Escolher foto").setInputFiles("apps/web/public/assets/placeholders/home-velas-wide.jpg");
+  await place.getByLabel("Escolher foto").setInputFiles("apps/web/public/assets/banners/home-velas-wide.jpg");
   await expect(place.getByRole("img")).toHaveAttribute("src", /^\/api\/photos\//);
   await save();
   await expect(page.getByText("Tudo salvo.")).toBeVisible();
@@ -259,6 +258,7 @@ test("a new collection takes a candle, its photos and its place on the home", as
     "Todas as velas",
     "Nossa história",
   ]);
+  await expect(page.getByText("Foto provisória")).toHaveCount(0);
 
   const site = await page.context().newPage();
   await site.goto("/");

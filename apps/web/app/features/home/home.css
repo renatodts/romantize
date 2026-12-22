@@ -86,6 +86,17 @@
 }
 
 @media (max-width: 47.99em) {
+  /* On a phone the index crosses the candles, so their labels go darker behind it. */
+  .photo-section::after {
+    background:
+      linear-gradient(
+        to top,
+        rgba(30, 18, 12, 0.5) calc(9rem + var(--notice, 0px)),
+        transparent calc(14rem + var(--notice, 0px))
+      ),
+      rgba(30, 18, 12, 0.4);
+  }
+
   .photo-index {
     display: grid;
     grid-template-columns: auto auto;

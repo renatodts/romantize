@@ -23,6 +23,6 @@ test("the fixed photos are the panel's, or the built-in ones before the API ever
   expect(sections[0]).toMatchObject({ name: "Velas", text: "", photo: { wide: { src: "nova" } }, link: { href: "/velas" } });
   expect(sections[1]).toMatchObject({
     name: "Nossa história",
-    photo: { wide: { src: "/assets/placeholders/home-historia-wide.jpg" } },
+    photo: { wide: { src: "/assets/banners/home-historia-wide.jpg" } },
   });
 });

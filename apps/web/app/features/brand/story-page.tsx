@@ -8,21 +8,21 @@ const moments = ["Com o café da manhã", "No banho ao fim do dia", "Durante a l
 export function StoryPage({ site }: { site: SiteCatalog }) {
   return (
     <SitePage site={site}>
-      <StoryBlock photo="historia-abertura" first>
+      <StoryBlock photo="placeholders/historia-abertura" first>
         <h1>Nossa história</h1>
         <p className="story-lead">Não vendemos velas. Criamos pausas.</p>
         <p>
           Cada vela Romantize é um convite para desacelerar, um ritual para transformar o cotidiano em algo especial.
         </p>
       </StoryBlock>
-      <StoryBlock photo="historia-feitio">
+      <StoryBlock photo="brand/historia-feitio">
         <h2>Feita com intenção</h2>
         <p>
           Nossas velas são feitas à mão, com cera 100% vegetal de coco e soja e essências premium. Trazem aconchego,
           intenção e beleza para os pequenos momentos da sua rotina.
         </p>
       </StoryBlock>
-      <StoryBlock photo="historia-florianopolis">
+      <StoryBlock photo="placeholders/historia-florianopolis">
         <h2>De Florianópolis para todo o Brasil</h2>
         <p>É em Florianópolis que fazemos cada vela. De lá, enviamos para todo o Brasil.</p>
       </StoryBlock>
@@ -45,7 +45,7 @@ function StoryBlock({ photo, first, children }: { photo: string; first?: boolean
   return (
     <section className="story">
       <img
-        src={`/assets/placeholders/${photo}.jpg`}
+        src={`/assets/${photo}.jpg`}
         alt=""
         width="1080"
         height="1350"

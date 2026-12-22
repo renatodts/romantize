@@ -12,8 +12,8 @@ export interface HomeSection {
 }
 
 const file = (name: string): Banner => ({
-  wide: { src: `/assets/placeholders/${name}-wide.jpg`, width: 1920, height: 1080 },
-  tall: { src: `/assets/placeholders/${name}-tall.jpg`, width: 1080, height: 1920 },
+  wide: { src: `/assets/banners/${name}-wide.jpg`, width: 2400, height: 1350 },
+  tall: { src: `/assets/banners/${name}-tall.jpg`, width: 1080, height: 1920 },
 });
 
 /** For a site that has not reached its API yet. Otherwise these come from the panel. */
