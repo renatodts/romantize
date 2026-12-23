@@ -201,7 +201,7 @@ With `Authorization: Bearer <INTEGRATION_READ_KEY>`.
 ```
 
 - `status` is `open`, `sold_out` or `off`. `available` is `null` for a candle without stock control.
-- `description` is what the candle's page says: the scent, the mood and the text of the team, or the general sentence about the wax while there is none. It is plain text, with a line break between paragraphs, and has 1,000 characters at most: a longer one is cut between two words and ends in `…`. superbaileys also takes `null`, which the store has no reason to send today.
+- `description` is what the candle's page says: the scent, the mood and the text of the team, or the general sentence about the wax while there is none. It is plain text, with a line break between paragraphs and without the HTML or Markdown that somebody may have pasted in the panel, and has 1,000 characters at most: a longer one is cut between two words and ends in `…`. superbaileys also takes `null`, which the store has no reason to send today.
 - `imageUrl` is the photo of the size, or the first other photo of the candle, or `null`. It opens without a login and does not expire. It is JPG or WebP, with 1,600 px on the longer side at most. A photo sent in the panel is always WebP and gets a new address. The files in `/assets` keep theirs, so a new photo there needs a new file name.
 
 <!-- info -->

@@ -6,10 +6,19 @@ import type { Store } from "../store/store.ts";
 
 const longestDescription = 1000;
 
+/** Takes away the HTML and the Markdown that somebody pasted in the panel, and keeps their words. */
+const plain = (text: string) =>
+  text
+    .replace(/<\/?[a-z][^<>]*>/gi, "")
+    .replace(/!?\[([^\]\n]*)\]\([^)\n]*\)/g, "$1")
+    .replace(/^(?:#{1,6}|>|[*+-])[ \t]+/gm, "")
+    .replace(/(\*\*|__|`)(?=\S)([^\n]*?\S)\1/g, "$2")
+    .replace(/(?<![\p{L}\d*_])([*_])(?=[^\s*_])([^*_\n]*[^\s*_])\1(?![\p{L}\d*_])/gu, "$2");
+
 /** What the candle's page says of it, for a customer to read in a conversation: the scent, and then its text. */
 function describe(candle: { scent: string; mood: string; description: string }) {
   const scent = candle.scent.trim().replace(/\.+$/, "");
-  return shorten([...(scent ? [`Aroma: ${scent}.`] : []), ...candleText(candle)].join("\n"), longestDescription);
+  return shorten([...(scent ? [`Aroma: ${scent}.`] : []), ...candleText({ ...candle, description: plain(candle.description).trim() })].join("\n"), longestDescription);
 }
 
 /** What the site shows with a price, for someone to choose the candles of a sale. */

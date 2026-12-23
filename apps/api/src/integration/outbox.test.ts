@@ -389,6 +389,10 @@ describe("reading the store", () => {
     };
     expect(await described("Um.\nDois.")).toBe("Aroma: Lavanda Francesa.\nDescanso.\nUm.\nDois.");
     expect(await described("Um.", "")).toBe("Descanso.\nUm.");
+    expect(await described("# Título\n<b>Vela</b> de **algodão**, _leve_\n- [Veja](https://x.y) `isto`", "")).toBe(
+      "Descanso.\nTítulo\nVela de algodão, leve\nVeja isto",
+    );
+    expect(await described("Feita com <3, 2 * 3 * 4 e a_b_c", "")).toBe("Descanso.\nFeita com <3, 2 * 3 * 4 e a_b_c");
     const fits = "a".repeat(1000 - "Descanso.\n".length);
     expect(await described(fits, "")).toBe(`Descanso.\n${fits}`);
     const cut = await described("lavanda, ".repeat(160).trim());
