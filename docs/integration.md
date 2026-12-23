@@ -182,9 +182,27 @@ With `Authorization: Bearer <INTEGRATION_READ_KEY>`.
 | Address | Answer |
 | --- | --- |
 | `GET /api/integration/info` | What this store is, and its limits, below |
-| `GET /api/integration/products` | `{ "products": [{ "variantId", "name", "variant", "priceCents", "status", "available" }] }`. `status` is `open`, `sold_out` or `off`. `available` is `null` for a candle without stock control |
+| `GET /api/integration/products` | `{ "products": [ … ] }`, each as below |
 | `GET /api/integration/orders?after=X` | `{ "orders": […], "next": "Y" }`, 100 at a time, the oldest change first. Each order is as the `data` below. Without `after`, from the start. When there is nothing more, `orders` is empty and `next` stays |
 | `GET /api/integration/sales/{id}` | The `sale` above, as it is now. `404` when it never came |
+
+<!-- product -->
+```json
+{
+  "variantId": "0b0f6c1e-2f5e-4a57-9d1c-3f1f0a9f2b10",
+  "name": "Calma",
+  "variant": "170 g",
+  "priceCents": 6500,
+  "status": "open",
+  "available": 5,
+  "description": "Aroma: Lavanda Francesa.\nDescanso, desacelerar, noite. Cera 100% vegetal de coco e soja, feita à mão em Florianópolis.",
+  "imageUrl": "https://beta.romantize.com/assets/calma-170.jpg"
+}
+```
+
+- `status` is `open`, `sold_out` or `off`. `available` is `null` for a candle without stock control.
+- `description` is what the candle's page says: the scent, the mood and the text of the team, or the general sentence about the wax while there is none. It is plain text, with a line break between paragraphs, and has 1,000 characters at most: a longer one is cut between two words and ends in `…`. superbaileys also takes `null`, which the store has no reason to send today.
+- `imageUrl` is the photo of the size, or the first other photo of the candle, or `null`. It opens without a login and does not expire. It is JPG or WebP, with 1,600 px on the longer side at most. A photo sent in the panel is always WebP and gets a new address. The files in `/assets` keep theirs, so a new photo there needs a new file name.
 
 <!-- info -->
 ```json

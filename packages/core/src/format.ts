@@ -81,3 +81,11 @@ export const refundTime = (method: PaidBy | null = null) =>
 
 /** When a pickup can be collected, counted from the payment. */
 export const readyIn = (days: number) => (days === 0 ? "pronta no mesmo dia" : `pronta em até ${workingDays(days)}`);
+
+/** The start of a text, cut between two words. */
+export function shorten(text: string, longest: number) {
+  if (text.length <= longest) return text;
+  const cut = text.slice(0, longest);
+  const space = cut.search(/\s\S*$/);
+  return `${cut.slice(0, space > 0 ? space : longest - 1).replace(/[\s.,;:]+$/, "")}…`;
+}
