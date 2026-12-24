@@ -79,7 +79,7 @@ Sent when a sale is won, and again after each change of it:
 
 The three stay in every later version, and in what is read again. The times are in ISO 8601, with their zone.
 
-All money is in whole cents. The prices are the store's, of when the version came, and hold for 30 days.
+All money is in whole cents of the store's [currency](#the-currency). The prices are the store's, of when the version came, and hold for 30 days.
 
 #### What a new version changes
 
@@ -235,6 +235,15 @@ superbaileys links each person of the panel to a user of its own, by the email o
 - After a `401`, `404`, `429`, `503`, no answer, or one in another shape, superbaileys keeps the people and the links that it has and tries later. It is never read as an empty list. Someone who is no longer in the list keeps the link.
 - superbaileys keeps each link by the `id`, made by hand or by the email. Another email for the same `id` is the same person: it undoes no link and moves no sale. The email only links by itself someone who has no link yet, to a user that nobody of the store is linked to. Anything else waits for an administrator there, who may link more than one `id` to a user.
 
+### The currency
+
+`currency` is the one of the whole store, in ISO 4217. The contract takes `BRL`, `USD`, `EUR`, `GBP`, `CAD`, `AUD`, `CHF`, `MXN`, `ARS`, `COP`, `PEN` and `UYU`. This store always says `BRL`, because its prices, payment and shipping only work in reais.
+
+- Every field that ends in `Cents`, and `cents` in a refund, is a whole number of hundredths of that currency, both ways. All of these have two decimal places. One with another number of them, such as `JPY` or `KWD`, needs a new rule here first.
+- Nothing is converted. superbaileys only connects to a store in its own currency. When the two differ later, it stops reading and sending until they are the same, and its administrator sees why. Its currency does not change while a store is connected.
+- `sale.won`, `sale.requested` and `/products` do not say the currency: superbaileys reads `/info` before each one. Where the two differ, a `sale.requested` is answered `503` with `store_unavailable`, which is not done and is asked again.
+- An order says its own currency, so the old ones stay right in a store that changes it. This store would have to keep it in each order before that.
+
 ## The store to superbaileys
 
 `POST` to `INTEGRATION_URL`, after each change of an order, whoever made it:
@@ -258,6 +267,7 @@ superbaileys links each person of the panel to a user of its own, by the email o
     "items": [
       { "variantId": "0b0f6c1e-2f5e-4a57-9d1c-3f1f0a9f2b10", "name": "Calma", "variant": "170 g", "quantity": 2, "priceCents": 6500 }
     ],
+    "currency": "BRL",
     "itemsCents": 13000,
     "discountCents": 1000,
     "shippingCents": 1500,
@@ -276,6 +286,7 @@ superbaileys links each person of the panel to a user of its own, by the email o
 | --- | --- |
 | `saleId`, `contactId` | `null` for an order that began on the site |
 | `customer.whatsapp` | Only digits, always with the 55, however the customer typed it: 13 digits for a cell phone, 12 for a landline. `null` when it is missing or not valid |
+| `currency` | The one that the order was bought in, in ISO 4217. It never changes. Optional in the shape, and the store always sends it. Without it, superbaileys uses its own |
 | `status` | `awaiting_payment`, `paid`, `expired` (not paid in an hour), `canceled` |
 | `stage` | Only while paid: `paid`, `preparing`, `sent`, `undelivered`, `delivered` |
 | `payment` | `pix`, `card`, `outside` (received without the site). `null` until it is paid |

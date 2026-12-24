@@ -48,6 +48,7 @@ describe("telling superbaileys of the orders", () => {
         paidAt: null,
         customer: { name: "Ana Souza", whatsapp: "5548936182576", email: "ana@example.com" },
         items: [{ variantId: shop.sizeId, name: "Calma", variant: "170 g", quantity: 1, priceCents: 6500 }],
+        currency: "BRL",
         itemsCents: 6500,
         discountCents: 0,
         shippingCents: 1890,
