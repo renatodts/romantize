@@ -20,6 +20,7 @@ const types: Record<string, string> = {
   "sale.requested": "Pedido de venda",
   "sale.loss_requested": "Pedido de venda perdida",
   "order.changed": "Pedido",
+  "team.changed": "Mudança na equipe",
   "message.requested": "Pedido de mensagem",
   "message.changed": "Envio de mensagem",
 };
