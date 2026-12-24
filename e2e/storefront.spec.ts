@@ -22,6 +22,21 @@ test("a size changes the price, the first photo and the WhatsApp message", async
   expect(await message(order)).toBe("Olá! Gostaria de saber mais sobre a vela Calma, 100 g.");
 });
 
+test("an address opens the candle with a size chosen, and with the photo of that size when shared", async ({ page, request }) => {
+  await page.goto("/velas/calma?tamanho=100-g");
+  await expect(page.getByRole("button", { name: "100 g" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".candle-price")).toHaveText("R$ 50");
+  await expect(page.getByRole("article").getByRole("img").first()).toHaveAttribute("src", "/assets/calma-100.jpg");
+  await page.getByRole("button", { name: "170 g" }).click();
+  await expect(page.locator(".candle-price")).toHaveText("R$ 65");
+
+  const html = await (await request.get("/velas/calma?tamanho=100-g")).text();
+  expect(html).toMatch(/property="og:image" content="[^"]*\/assets\/calma-100\.jpg"/);
+  expect(html).toContain('<link rel="canonical" href="https://romantize.com/velas/calma"/>');
+  await page.goto("/velas/calma?tamanho=999-g");
+  await expect(page.locator(".candle-price")).toHaveText("R$ 65");
+});
+
 test("the candle page carries its own metadata and prices", async ({ request }) => {
   const html = await (await request.get("/velas/calma")).text();
   expect(html).toContain("<title>Vela Calma, Lavanda Francesa · Romantize</title>");

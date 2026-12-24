@@ -1,4 +1,4 @@
-import { type CatalogProduct, candleText, type Photo, shorten } from "@romantize/core";
+import { burnTime, type CatalogProduct, candleText, type Photo, shorten } from "@romantize/core";
 
 /** The largest size, the last one, until the visitor picks another. */
 export function sizeOnShow({ sizes }: CatalogProduct, chosen?: string) {
@@ -26,8 +26,8 @@ export const candleSummary = (candle: CatalogProduct, longest = 160) => shorten(
 export function burnTimes({ sizes }: CatalogProduct) {
   return sizes.flatMap(({ label, burnHours }) => {
     if (!burnHours) return [];
-    const time = `erca de ${burnHours} ${burnHours === 1 ? "hora" : "horas"}`;
-    return [sizes.length === 1 ? `C${time}` : `${label}: c${time}`];
+    const time = burnTime(burnHours);
+    return [sizes.length === 1 ? `C${time.slice(1)}` : `${label}: ${time}`];
   });
 }
 

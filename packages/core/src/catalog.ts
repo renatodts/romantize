@@ -1,3 +1,4 @@
+import { slugify } from "./format.ts";
 import type { Cards, Sale } from "./store.ts";
 
 export interface Image {
@@ -99,4 +100,16 @@ export function candleText({ mood, description }: Pick<CatalogProduct, "mood" | 
   const start = mood.trim().replace(/\.+$/, "");
   if (description) return [...(start ? [`${start}.`] : []), ...description.split("\n")];
   return [start ? `${start}. ${making}` : making];
+}
+
+/** `cerca de 40 horas` */
+export const burnTime = (hours: number) => `cerca de ${hours} ${hours === 1 ? "hora" : "horas"}`;
+
+/** The page of a candle, already with this size chosen. The CRM sends it to customers, so an older one must go on opening. */
+export const sizePath = (slug: string, label: string) => `/velas/${slug}?${new URLSearchParams({ tamanho: slugify(label) })}`;
+
+/** The size that an address asks for, if the candle still has it. */
+export function sizeAsked({ sizes }: Pick<CatalogProduct, "sizes">, search: URLSearchParams) {
+  const asked = search.get("tamanho");
+  return sizes.find(({ label }) => asked && slugify(label) === asked)?.label;
 }

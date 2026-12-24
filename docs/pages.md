@@ -18,7 +18,7 @@ Write code, identifiers, comments, and docs in English. Write visitor-facing cop
 | --- | --- | --- |
 | `/` | `features/home` | One full-screen photo per collection, then two fixed ones: `sections.ts`. While a candle of the collection is for sale, its photo has "Comprar", which opens `QuickBuyList` in the side panel |
 | `/velas`, `/colecoes/<slug>` | `features/listing` | The candles, with views, filters and order, all kept in the address: `listing.ts` |
-| `/velas/<slug>` | `features/candle` | One candle: `candle.ts`, and the side panels' copy in `candle-details.tsx` |
+| `/velas/<slug>` | `features/candle` | One candle: `candle.ts`, and the side panels' copy in `candle-details.tsx`. `?tamanho=170-g` opens it with that size chosen: the CRM sends this address to customers |
 | `/busca?q=` | `features/search` | What a search finds: `search.ts` |
 | `/sacola` | `features/store` | The bag, which also opens beside any page: `bag.ts` has its rules. The browser keeps sizes and quantities; names, prices and stock come from today's catalog |
 | `/checkout` | `features/store` | The purchase of what is in the bag: `checkout.ts` has its rules. See [Development](development.md#the-store) |

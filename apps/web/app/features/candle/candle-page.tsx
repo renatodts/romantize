@@ -13,8 +13,9 @@ import { changeBag, useBag } from "../store/use-bag";
 import { photosOnShow, relatedCandles, sizeOnShow } from "./candle";
 import { CandleDetails } from "./candle-details";
 
-export function CandlePage({ site, candle }: { site: SiteCatalog; candle: CatalogProduct }) {
-  const [chosen, setChosen] = useState<string>();
+/** `asked` is the size that the address asks for. */
+export function CandlePage({ site, candle, asked }: { site: SiteCatalog; candle: CatalogProduct; asked?: string }) {
+  const [chosen, setChosen] = useState(asked);
   const [order, orderInView] = useInView();
   const lines = useBag(site);
   const bag = useSidePanel();
