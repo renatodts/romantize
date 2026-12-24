@@ -232,7 +232,8 @@ superbaileys links each person of the panel to a user of its own, by the email o
 - `active` is `false` for someone who left. That person stays in the list, because of the old sales, and is `true` again after accepting a new invitation. Someone invited who did not accept yet is not in it.
 - Customers are never in it, nor a phone, a CPF, a role or a permission. There are 500 people at most.
 - superbaileys only reads it: when the store is tested or turned on, once a day, and when an administrator opens the page of the people. The email gives access to nothing there, and goes to no log and no AI.
-- After a `401`, `404`, `429`, `503`, no answer, or one in another shape, superbaileys keeps the people and the links that it has and tries later. It is never read as an empty list. Someone who is no longer in the list keeps the link, and an email never undoes a link made by hand.
+- After a `401`, `404`, `429`, `503`, no answer, or one in another shape, superbaileys keeps the people and the links that it has and tries later. It is never read as an empty list. Someone who is no longer in the list keeps the link.
+- superbaileys keeps each link by the `id`, made by hand or by the email. Another email for the same `id` is the same person: it undoes no link and moves no sale. The email only links by itself someone who has no link yet, to a user that nobody of the store is linked to. Anything else waits for an administrator there, who may link more than one `id` to a user.
 
 ## The store to superbaileys
 
