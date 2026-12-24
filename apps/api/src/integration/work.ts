@@ -6,6 +6,7 @@ import type { Store } from "../store/store.ts";
 import { readFeed } from "./feed.ts";
 import { sendOrders } from "./outbox.ts";
 import type { Integration } from "./settings.ts";
+import { tellTeam } from "./team.ts";
 
 const roundTime = 60_000;
 const everyMs = 15_000;
@@ -34,13 +35,15 @@ export async function work(store: Store, integration: Integration) {
     });
   await attempt("settleSales", () => settleSales(store));
   const answered = await attempt("sendOrders", () => sendOrders(store, integration, Date.now() + roundTime));
+  // Whoever did not take an order would not take this one either.
+  const told = answered === false ? false : await attempt("tellTeam", () => tellTeam(store, integration));
   await attempt("askAgain", () => askAgain(store, Date.now() + roundTime));
   await attempt("askSalesAgain", () => askSalesAgain(store, Date.now() + roundTime));
   await attempt("completeSales", () => completeSales(store));
   await attempt("readFeed", () => readFeed(store, integration, Date.now() + roundTime));
   await attempt("forgetMessages", () => forgetMessages(store));
   await attempt("forgetBuyers", () => forgetBuyers(store));
-  return answered !== false;
+  return answered !== false && told !== false;
 }
 
 /** Messages are listed for 30 days. Of the changes of an order, the last one is always needed. */

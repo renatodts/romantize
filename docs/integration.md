@@ -231,7 +231,7 @@ superbaileys links each person of the panel to a user of its own, by the email o
 - `name` has 200 characters at most. `email` is the one of the login, in lower case, and no two people have the same. superbaileys also takes `null`, which the store has no reason to send today.
 - `active` is `false` for someone who left. That person stays in the list, because of the old sales, and is `true` again after accepting a new invitation. Someone invited who did not accept yet is not in it.
 - Customers are never in it, nor a phone, a CPF, a role or a permission. There are 500 people at most.
-- superbaileys only reads it: when the store is tested or turned on, once a day, and when an administrator opens the page of the people. The email gives access to nothing there, and goes to no log and no AI.
+- superbaileys only reads it: when the store is tested or turned on, every hour, after a `team.changed`, and when an administrator opens the page of the people. The email gives access to nothing there, and goes to no log and no AI.
 - After a `401`, `404`, `429`, `503`, no answer, or one in another shape, superbaileys keeps the people and the links that it has and tries later. It is never read as an empty list. Someone who is no longer in the list keeps the link.
 - superbaileys keeps each link by the `id`, made by hand or by the email. Another email for the same `id` is the same person: it undoes no link and moves no sale. The email only links by itself someone who has no link yet, to a user that nobody of the store is linked to. Anything else waits for an administrator there, who may link more than one `id` to a user.
 
@@ -287,6 +287,19 @@ superbaileys links each person of the panel to a user of its own, by the email o
 The CPF, the address and the key of the order never go. A sale may have an expired order and a newer one. New fields may appear, so ignore the ones you do not know.
 
 Answer `2xx` within 15 seconds. The store follows no redirect and sends only to `https`.
+
+### Telling that the team changed
+
+To the same address, signed in the same way, when what `/team` answers is not what it was:
+
+<!-- team -->
+```json
+{ "type": "team.changed", "timestamp": "2026-12-24T12:00:00.000Z", "data": {} }
+```
+
+- Somebody accepted an invitation, left, or has another name or email. `data` is always empty, and superbaileys reads nothing in it: it asks for `/team` again.
+- The store sends it only once the change is in `/team`, a few seconds later. Changes that come together are told once, and so is the list as it is when the store first connects.
+- The answer is `200` with `{ "applied": true }`, or `false` where superbaileys does not know the message yet. Both end it. After any other answer it is sent again as an order is, with the same `webhook-id`, for 3 days, and a new change starts again. The reading of every hour brings what was not told.
 
 ### Asking for a message
 

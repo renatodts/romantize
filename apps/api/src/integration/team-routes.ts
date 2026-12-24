@@ -9,6 +9,7 @@ import type { Store } from "../store/store.ts";
 import { listContacts } from "./contacts.ts";
 import { takeMessage } from "./inbox.ts";
 import { retryOrders } from "./outbox.ts";
+import { retryTeam } from "./team.ts";
 import { listForSale } from "./products.ts";
 import type { Integration } from "./settings.ts";
 
@@ -24,6 +25,7 @@ export function teamIntegrationRoutes(store: Store | null, integration: Integrat
   routes.post("/integration/retry", (c) =>
     answer(c, async () => {
       await retryOrders(store);
+      await retryTeam(store);
       return readStatus(store, integration);
     }),
   );

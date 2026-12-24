@@ -122,7 +122,8 @@ interface Answer {
   stop: boolean;
 }
 
-async function post({ url, key }: NonNullable<Integration["send"]>, id: string, message: object): Promise<Answer> {
+/** Sends one message, signed. */
+export async function post({ url, key }: NonNullable<Integration["send"]>, id: string, message: object): Promise<Answer> {
   const body = JSON.stringify(message);
   const timestamp = String(Math.floor(Date.now() / 1000));
   let response: Response;

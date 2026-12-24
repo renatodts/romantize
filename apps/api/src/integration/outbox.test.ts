@@ -479,14 +479,15 @@ it("reads superbaileys again even when the sending took all of its minute", asyn
     vi.setSystemTime(Date.now() + 61_000);
     return 200;
   };
+  const orders = () => crm.received.filter(({ type }) => type === "order.changed");
   const integration = { ...shop.integration, send: { url: crm.url, key: secretKey(sendSecret) as Buffer }, feed: { url: crm.feedUrl, key: feedKey } };
   try {
     await work(shop.store, integration);
-    expect(crm.received).toHaveLength(1);
+    expect(orders()).toHaveLength(1);
     expect(crm.asked).toHaveLength(1);
     // Only every 10 minutes, however many rounds there are.
     await work(shop.store, integration);
-    expect(crm.received).toHaveLength(2);
+    expect(orders()).toHaveLength(2);
     expect(crm.asked).toHaveLength(1);
   } finally {
     vi.useRealTimers();
