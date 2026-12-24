@@ -89,3 +89,13 @@ export function shorten(text: string, longest: number) {
   const space = cut.search(/\s\S*$/);
   return `${cut.slice(0, space > 0 ? space : longest - 1).replace(/[\s.,;:]+$/, "")}…`;
 }
+
+/** `Cereja & Avelã` as `cereja-avela`, for the address. */
+export function slugify(text: string) {
+  return text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+}

@@ -1,6 +1,7 @@
+import { slugify } from "@romantize/core";
 import { expect, test } from "vitest";
 import { candle } from "../site/candle.testing.ts";
-import { countFilters, currentView, filterGroups, listCandles, slugify, withChoice, withoutFilters } from "./listing.ts";
+import { countFilters, currentView, filterGroups, listCandles, withChoice, withoutFilters } from "./listing.ts";
 
 const natal = { collection: "id-1", collectionSlug: "natal-2026", collectionName: "Festas" };
 const candles = [

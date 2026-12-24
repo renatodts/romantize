@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { readCatalog } from "../catalog.ts";
 import { createTestStore, crmReadKey } from "../store/store.testing.ts";
 import { settleSales } from "../store/sales.ts";
 import { followParcels } from "../store/parcels.ts";
@@ -370,8 +371,9 @@ describe("reading the store", () => {
       priceCents: 6500,
       status: "sold_out",
       available: 0,
-      description: "Aroma: Lavanda Francesa.\nDescanso, desacelerar, noite. Cera 100% vegetal de coco e soja, feita à mão em Florianópolis.",
+      description: "Aroma: Lavanda Francesa.\nColeção: Pequenos Rituais.\nDescanso, desacelerar, noite. Cera 100% vegetal de coco e soja, feita à mão em Florianópolis.",
       imageUrl: "https://loja.test/assets/calma-170.jpg",
+      productUrl: "https://loja.test/velas/calma?tamanho=170-g",
     });
     expect(products.some(({ available }) => available === null)).toBe(true);
     shop.store.sells = false;
@@ -387,19 +389,43 @@ describe("reading the store", () => {
       const { products } = (await (await read("/products")).json()) as { products: { variantId: string; description: string }[] };
       return products.find(({ variantId }) => variantId === shop.sizeId)?.description ?? "";
     };
-    expect(await described("Um.\nDois.")).toBe("Aroma: Lavanda Francesa.\nDescanso.\nUm.\nDois.");
-    expect(await described("Um.", "")).toBe("Descanso.\nUm.");
+    expect(await described("Um.\nDois.")).toBe("Aroma: Lavanda Francesa.\nColeção: Pequenos Rituais.\nDescanso.\nUm.\nDois.");
+    expect(await described("Um.", "")).toBe("Coleção: Pequenos Rituais.\nDescanso.\nUm.");
     expect(await described("# Título\n<b>Vela</b> de **algodão**, _leve_\n- [Veja](https://x.y) `isto`", "")).toBe(
-      "Descanso.\nTítulo\nVela de algodão, leve\nVeja isto",
+      "Coleção: Pequenos Rituais.\nDescanso.\nTítulo\nVela de algodão, leve\nVeja isto",
     );
-    expect(await described("Feita com <3, 2 * 3 * 4 e a_b_c", "")).toBe("Descanso.\nFeita com <3, 2 * 3 * 4 e a_b_c");
-    const fits = "a".repeat(1000 - "Descanso.\n".length);
-    expect(await described(fits, "")).toBe(`Descanso.\n${fits}`);
+    expect(await described("Feita com <3, 2 * 3 * 4 e a_b_c", "")).toBe("Coleção: Pequenos Rituais.\nDescanso.\nFeita com <3, 2 * 3 * 4 e a_b_c");
+    const fits = "a".repeat(1000 - "Coleção: Pequenos Rituais.\nDescanso.\n".length);
+    expect(await described(fits, "")).toBe(`Coleção: Pequenos Rituais.\nDescanso.\n${fits}`);
     const cut = await described("lavanda, ".repeat(160).trim());
     expect(cut).toMatch(/lavanda…$/);
     expect(cut.length).toBeGreaterThan(980);
     expect(cut.length).toBeLessThanOrEqual(1000);
+    await shop.database.query("UPDATE product_sizes SET burn_hours = 40 WHERE id = $1", [shop.sizeId]);
+    expect(await described("Um.")).toBe("Aroma: Lavanda Francesa.\nColeção: Pequenos Rituais.\nTempo de queima: cerca de 40 horas.\nDescanso.\nUm.");
+    await shop.database.query("UPDATE product_sizes SET burn_hours = NULL WHERE id = $1", [shop.sizeId]);
     await described("");
+  });
+
+  it("links each size to its page, and gives no link while the site has no page of the candle", async () => {
+    const { shop, read } = await connected();
+    const links = async () => {
+      const { products } = (await (await read("/products")).json()) as { products: { name: string; productUrl: string | null }[] };
+      return products.filter(({ name }) => name === "Calma").map(({ productUrl }) => productUrl);
+    };
+    const page = "https://loja.test/velas/calma";
+    expect(await links()).toEqual([`${page}?tamanho=100-g`, `${page}?tamanho=170-g`]);
+    const { rows } = await shop.database.query<{ id: string; photo: string }>(
+      "SELECT id, photo_id AS photo FROM product_sizes WHERE product_id = (SELECT product_id FROM product_sizes WHERE id = $1)",
+      [shop.sizeId],
+    );
+    await shop.database.query("UPDATE product_sizes SET photo_id = NULL WHERE id = $1", [shop.sizeId]);
+    expect(await links()).toEqual([`${page}?tamanho=100-g`, page]);
+    await shop.database.query("UPDATE product_sizes SET photo_id = NULL WHERE id = ANY($1::uuid[])", [rows.map(({ id }) => id)]);
+    expect(await links()).toEqual([null, null]);
+    const { products } = await readCatalog(shop.database, shop.store);
+    expect(products.some(({ slug }) => slug === "calma")).toBe(false);
+    for (const { id, photo } of rows) await shop.database.query("UPDATE product_sizes SET photo_id = $1 WHERE id = $2", [photo, id]);
   });
 
   it("gives the photo of the size, then the first of the candle, then none", async () => {

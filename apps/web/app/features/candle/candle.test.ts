@@ -1,4 +1,4 @@
-import { candleText } from "@romantize/core";
+import { candleText, sizeAsked, sizePath } from "@romantize/core";
 import { expect, test } from "vitest";
 import { candle } from "../site/candle.testing.ts";
 import { burnTimes, candleData, candleSummary, photosOnShow, relatedCandles, sizeOnShow } from "./candle.ts";
@@ -10,6 +10,15 @@ test("the largest size shows until another is chosen, and its photo comes first"
   expect(sizeOnShow(calma, "100 g")?.priceCents).toBe(5000);
   expect(photosOnShow(calma).map(({ src }) => src)).toEqual(["/calma-1.jpg", "/calma-0.jpg"]);
   expect(photosOnShow(calma, "100 g").map(({ src }) => src)).toEqual(["/calma-0.jpg", "/calma-1.jpg"]);
+});
+
+test("an address chooses one of the candle's sizes, and any other text chooses none", () => {
+  const asked = (search: string) => sizeAsked(calma, new URLSearchParams(search));
+  expect(sizePath("calma", "170 g")).toBe("/velas/calma?tamanho=170-g");
+  for (const { label } of calma.sizes) expect(asked(sizePath("calma", label).split("?")[1]!)).toBe(label);
+  expect([asked("tamanho=100-g"), asked("tamanho=90-g"), asked("tamanho="), asked("")]).toEqual(["100 g", undefined, undefined, undefined]);
+  const alike = { sizes: calma.sizes.map((size, index) => ({ ...size, label: ["Grande", "Grande +"][index]! })) };
+  expect(sizeAsked(alike, new URLSearchParams("tamanho=grande"))).toBeUndefined();
 });
 
 test("a photo shared by two sizes shows once", () => {

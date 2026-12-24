@@ -195,14 +195,16 @@ With `Authorization: Bearer <INTEGRATION_READ_KEY>`.
   "priceCents": 6500,
   "status": "open",
   "available": 5,
-  "description": "Aroma: Lavanda Francesa.\nDescanso, desacelerar, noite. Cera 100% vegetal de coco e soja, feita à mão em Florianópolis.",
-  "imageUrl": "https://beta.romantize.com/assets/calma-170.jpg"
+  "description": "Aroma: Lavanda Francesa.\nColeção: Pequenos Rituais.\nDescanso, desacelerar, noite. Cera 100% vegetal de coco e soja, feita à mão em Florianópolis.",
+  "imageUrl": "https://beta.romantize.com/assets/calma-170.jpg",
+  "productUrl": "https://beta.romantize.com/velas/calma?tamanho=170-g"
 }
 ```
 
 - `status` is `open`, `sold_out` or `off`. `available` is `null` for a candle without stock control.
-- `description` is what the candle's page says: the scent, the mood and the text of the team, or the general sentence about the wax while there is none. It is plain text, with a line break between paragraphs and without the HTML or Markdown that somebody may have pasted in the panel, and has 1,000 characters at most: a longer one is cut between two words and ends in `…`. superbaileys also takes `null`, which the store has no reason to send today.
+- `description` is what the candle's page says: the scent, the collection, the burn time of the size when the team typed it, the mood and the text of the team, or the general sentence about the wax while there is none. It is plain text, with a line break between paragraphs and without the HTML or Markdown that somebody may have pasted in the panel, and has 1,000 characters at most: a longer one is cut between two words and ends in `…`. superbaileys also takes `null`, which the store has no reason to send today.
 - `imageUrl` is the photo of the size, or the first other photo of the candle, or `null`. It opens without a login and does not expire. It is JPG or WebP, with 1,600 px on the longer side at most. A photo sent in the panel is always WebP and gets a new address. The files in `/assets` keep theirs, so a new photo there needs a new file name.
+- `productUrl` is the public page of the candle, already with the size chosen, and opens without a login. A size that no longer exists opens the page as usual, with the largest one. It is `null` while the candle has no page, because none of its sizes has a photo.
 
 <!-- info -->
 ```json

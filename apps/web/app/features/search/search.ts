@@ -1,5 +1,4 @@
-import type { CatalogProduct } from "@romantize/core";
-import { slugify } from "../listing/listing.ts";
+import { type CatalogProduct, slugify } from "@romantize/core";
 
 export const maxLength = 60;
 
