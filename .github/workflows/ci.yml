@@ -13,12 +13,11 @@ concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
-# These run on the owner's server: see "The runners" in docs/development.md.
-# No other job may use romantize-deploy, where the secrets of the test address pass.
+# These run on GitHub's machines: see "The runners" in docs/development.md.
 jobs:
   # Every pull request, whatever branch it targets, and main.
   check:
-    runs-on: [self-hosted, romantize-ci]
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -36,7 +35,7 @@ jobs:
   e2e:
     needs: check
     if: github.event_name == 'push'
-    runs-on: [self-hosted, romantize-ci]
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -46,14 +45,13 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      # The libraries it needs are in the runner: scripts/ci-runner/Dockerfile.
-      - run: npx playwright install chromium
+      - run: npx playwright install --with-deps chromium
       - run: npm run e2e -- --workers=2
 
   containers:
     needs: check
     if: github.event_name == 'push'
-    runs-on: [self-hosted, romantize-ci]
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -71,7 +69,7 @@ jobs:
   publish:
     needs: [check, e2e, containers]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: [self-hosted, romantize-deploy]
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     # One at a time, and none is dropped from the queue.
     concurrency:
