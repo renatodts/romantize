@@ -1,12 +1,13 @@
 import { Pool } from "pg";
 import { createDatabase } from "./database.ts";
 import { readPanelSettings } from "./staff/auth.ts";
-import { inviteStaff, removeStaff } from "./staff/invites.ts";
+import { changeStaffEmail, inviteStaff, removeStaff } from "./staff/invites.ts";
 
 // Run by hand: see "The team panel" in docs/development.md.
-const [action, email] = process.argv.slice(2);
-if ((action !== "invite" && action !== "remove") || !email) {
-  console.error("usage: node apps/api/src/staff.main.ts invite|remove <email>");
+const [action, email, newEmail] = process.argv.slice(2);
+const isKnown = action === "invite" || action === "remove" || (action === "change-email" && newEmail);
+if (!isKnown || !email) {
+  console.error("usage: node apps/api/src/staff.main.ts invite|remove <email>\n       node apps/api/src/staff.main.ts change-email <email> <new email>");
   process.exit(1);
 }
 const settings = readPanelSettings(process.env);
@@ -21,6 +22,10 @@ try {
   if (action === "invite") {
     const link = await inviteStaff(database, settings.siteUrl, email);
     console.log(`Open this link once, within 48 hours. Whoever has it can enter as ${email}:\n${link}`);
+  } else if (action === "change-email" && newEmail) {
+    const changed = await changeStaffEmail(database, email, newEmail);
+    console.log(changed ? `${email} is now ${newEmail}, with the same password and code` : `${email} has no account`);
+    if (!changed) process.exitCode = 1;
   } else {
     const removed = await removeStaff(database, email);
     console.log(removed ? `${email} no longer enters the panel` : `${email} is not in the team`);

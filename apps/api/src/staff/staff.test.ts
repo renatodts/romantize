@@ -2,13 +2,63 @@ import { describe, expect, test, vi } from "vitest";
 import { createApi } from "../app.ts";
 import { totp } from "../totp.testing.ts";
 import { readPanelSettings } from "./auth.ts";
-import { removeStaff } from "./invites.ts";
+import { changeStaffEmail, removeStaff } from "./invites.ts";
 import { Browser, createTestPanel, errorOf, password } from "./staff.testing.ts";
 
 const { database, api, invite, join } = await createTestPanel();
 const member = await join("ana@example.com");
 const signIn = (browser: Browser, email = "ana@example.com") =>
   browser.post("/auth/sign-in/email", { email, password });
+
+describe("another email", () => {
+  const idOf = async (email: string) =>
+    (await database.query<{ id: string }>(`SELECT "id" FROM "user" WHERE "email" = $1`, [email])).rows[0]?.id;
+
+  test("keeps the id, the password, the second step and the session", async () => {
+    const { browser, key } = await join("iris@example.com", "Iris");
+    const id = await idOf("iris@example.com");
+    expect(await changeStaffEmail(database, " Iris@example.com", "Iris.Nova@example.com ")).toBe(true);
+    expect(await idOf("iris.nova@example.com")).toBe(id);
+    expect(await idOf("iris@example.com")).toBeUndefined();
+    expect(await (await browser.get("/admin/me")).json()).toMatchObject({ email: "iris.nova@example.com" });
+
+    const again = new Browser(api);
+    expect((await signIn(again, "iris@example.com")).status).toBe(401);
+    await signIn(again, "iris.nova@example.com");
+    await again.post("/auth/two-factor/verify-totp", { code: totp(key) });
+    expect((await again.get("/admin/me")).status).toBe(200);
+  });
+
+  test("ends the open links of both emails", async () => {
+    await join("joca@example.com");
+    const links = [await invite("joca@example.com"), await invite("joca.novo@example.com")];
+    await changeStaffEmail(database, "joca@example.com", "joca.novo@example.com");
+    for (const token of links) {
+      expect(await errorOf(await new Browser(api).post("/staff-invite", { token, name: "X", password }))).toBe("410 invite_expired");
+    }
+  });
+
+  test("someone who left comes back with another email and the same id", async () => {
+    await join("lia@example.com");
+    const id = await idOf("lia@example.com");
+    await removeStaff(database, "lia@example.com");
+    await changeStaffEmail(database, "lia@example.com", "lia.nova@example.com");
+    expect((await signIn(new Browser(api), "lia.nova@example.com")).status).toBe(401);
+    await join("lia.nova@example.com", "Lia");
+    expect(await idOf("lia.nova@example.com")).toBe(id);
+  });
+
+  test("changes nothing for an email that is taken, wrong, the same or of nobody", async () => {
+    await join("mel@example.com");
+    const link = await invite("mel@example.com");
+    await expect(changeStaffEmail(database, "mel@example.com", "Ana@example.com")).rejects.toThrow("already has an account");
+    await expect(changeStaffEmail(database, "mel@example.com", "mel")).rejects.toThrow("not an email");
+    await expect(changeStaffEmail(database, "mel@example.com", "MEL@example.com")).rejects.toThrow("the same");
+    expect(await changeStaffEmail(database, "nobody@example.com", "other@example.com")).toBe(false);
+    expect(await idOf("mel@example.com")).toBeDefined();
+    expect((await new Browser(api).post("/staff-invite", { token: link, name: "Mel", password })).status).toBe(200);
+  });
+});
 
 describe("invitation", () => {
   test("works once, and only its hash is stored", async () => {
