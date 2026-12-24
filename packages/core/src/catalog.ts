@@ -108,8 +108,9 @@ export const burnTime = (hours: number) => `cerca de ${hours} ${hours === 1 ? "h
 /** The page of a candle, already with this size chosen. The CRM sends it to customers, so an older one must go on opening. */
 export const sizePath = (slug: string, label: string) => `/velas/${slug}?${new URLSearchParams({ tamanho: slugify(label) })}`;
 
-/** The size that an address asks for, if the candle still has it. */
+/** The size that an address asks for. None when the candle no longer has it, or when it could be another one: `Grande` and `Grande +`. */
 export function sizeAsked({ sizes }: Pick<CatalogProduct, "sizes">, search: URLSearchParams) {
   const asked = search.get("tamanho");
-  return sizes.find(({ label }) => asked && slugify(label) === asked)?.label;
+  const [size, another] = sizes.filter(({ label }) => asked && slugify(label) === asked);
+  return another ? undefined : size?.label;
 }

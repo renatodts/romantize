@@ -71,7 +71,7 @@ export async function listForSale(store: Store) {
       status: selling ? saleOf({ packed, free }) : "off",
       /** Null: made to order, so it never runs out. */
       available: tracked ? Math.max(0, free) : null,
-      description: describe({ scent, collection, burnHours, mood, description }),
+      description: describe({ scent, collection, burnHours: shown ? burnHours : null, mood, description }),
       /** A new photo gets a new address, so whoever keeps a copy never shows an old one. */
       imageUrl: photo && new URL(photo, store.siteUrl).href,
       productUrl: hasPage ? new URL(shown ? sizePath(slug, candle.variant) : `/velas/${slug}`, store.siteUrl).href : null,

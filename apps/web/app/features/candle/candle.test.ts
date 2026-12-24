@@ -17,6 +17,8 @@ test("an address chooses one of the candle's sizes, and any other text chooses n
   expect(sizePath("calma", "170 g")).toBe("/velas/calma?tamanho=170-g");
   for (const { label } of calma.sizes) expect(asked(sizePath("calma", label).split("?")[1]!)).toBe(label);
   expect([asked("tamanho=100-g"), asked("tamanho=90-g"), asked("tamanho="), asked("")]).toEqual(["100 g", undefined, undefined, undefined]);
+  const alike = { sizes: calma.sizes.map((size, index) => ({ ...size, label: ["Grande", "Grande +"][index]! })) };
+  expect(sizeAsked(alike, new URLSearchParams("tamanho=grande"))).toBeUndefined();
 });
 
 test("a photo shared by two sizes shows once", () => {
