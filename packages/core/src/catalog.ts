@@ -91,3 +91,12 @@ export interface Catalog {
   /** By place, such as `velas` for that section of the home. */
   banners: Record<string, CatalogBanner>;
 }
+
+const making = "Cera 100% vegetal de coco e soja, feita à mão em Florianópolis.";
+
+/** What the page of a candle says of the candle, in paragraphs: the mood, and then what the team wrote. */
+export function candleText({ mood, description }: Pick<CatalogProduct, "mood" | "description">) {
+  const start = mood.trim().replace(/\.+$/, "");
+  if (description) return [...(start ? [`${start}.`] : []), ...description.split("\n")];
+  return [start ? `${start}. ${making}` : making];
+}

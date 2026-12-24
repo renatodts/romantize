@@ -1,4 +1,4 @@
-import { type CatalogProduct, type CatalogSize, formatPrice } from "@romantize/core";
+import { type CatalogProduct, type CatalogSize, candleText, formatPrice } from "@romantize/core";
 import { type Ref, type UIEvent, useEffect, useState } from "react";
 import { candleQuestion } from "../../components/whatsapp";
 import { WhatsappButton } from "../../components/whatsapp-button";
@@ -10,7 +10,7 @@ import { SitePage } from "../site/site-page";
 import { addToBag } from "../store/bag";
 import { BagContents } from "../store/bag-contents";
 import { changeBag, useBag } from "../store/use-bag";
-import { candleText, photosOnShow, relatedCandles, sizeOnShow } from "./candle";
+import { photosOnShow, relatedCandles, sizeOnShow } from "./candle";
 import { CandleDetails } from "./candle-details";
 
 export function CandlePage({ site, candle }: { site: SiteCatalog; candle: CatalogProduct }) {

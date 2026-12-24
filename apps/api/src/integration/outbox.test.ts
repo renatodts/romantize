@@ -370,12 +370,63 @@ describe("reading the store", () => {
       priceCents: 6500,
       status: "sold_out",
       available: 0,
+      description: "Aroma: Lavanda Francesa.\nDescanso, desacelerar, noite. Cera 100% vegetal de coco e soja, feita à mão em Florianópolis.",
+      imageUrl: "https://loja.test/assets/calma-170.jpg",
     });
     expect(products.some(({ available }) => available === null)).toBe(true);
     shop.store.sells = false;
     const off = (await (await read("/products")).json()) as { products: { status: string }[] };
     expect(new Set(off.products.map(({ status }) => status))).toEqual(new Set(["off"]));
     expect((await read("/products", "another")).status).toBe(401);
+  });
+
+  it("describes a candle as its page does, in 1,000 characters at most", async () => {
+    const { shop, read } = await connected();
+    const described = async (description: string, scent = "Lavanda Francesa") => {
+      await shop.database.query("UPDATE products SET description = $1, scent = $2, mood = 'Descanso' WHERE slug = 'calma'", [description, scent]);
+      const { products } = (await (await read("/products")).json()) as { products: { variantId: string; description: string }[] };
+      return products.find(({ variantId }) => variantId === shop.sizeId)?.description ?? "";
+    };
+    expect(await described("Um.\nDois.")).toBe("Aroma: Lavanda Francesa.\nDescanso.\nUm.\nDois.");
+    expect(await described("Um.", "")).toBe("Descanso.\nUm.");
+    expect(await described("# Título\n<b>Vela</b> de **algodão**, _leve_\n- [Veja](https://x.y) `isto`", "")).toBe(
+      "Descanso.\nTítulo\nVela de algodão, leve\nVeja isto",
+    );
+    expect(await described("Feita com <3, 2 * 3 * 4 e a_b_c", "")).toBe("Descanso.\nFeita com <3, 2 * 3 * 4 e a_b_c");
+    const fits = "a".repeat(1000 - "Descanso.\n".length);
+    expect(await described(fits, "")).toBe(`Descanso.\n${fits}`);
+    const cut = await described("lavanda, ".repeat(160).trim());
+    expect(cut).toMatch(/lavanda…$/);
+    expect(cut.length).toBeGreaterThan(980);
+    expect(cut.length).toBeLessThanOrEqual(1000);
+    await described("");
+  });
+
+  it("gives the photo of the size, then the first of the candle, then none", async () => {
+    const { shop, read } = await connected();
+    const imageUrl = async () => {
+      const { products } = (await (await read("/products")).json()) as { products: { variantId: string; imageUrl: string | null }[] };
+      expect(products.every((product) => "imageUrl" in product && "description" in product)).toBe(true);
+      return products.find(({ variantId }) => variantId === shop.sizeId)?.imageUrl;
+    };
+    const { rows } = await shop.database.query<{ id: string }>(
+      "INSERT INTO photos (data, width, height) VALUES ('a', 1, 1), ('b', 1, 1), ('c', 1, 1) RETURNING id",
+    );
+    const [own, first, second] = rows.map(({ id }) => id);
+    const before = await shop.database.query<{ id: string }>("SELECT photo_id AS id FROM product_sizes WHERE id = $1", [shop.sizeId]);
+    await shop.database.query(
+      `INSERT INTO product_photos (product_id, position, photo_id, alt)
+       SELECT products.id, extra.position, extra.photo::uuid, 'x' FROM products, (VALUES (2, $1), (1, $2)) AS extra (position, photo) WHERE slug = 'calma'`,
+      [second, first],
+    );
+    await shop.database.query("UPDATE product_sizes SET photo_id = $1 WHERE id = $2", [own, shop.sizeId]);
+    expect(await imageUrl()).toBe(`https://loja.test/api/photos/${own}`);
+    await shop.database.query("UPDATE product_sizes SET photo_id = NULL WHERE id = $1", [shop.sizeId]);
+    expect(await imageUrl()).toBe(`https://loja.test/api/photos/${first}`);
+    await shop.database.query("DELETE FROM product_photos");
+    expect(await imageUrl()).toBeNull();
+    // The other tests of this file sell the same candle.
+    await shop.database.query("UPDATE product_sizes SET photo_id = $1 WHERE id = $2", [before.rows[0]?.id, shop.sizeId]);
   });
 });
 

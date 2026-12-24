@@ -1,4 +1,4 @@
-import type { CatalogProduct, Photo } from "@romantize/core";
+import { type CatalogProduct, candleText, type Photo, shorten } from "@romantize/core";
 
 /** The largest size, the last one, until the visitor picks another. */
 export function sizeOnShow({ sizes }: CatalogProduct, chosen?: string) {
@@ -19,23 +19,8 @@ export function relatedCandles(candle: CatalogProduct, products: CatalogProduct[
   return [...same, ...others.filter((other) => !same.includes(other))].slice(0, 3);
 }
 
-const making = "Cera 100% vegetal de coco e soja, feita à mão em Florianópolis.";
-
-/** What the page says of the candle, in paragraphs: the mood, and then what the team wrote. */
-export function candleText({ mood, description }: CatalogProduct) {
-  const start = mood.trim().replace(/\.+$/, "");
-  if (description) return [...(start ? [`${start}.`] : []), ...description.split("\n")];
-  return [start ? `${start}. ${making}` : making];
-}
-
-/** The start of the text, for search results and shared links, cut between two words. */
-export function candleSummary(candle: CatalogProduct, longest = 160) {
-  const text = candleText(candle).join(" ");
-  if (text.length <= longest) return text;
-  const cut = text.slice(0, longest);
-  const space = cut.lastIndexOf(" ");
-  return `${cut.slice(0, space > 0 ? space : longest - 1).replace(/[\s.,;:]+$/, "")}…`;
-}
+/** The start of the text, for search results and shared links. */
+export const candleSummary = (candle: CatalogProduct, longest = 160) => shorten(candleText(candle).join(" "), longest);
 
 /** The burn time of each size that has one. */
 export function burnTimes({ sizes }: CatalogProduct) {

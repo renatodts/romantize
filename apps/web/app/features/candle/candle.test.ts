@@ -1,6 +1,7 @@
+import { candleText } from "@romantize/core";
 import { expect, test } from "vitest";
 import { candle } from "../site/candle.testing.ts";
-import { burnTimes, candleData, candleSummary, candleText, photosOnShow, relatedCandles, sizeOnShow } from "./candle.ts";
+import { burnTimes, candleData, candleSummary, photosOnShow, relatedCandles, sizeOnShow } from "./candle.ts";
 
 const calma = candle({ name: "Calma", prices: [5000, 6500] });
 

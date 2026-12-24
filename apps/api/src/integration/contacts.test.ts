@@ -9,6 +9,7 @@ import { feedKey, simulatedCrm } from "./crm.testing.ts";
 import { readFeed } from "./feed.ts";
 import { describeStore } from "./info.ts";
 import { describeOrder } from "./orders.ts";
+import { listForSale } from "./products.ts";
 
 type Shop = Awaited<ReturnType<typeof createTestStore>>;
 
@@ -412,6 +413,12 @@ describe("docs/integration.md", () => {
     expect(Object.keys(data)).toEqual(Object.keys(order));
     expect(Object.keys(data.customer)).toEqual(Object.keys(order.customer));
     expect(Object.keys(data.items[0])).toEqual(Object.keys(order.items[0] ?? {}));
+  });
+
+  it("describes every field of a candle, and no other", async () => {
+    const { store } = await createTestStore();
+    const { products } = await listForSale(store);
+    expect(Object.keys(examples("product")[0])).toEqual(Object.keys(products[0] ?? {}));
   });
 
   it("says of the store what the store says", async () => {
