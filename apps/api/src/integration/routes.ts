@@ -11,6 +11,7 @@ import { listChanged } from "./orders.ts";
 import { listForSale } from "./products.ts";
 import type { Integration } from "./settings.ts";
 import { isSignedBy } from "./signature.ts";
+import { listTeam } from "./team.ts";
 
 const refused = (error: string) => ({ error });
 
@@ -58,6 +59,7 @@ export function integrationRoutes(store: Store | null, integration: Integration 
     });
   reading("/info", async (on) => describeStore(on));
   reading("/products", (on) => listForSale(on));
+  reading("/team", (on) => listTeam(on));
   reading("/orders", async (on, c) => {
     const after = c.req.query("after") ?? "0";
     if (!/^\d{1,15}$/.test(after)) throw new WrongField("after");

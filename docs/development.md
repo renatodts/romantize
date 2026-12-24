@@ -114,7 +114,7 @@ Nobody can sign up. This command, run in the API's container, prints a link that
 node apps/api/src/staff.main.ts invite <email>
 ```
 
-The person chooses a password and connects an authenticator app. Run it again for someone who lost the phone or the password: the old access ends when the new link is used. `remove <email>` ends someone's access at once. Whoever has the link can enter, so the person who will use it should be the one to run the command.
+The person chooses a password and connects an authenticator app. Run it again for someone who lost the phone or the password: the old access ends when the new link is used. `remove <email>` ends someone's access at once. `change-email <email> <new email>` gives an account another email and keeps its id, password, second step and sessions; open links of both emails end. Use it instead of a new invitation, which would make a second account, also for someone who left and comes back with another email. Never invite another person with the email of someone who left: they would get that account's id, and its sales in superbaileys. Whoever has the link can enter, so the person who will use it should be the one to run the command.
 
 A save sends the `version` it read, and is refused when someone else saved in between. An optional field that a save does not carry keeps what is stored, because a panel page opened before an update does not know the new fields.
 
@@ -206,7 +206,7 @@ superbaileys is the owner's CRM. Contacts and won sales come from it, and orders
 | Variable (API) | What it is |
 | --- | --- |
 | `INTEGRATION_RECEIVE_SECRET` | `whsec_` and base64. Checks what superbaileys sends. Without it nothing is accepted |
-| `INTEGRATION_READ_KEY` | At least 24 characters. superbaileys shows it to read products, orders and sales. Without it nothing is shown |
+| `INTEGRATION_READ_KEY` | At least 24 characters. superbaileys shows it to read products, orders, sales and the team. Without it nothing is shown |
 | `INTEGRATION_URL`, `INTEGRATION_SEND_SECRET` | Where the orders go, in `https`, and what signs them. A store in test without them records each message as simulated |
 | `INTEGRATION_MESSAGES` | `on` makes the WhatsApp messages of the team leave by superbaileys, and shows where its conversations are. It needs the two above. Anything else is off, and the panel opens WhatsApp in another tab. Turn it on only once superbaileys takes `message.requested`, and restart the API |
 | `INTEGRATION_SALES` | `on` makes "Novo pedido", "Editar venda" and "O cliente desistiu" ask superbaileys for each sale. It needs `INTEGRATION_URL` and `INTEGRATION_SEND_SECRET`, and does not depend on `INTEGRATION_MESSAGES`. Anything else is off, and the panel only follows the sales that come. Turn it on only once superbaileys takes `sale.requested` and `sale.loss_requested`, and restart the API |

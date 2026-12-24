@@ -3,10 +3,15 @@ import type { Database } from "../database.ts";
 
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");
 
+function readEmail(typed: string) {
+  const address = typed.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw new Error(`not an email: ${typed}`);
+  return address;
+}
+
 /** Creates the one-time link of an email, valid for 48 hours. An earlier link stops working. */
 export async function inviteStaff(database: Database, siteUrl: string, email: string) {
-  const address = email.trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw new Error(`not an email: ${email}`);
+  const address = readEmail(email);
   const token = randomBytes(32).toString("base64url");
   await database.query(
     `INSERT INTO staff_invites (email, token_hash, expires_at) VALUES ($1, $2, now() + interval '48 hours')
@@ -74,6 +79,27 @@ export async function removeStaff(database: Database, email: string) {
     const id = user.rows[0]?.id;
     if (id) await endAccess(queries, id);
     return Boolean(id) || invite.rows.length > 0;
+  });
+}
+
+/**
+ * Gives an account another email, also the account of someone who left. The id, the password, the second step and the
+ * sessions stay. False when no account has the first email.
+ */
+export async function changeStaffEmail(database: Database, from: string, to: string) {
+  const [old, address] = [readEmail(from), readEmail(to)];
+  if (old === address) throw new Error("the two emails are the same");
+  return database.transaction(async (queries) => {
+    const taken = await queries.query(`SELECT 1 FROM "user" WHERE "email" = $1`, [address]);
+    if (taken.rows.length > 0) throw new Error(`${address} already has an account`);
+    const user = await queries.query(`UPDATE "user" SET "email" = $2, "updatedAt" = now() WHERE "email" = $1 RETURNING "id"`, [
+      old,
+      address,
+    ]);
+    if (user.rows.length === 0) return false;
+    // A link of the first email would open a second account, and one of the new email would take this one over.
+    await queries.query("DELETE FROM staff_invites WHERE email IN ($1, $2)", [old, address]);
+    return true;
   });
 }
 
