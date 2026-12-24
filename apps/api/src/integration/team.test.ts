@@ -119,17 +119,34 @@ describe("telling superbaileys that the team changed", () => {
     const { crm, round, later, store, database } = await connected();
     crm.answer = 400;
     await round();
+    // The first try after the 3 days is the last one, as of an order.
     await later("73 hours");
     await round();
-    expect(crm.received).toHaveLength(1);
-    await retryTeam(store);
+    await later();
     await round();
     expect(crm.received).toHaveLength(2);
+    await retryTeam(store);
+    await round();
     await later("73 hours");
+    await round();
+    await later();
+    await round();
+    expect(crm.received).toHaveLength(4);
     await database.query(`UPDATE "user" SET "name" = 'Beatriz'`);
     crm.answer = 200;
     await round();
-    expect(crm.received.map(({ id }) => id)).toEqual(["team_1", "team_1", "team_2"]);
+    expect(crm.received.map(({ id }) => id)).toEqual([...Array(4).fill("team_1"), "team_2"]);
+  });
+
+  it("arrives with the first try after the 3 days", async () => {
+    const { crm, round, later, database } = await connected();
+    crm.answer = 400;
+    await round();
+    crm.answer = 200;
+    await later("73 hours");
+    await round();
+    expect(crm.received).toHaveLength(2);
+    expect((await database.query("SELECT team_accepted, team_stopped FROM integration_state")).rows).toEqual([{ team_accepted: 1, team_stopped: false }]);
   });
 
   it("waits for the address, and for the orders when superbaileys is silent", async () => {

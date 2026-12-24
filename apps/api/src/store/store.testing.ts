@@ -223,7 +223,7 @@ export async function createTestStore({ stock = 2, test = true } = {}) {
   await database.query(
     "TRUNCATE admin_log, purchase_messages, orders, shipments, order_items, payments, webhook_events, refunds, outbox_emails, simulated_ends, stock_movements, customers, customer_sessions, customer_logins, customer_links, customer_addresses, won_sales, integration_messages, order_changes, order_sends, contacts, sale_requests RESTART IDENTITY",
   );
-  await database.query("UPDATE integration_state SET feed_next = NULL, feed_asked_at = NULL, feed_read_at = NULL, feed_problem = '', team_seen = NULL, team_version = 0, team_accepted = 0, team_attempts = 0, team_next_at = now(), team_failing_since = NULL");
+  await database.query("UPDATE integration_state SET feed_next = NULL, feed_asked_at = NULL, feed_read_at = NULL, feed_problem = '', team_seen = NULL, team_version = 0, team_accepted = 0, team_attempts = 0, team_next_at = now(), team_failing_since = NULL, team_stopped = false");
   await database.query(
     `INSERT INTO "user" ("id", "name", "email", "role", "emailVerified") VALUES ($1, $2, $3, 'staff', true) ON CONFLICT DO NOTHING`,
     [member.id, member.name, member.email],
