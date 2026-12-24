@@ -39,13 +39,15 @@ The browser tests and the containers do not run on a pull request, because they 
 
 ### The runners
 
-Every job runs on GitHub's machines (`ubuntu-latest`), each in a new one. They use the account's Actions minutes, because the repository is private. When GitHub refuses a job within seconds, before its first step, look at the payment and the spending limit in the account's [billing settings](https://github.com/settings/billing).
+Every job runs on GitHub's machines (`ubuntu-latest`), each in a new one. The repository is public, so GitHub charges nothing for them, and anyone can read the code, the pull requests and the logs of every job: never print there a secret or a customer's data. When GitHub refuses a job within seconds, before its first step, look at the payment and the spending limit in the account's [billing settings](https://github.com/settings/billing).
 
-A pull request that changes the workflow itself can ask for the secrets, so read those changes before you let them run, and give write access to nobody who should not have them.
+A pull request from a fork gets no secrets. One from a branch of this repository that changes the workflow itself can ask for them, so give write access to nobody who should not have them.
 
 ### The runners on the owner's PC
 
-No job uses these now. From 2026-12-22 to 2026-12-24 the jobs ran on the owner's other PC, `home-server` over SSH, in two runners that serve only this repository. They are still installed. To use them again, set `runs-on` in `ci.yml` to `[self-hosted, <label>]`; each label is equal to the runner's name:
+**Never connect these while the repository is public:** a stranger's pull request could run code on the PC. `install.sh` refuses to.
+
+From 2026-12-22 to 2026-12-24 the jobs ran on the owner's other PC, `home-server` over SSH, in two runners that served only this repository. They were taken out of GitHub before the repository became public. Their containers may still be on the PC: `remove.sh` erases them. To use the runners again, make the repository private, run `install.sh`, and set `runs-on` in `ci.yml` to `[self-hosted, <label>]`; each label is equal to the runner's name:
 
 | Runner | Runs | Memory, at most |
 | --- | --- | --- |
@@ -66,8 +68,6 @@ Each runner is a container of the PC's Docker, with a second Docker beside it fo
 - A job is an ordinary user without `sudo`. What it needs from the system is added to `scripts/ci-runner/Dockerfile`. When Playwright changes version, change it there too.
 - No container is privileged, mounts a folder of the PC, or reaches the PC's Docker. The second Docker runs without root, but needs seccomp and AppArmor off, so this is weaker than a virtual machine.
 - Rules on the PC let the runners reach the internet only: not the PC, the house's network, or Tailscale. A job cannot change them.
-
-Code from a pull request would run there, so the repository must stay private while they are in use.
 
 | To | Run | Where |
 | --- | --- | --- |
