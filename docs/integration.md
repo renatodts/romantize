@@ -220,15 +220,6 @@ With `Authorization: Bearer <INTEGRATION_READ_KEY>`.
 
 `test` is `false` only in the real store, and superbaileys refuses to connect to a store of the other kind. The `limits` are the ones the store applies to a `sale.won`: `maxItems` different candles, `maxQuantity` of each, the part of the candles that a discount may take, and for how many days a link and its prices hold. superbaileys uses them to warn earlier, and the store checks everything again.
 
-### The currency
-
-`currency` is the one of the whole store, in ISO 4217. The contract takes `BRL`, `USD`, `EUR`, `GBP`, `CAD`, `AUD`, `CHF`, `MXN`, `ARS`, `COP`, `PEN` and `UYU`. This store always says `BRL`, because its prices, payment and shipping only work in reais.
-
-- Every field that ends in `Cents`, and `cents` in a refund, is a whole number of hundredths of that currency, both ways. All of these have two decimal places. One with another number of them, such as `JPY` or `KWD`, needs a new rule here first.
-- Nothing is converted. superbaileys only connects to a store in its own currency. When the two differ later, it stops reading and sending until they are the same, and its administrator sees why. Its currency does not change while a store is connected.
-- `sale.won`, `sale.requested` and `/products` do not say the currency: superbaileys reads `/info` before each one. Where the two differ, a `sale.requested` is answered `503` with `store_unavailable`, which is not done and is asked again.
-- An order says its own currency, so the old ones stay right in a store that changes it. This store would have to keep it in each order before that.
-
 <!-- person -->
 ```json
 { "id": "op_17", "name": "Bia", "email": "bia@exemplo.com", "active": true }
@@ -243,6 +234,15 @@ superbaileys links each person of the panel to a user of its own, by the email o
 - superbaileys only reads it: when the store is tested or turned on, every hour, after a `team.changed`, and when an administrator opens the page of the people. The email gives access to nothing there, and goes to no log and no AI.
 - After a `401`, `404`, `429`, `503`, no answer, or one in another shape, superbaileys keeps the people and the links that it has and tries later. It is never read as an empty list. Someone who is no longer in the list keeps the link.
 - superbaileys keeps each link by the `id`, made by hand or by the email. Another email for the same `id` is the same person: it undoes no link and moves no sale. The email only links by itself someone who has no link yet, to a user that nobody of the store is linked to. Anything else waits for an administrator there, who may link more than one `id` to a user.
+
+### The currency
+
+`currency` is the one of the whole store, in ISO 4217. The contract takes `BRL`, `USD`, `EUR`, `GBP`, `CAD`, `AUD`, `CHF`, `MXN`, `ARS`, `COP`, `PEN` and `UYU`. This store always says `BRL`, because its prices, payment and shipping only work in reais.
+
+- Every field that ends in `Cents`, and `cents` in a refund, is a whole number of hundredths of that currency, both ways. All of these have two decimal places. One with another number of them, such as `JPY` or `KWD`, needs a new rule here first.
+- Nothing is converted. superbaileys only connects to a store in its own currency. When the two differ later, it stops reading and sending until they are the same, and its administrator sees why. Its currency does not change while a store is connected.
+- `sale.won`, `sale.requested` and `/products` do not say the currency: superbaileys reads `/info` before each one. Where the two differ, a `sale.requested` is answered `503` with `store_unavailable`, which is not done and is asked again.
+- An order says its own currency, so the old ones stay right in a store that changes it. This store would have to keep it in each order before that.
 
 ## The store to superbaileys
 
