@@ -183,6 +183,7 @@ With `Authorization: Bearer <INTEGRATION_READ_KEY>`.
 | --- | --- |
 | `GET /api/integration/info` | What this store is, and its limits, below |
 | `GET /api/integration/products` | `{ "products": [ … ] }`, each as below |
+| `GET /api/integration/team` | `{ "people": [ … ] }`, who uses the panel, each as below |
 | `GET /api/integration/orders?after=X` | `{ "orders": […], "next": "Y" }`, 100 at a time, the oldest change first. Each order is as the `data` below. Without `after`, from the start. When there is nothing more, `orders` is empty and `next` stays |
 | `GET /api/integration/sales/{id}` | The `sale` above, as it is now. `404` when it never came |
 
@@ -218,6 +219,20 @@ With `Authorization: Bearer <INTEGRATION_READ_KEY>`.
 ```
 
 `test` is `false` only in the real store, and superbaileys refuses to connect to a store of the other kind. The `limits` are the ones the store applies to a `sale.won`: `maxItems` different candles, `maxQuantity` of each, the part of the candles that a discount may take, and for how many days a link and its prices hold. superbaileys uses them to warn earlier, and the store checks everything again.
+
+<!-- person -->
+```json
+{ "id": "op_17", "name": "Bia", "email": "bia@exemplo.com", "active": true }
+```
+
+superbaileys links each person of the panel to a user of its own, by the email or by hand, to know whose a sale is.
+
+- `id` is the text of `requestedById`, up to 100 characters. It never changes, not even with another email, and never becomes another person's. The store does not invite another person with the email of someone who was in the team, because the invitation would open the same account.
+- `name` has 200 characters at most. `email` is the one of the login, in lower case, and no two people have the same. superbaileys also takes `null`, which the store has no reason to send today.
+- `active` is `false` for someone who left. That person stays in the list, because of the old sales, and is `true` again after accepting a new invitation. Someone invited who did not accept yet is not in it.
+- Customers are never in it, nor a phone, a CPF, a role or a permission. There are 500 people at most.
+- superbaileys only reads it: when the store is tested or turned on, once a day, and when an administrator opens the page of the people. The email gives access to nothing there, and goes to no log and no AI.
+- After a `401`, `404`, `429`, `503`, no answer, or one in another shape, superbaileys keeps the people and the links that it has and tries later. It is never read as an empty list. Someone who is no longer in the list keeps the link, and an email never undoes a link made by hand.
 
 ## The store to superbaileys
 
@@ -335,6 +350,7 @@ Where `INTEGRATION_SALES` is `on`, a purchase that someone of the team makes or 
 - `saleId` is `null` for a new sale. To change one it goes with `saleVersion`, the version that was on the screen: with a newer one that changed the terms, the answer is `422` with `sale_changed`.
 - The answer is `200` with `{ "sale": … }`, written as the `data` of `sale.won`. That message also comes by the queue, before or after, with `requestId`.
 - The CPF, the address and the way to send are never in it. The store keeps them for the link and for the order.
+- `requestedById` of a request with `saleId: null`, the one that superbaileys accepted, says whose the sale is there: the user linked to that person of `/team`, or nobody without a link. In a change, a loss or a message it only says who asked. It is optional in the shape, and the store always sends it. The owner is in no answer and no message to the store.
 
 `sale.loss_requested` has `requestId`, `saleId`, `requestedBy` and `requestedById`, and is answered `200` with `{ "applied": true }`. `sale.lost` comes by the queue.
 

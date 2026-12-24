@@ -206,7 +206,7 @@ superbaileys is the owner's CRM. Contacts and won sales come from it, and orders
 | Variable (API) | What it is |
 | --- | --- |
 | `INTEGRATION_RECEIVE_SECRET` | `whsec_` and base64. Checks what superbaileys sends. Without it nothing is accepted |
-| `INTEGRATION_READ_KEY` | At least 24 characters. superbaileys shows it to read products, orders and sales. Without it nothing is shown |
+| `INTEGRATION_READ_KEY` | At least 24 characters. superbaileys shows it to read products, orders, sales and the team. Without it nothing is shown |
 | `INTEGRATION_URL`, `INTEGRATION_SEND_SECRET` | Where the orders go, in `https`, and what signs them. A store in test without them records each message as simulated |
 | `INTEGRATION_MESSAGES` | `on` makes the WhatsApp messages of the team leave by superbaileys, and shows where its conversations are. It needs the two above. Anything else is off, and the panel opens WhatsApp in another tab. Turn it on only once superbaileys takes `message.requested`, and restart the API |
 | `INTEGRATION_SALES` | `on` makes "Novo pedido", "Editar venda" and "O cliente desistiu" ask superbaileys for each sale. It needs `INTEGRATION_URL` and `INTEGRATION_SEND_SECRET`, and does not depend on `INTEGRATION_MESSAGES`. Anything else is off, and the panel only follows the sales that come. Turn it on only once superbaileys takes `sale.requested` and `sale.loss_requested`, and restart the API |
