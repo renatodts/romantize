@@ -39,14 +39,22 @@ The browser tests and the containers do not run on a pull request, because they 
 
 ### The runners
 
-The jobs run on the owner's other PC, `home-server` over SSH, not on GitHub's paid machines. Two runners there serve only this repository. Each has its own label, equal to its name:
+Every job runs on GitHub's machines (`ubuntu-latest`), each in a new one. The repository is public, so GitHub charges nothing for them, and anyone can read the code, the pull requests and the logs of every job: never print there a secret or a customer's data. When GitHub refuses a job within seconds, before its first step, look at the payment and the spending limit in the account's [billing settings](https://github.com/settings/billing).
+
+A pull request from a fork gets no secrets. One from a branch of this repository that changes the workflow itself can ask for them, so give write access to nobody who should not have them.
+
+### The runners on the owner's PC
+
+**Never connect these while the repository is public:** a stranger's pull request could run code on the PC. `install.sh` refuses to.
+
+From 2026-12-22 to 2026-12-24 the jobs ran on the owner's other PC, `home-server` over SSH, in two runners that served only this repository. They were taken out of GitHub before the repository became public. Their containers may still be on the PC: `remove.sh` erases them. To use the runners again, make the repository private, run `install.sh`, and set `runs-on` in `ci.yml` to `[self-hosted, <label>]`; each label is equal to the runner's name:
 
 | Runner | Runs | Memory, at most |
 | --- | --- | --- |
 | `romantize-ci` | `check`, `e2e` and `containers`: the code of any pull request | 8 GB |
 | `romantize-deploy` | `publish`: only what is on `main`, with the secrets of the test address | 4 GB |
 
-They are apart so that nothing a pull request leaves in a runner is there when the secrets pass. A pull request that changes the workflow itself can still ask for the secrets, so read those changes before you let them run, and give write access to nobody who should not have them. A production deploy does not run here: it stays on GitHub's machines.
+They are apart so that nothing a pull request leaves in a runner is there when the secrets pass. A production deploy never runs there. `e2e` cannot install system libraries there: they are in `scripts/ci-runner/Dockerfile`, so it needs `npx playwright install chromium` without `--with-deps`.
 
 | Job | Docker | Services | Browser | Architecture |
 | --- | --- | --- | --- | --- |
@@ -61,15 +69,13 @@ Each runner is a container of the PC's Docker, with a second Docker beside it fo
 - No container is privileged, mounts a folder of the PC, or reaches the PC's Docker. The second Docker runs without root, but needs seccomp and AppArmor off, so this is weaker than a virtual machine.
 - Rules on the PC let the runners reach the internet only: not the PC, the house's network, or Tailscale. A job cannot change them.
 
-Code from a pull request runs here, so the repository must stay private.
-
 | To | Run | Where |
 | --- | --- | --- |
 | Create the runners, repair them, or apply a change in `scripts/ci-runner` | `scripts/ci-runner/install.sh` | a computer with your `gh` login and SSH to the PC |
 | Turn them off. Jobs wait | `sudo systemctl stop romantize-runners` | the PC |
 | Turn them on | `sudo systemctl start romantize-runners` | the PC |
 | See whether GitHub reaches them | `gh api repos/renatodts/romantize/actions/runners --jq '.runners[] \| [.name, .status]'` | anywhere |
-| Remove them for good, from GitHub and from the PC | `scripts/ci-runner/remove.sh`, after returning `runs-on` to `ubuntu-latest` | a computer with your `gh` login and SSH to the PC |
+| Remove them for good, from GitHub and from the PC | `scripts/ci-runner/remove.sh` | a computer with your `gh` login and SSH to the PC |
 
 `stop` lasts until the PC restarts. To keep them off, use `sudo systemctl disable --now romantize-runners`. `install.sh` restarts them, so a job that is running fails. If a runner stays offline with the PC on, or after somebody stopped the PC's Docker, run `sudo systemctl restart romantize-runners`.
 

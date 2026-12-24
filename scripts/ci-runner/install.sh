@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Creates this repository's two runners on a server, or repairs them, and connects them to GitHub.
 # Run it on a computer with your gh login and SSH access to the server. The server asks for your sudo
-# password, in this terminal. See "The runners" in docs/development.md.
+# password, in this terminal. See "The runners on the owner's PC" in docs/development.md.
 set -euo pipefail
 
 REPOSITORY=renatodts/romantize
